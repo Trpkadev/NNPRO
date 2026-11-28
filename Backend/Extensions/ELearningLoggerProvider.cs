@@ -93,7 +93,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
 
                             Directory.CreateDirectory(_logDirectory);
                             string path = Path.Combine(_logDirectory, $"{entry.Date:yyyyMMdd}-{_replicaId}.log");
-                            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, useAsync: true);
+                            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, true);
                             writer = new StreamWriter(stream, Encoding.UTF8);
                             currentDate = entry.Date;
                         }

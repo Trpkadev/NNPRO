@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Backend.Configuration;
 using Backend.Logging;
 using Backend.Models.DTOs.Request;
@@ -37,7 +36,7 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
         string? currentJwtId = null;
         if (User.Identity?.IsAuthenticated == true)
         {
-            string? subject = User.FindFirst("sub")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            string? subject = User.FindFirst("sub")?.Value;
             if (uint.TryParse(subject, out uint parsedUserId))
                 currentUserId = parsedUserId;
             currentJwtId = User.FindFirst("jti")?.Value;
@@ -129,7 +128,7 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
 
         if (!revoked)
         {
-            string? subject = User.FindFirst("sub")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            string? subject = User.FindFirst("sub")?.Value;
             string? jwtId = User.FindFirst("jti")?.Value;
             if (uint.TryParse(subject, out uint userId) && !string.IsNullOrEmpty(jwtId))
                 await authService.RevokeCurrentSessionAsync(userId, jwtId, GetClientIp(), cancellationToken);
