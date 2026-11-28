@@ -15,7 +15,7 @@ public class CourseService(ServiceContext<CourseService> ctx) : ICourseService {
         bool hasAccess = true;
         try
         {
-            await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, id, ctx.AuthUserId, ct);
+            await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
         }
         catch (ServiceException ex)
         {
@@ -56,7 +56,7 @@ public class CourseService(ServiceContext<CourseService> ctx) : ICourseService {
 
         var enrolledCourseIds = pageCourseIds.Length > 0
             ? (await ctx.Db.Enrollments.AsNoTracking()
-                .Where(x => x.StudentId == ctx.AuthUserId && pageCourseIds.Contains(x.CourseId))
+                .Where(x => x.StudentId == ctx.AuthUserId && pageCourseIds.AsEnumerable().Contains(x.CourseId))
                 .Select(x => x.CourseId)
                 .ToListAsync(ct))
             .ToHashSet()
@@ -113,7 +113,7 @@ public class CourseService(ServiceContext<CourseService> ctx) : ICourseService {
 
     public async Task RemoveAsync(uint id, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
         await ctx.Db.Courses.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
 
         ctx.Logger.CourseDeleted(ctx.AuthUserId, id);
@@ -121,7 +121,7 @@ public class CourseService(ServiceContext<CourseService> ctx) : ICourseService {
 
     public async Task UpdateInstructorsAsync(uint id, CourseUpdateInstructorsRequestDto requestDto, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
 
         var course = await ctx.Db.Courses
                          .Include(c => c.Instructors)
@@ -131,7 +131,7 @@ public class CourseService(ServiceContext<CourseService> ctx) : ICourseService {
         uint[] distinctInstructorIds = [.. requestDto.InstructorIds.Distinct()];
         var instructors = distinctInstructorIds.Length > 0
             ? await ctx.Db.Users
-                .Where(x => distinctInstructorIds.Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
+                .Where(x => distinctInstructorIds.AsEnumerable().Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
                 .ToListAsync(ct)
             : [];
 
@@ -151,7 +151,7 @@ public class CourseService(ServiceContext<CourseService> ctx) : ICourseService {
 
     public async Task UpdateAsync(uint id, CourseUpdateRequestDto requestDto, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
         await ctx.Db.Courses.Where(c => c.Id == id)
             .ExecuteUpdateAsync(setters => setters
                     .SetProperty(c => c.Title, requestDto.Title)
@@ -199,7 +199,7 @@ public class CourseService(ServiceContext<CourseService> ctx) : ICourseService {
 
     public async Task<(SectionResponseDto[] Sections, Metadata Metadata)> GetSectionsAsync(uint id, RequestQuery request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, id, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
 
         var (sections, metadata) = await ctx.Db.Sections.AsNoTracking()
             .Where(section => section.CourseId == id)

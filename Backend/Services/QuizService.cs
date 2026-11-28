@@ -27,7 +27,7 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
                            .FirstOrDefaultAsync(ct)
                        ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, quizInfo.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, quizInfo.CourseId, ctx.AuthUserId, ctx.Logger, ct);
 
         var query = ctx.Db.Questions.AsNoTracking()
             .Where(question => question.QuizId == quizId);
@@ -72,7 +72,7 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
                        .FirstOrDefaultAsync(candidate => candidate.Id == quizId, ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, quiz.Section.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, quiz.Section.CourseId, ctx.AuthUserId, ctx.Logger, ct);
 
         if (quiz.SectionId != request.SectionId)
         {
@@ -120,7 +120,7 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
                          .FirstOrDefaultAsync(ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, result.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, result.CourseId, ctx.AuthUserId, ctx.Logger, ct);
 
         return result.Dto;
     }
@@ -162,7 +162,7 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
                       ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
         if (attempt.AttempterId != ctx.AuthUserId)
-            await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, attempt.CourseId, ctx.AuthUserId, ct);
+            await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, attempt.CourseId, ctx.AuthUserId, ctx.Logger, ct);
 
         var answers = (await ctx.Db.AttempterAnswers.AsNoTracking()
                 .Where(candidate => candidate.QuizAttemptId == attemptId)
@@ -206,11 +206,11 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
         switch (role)
         {
             case UserRole.Student:
-                await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, quiz.CourseId, ctx.AuthUserId, ct);
+                await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, quiz.CourseId, ctx.AuthUserId, ctx.Logger, ct);
                 break;
 
             case UserRole.Instructor:
-                await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, quiz.CourseId, ctx.AuthUserId, ct);
+                await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, quiz.CourseId, ctx.AuthUserId, ctx.Logger, ct);
                 break;
 
             case UserRole.Admin:
@@ -404,7 +404,7 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
                          .FirstOrDefaultAsync(ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, result.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, result.CourseId, ctx.AuthUserId, ctx.Logger, ct);
 
         return result.Dto;
     }
@@ -447,7 +447,7 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ctx.Logger, ct);
     }
 
     private async Task EnsureCanManageSectionAsync(uint sectionId, CancellationToken ct)
@@ -458,6 +458,6 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ctx.Logger, ct);
     }
 }

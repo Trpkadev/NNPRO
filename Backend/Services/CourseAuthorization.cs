@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.Services;
 
 internal static class CourseAuthorization {
-    public async static Task EnsureCanManageCourseAsync(AppDbContext dbContext, uint courseId, uint userId, CancellationToken ct, ILogger? logger = null)
+    public async static Task EnsureCanManageCourseAsync(AppDbContext dbContext, uint courseId, uint userId, ILogger logger, CancellationToken ct)
     {
         var check = await dbContext.Users.AsNoTracking()
                         .Where(u => u.Id == userId)
@@ -24,12 +24,12 @@ internal static class CourseAuthorization {
 
         if (!check.CanManage)
         {
-            logger?.CourseManagementDenied(userId, courseId);
+            logger.CourseManagementDenied(userId, courseId);
             throw ServiceException.Forbidden(Resources.ErrorCourseManagementForbidden);
         }
     }
 
-    public async static Task EnsureCanAccessCourseAsync(AppDbContext dbContext, uint courseId, uint userId, CancellationToken ct, ILogger? logger = null)
+    public async static Task EnsureCanAccessCourseAsync(AppDbContext dbContext, uint courseId, uint userId, ILogger logger, CancellationToken ct)
     {
         var check = await dbContext.Users.AsNoTracking()
                         .Where(u => u.Id == userId)
@@ -47,7 +47,7 @@ internal static class CourseAuthorization {
 
         if (!check.HasCourseAccess)
         {
-            logger?.CourseAccessDenied(userId, courseId);
+            logger.CourseAccessDenied(userId, courseId);
             throw ServiceException.Forbidden(Resources.ErrorCourseAccessDenied);
         }
     }

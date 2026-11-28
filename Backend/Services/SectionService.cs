@@ -23,7 +23,7 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
                           .FirstOrDefaultAsync(ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ctx.Logger, ct);
         return new SectionResponseDto(section.Id, section.Title, section.Order, section.CourseId);
     }
 
@@ -35,7 +35,7 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ctx.Logger, ct);
 
         var (lessons, metadata) = await ctx.Db.Lessons.AsNoTracking()
             .Where(lesson => lesson.SectionId == sectionId)
@@ -59,7 +59,7 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ctx.Logger, ct);
 
         var (quizzes, metadata) = await ctx.Db.Quizzes.AsNoTracking()
             .Where(quiz => quiz.SectionId == sectionId)
@@ -72,7 +72,7 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
 
     public async Task<uint> CreateAsync(CreateSectionRequestDto request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ctx.Logger, ct);
         Section section = new() {
             Title = request.Title,
             Order = request.Order,
@@ -90,9 +90,9 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
         var section = await ctx.Db.Sections.FirstOrDefaultAsync(candidate => candidate.Id == sectionId, ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ctx.Logger, ct);
         if (section.CourseId != request.CourseId)
-            await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ct);
+            await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ctx.Logger, ct);
 
         section.Title = request.Title;
         section.Order = request.Order;
@@ -110,7 +110,7 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
                           .FirstOrDefaultAsync(ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ctx.Logger, ct);
         await ctx.Db.Sections.Where(candidate => candidate.Id == sectionId).ExecuteDeleteAsync(ct);
 
         ctx.Logger.SectionDeleted(ctx.AuthUserId, section.Id, section.CourseId);

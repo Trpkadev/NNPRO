@@ -12,7 +12,7 @@ namespace Backend.Services;
 public class EnrollmentService(ServiceContext<EnrollmentService> ctx) : IEnrollmentService {
     public async Task<(UserResponseDto[] Users, Metadata Metadata)> GetEnrolledUsersAsync(uint id, RequestQuery request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
 
         var (users, metadata) = await ctx.Db.Enrollments.AsNoTracking()
             .Where(enrollment => enrollment.CourseId == id)
@@ -55,7 +55,7 @@ public class EnrollmentService(ServiceContext<EnrollmentService> ctx) : IEnrollm
 
     public async Task<uint> ForceEnrollIntoCourseAsync(ForceEnrollmentRequestDto request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ctx.Logger, ct);
         await EnsureStudentAsync(request.StudentId, ct);
 
         if (await ctx.Db.Enrollments.AsNoTracking().AnyAsync(enrollment => enrollment.StudentId == request.StudentId && enrollment.CourseId == request.CourseId, ct))
@@ -82,7 +82,7 @@ public class EnrollmentService(ServiceContext<EnrollmentService> ctx) : IEnrollm
 
     public async Task ForceUnenrollAsync(ForceEnrollmentRequestDto request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ctx.Logger, ct);
 
         int deleted = await ctx.Db.Enrollments
             .Where(enrollment => enrollment.StudentId == request.StudentId && enrollment.CourseId == request.CourseId)
