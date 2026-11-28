@@ -33,6 +33,7 @@ WORKDIR /app
 
 COPY --from=publish /app/publish .
 
+RUN mkdir -p /app/logs && chown -R $APP_UID:$APP_UID /app/logs
 USER $APP_UID
 
 ENTRYPOINT ["dotnet", "Backend.dll"]

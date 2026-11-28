@@ -58,3 +58,4 @@ volumes:
   dp_keys:
   caddy_data:
   caddy_config:
+  logs:

@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.DataAnnotations;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -195,6 +196,7 @@ public static class ServiceCollectionExtensions {
 
         public IServiceCollection AddApplicationServices()
         {
+            services.AddHttpContextAccessor();
             services.AddHealthChecks();
 
             services.AddScoped<ICourseService, CourseService>();
@@ -206,6 +208,9 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IAdminService, AdminService>();
+
+            services.AddScoped<ICurrentUser, CurrentUser>();
+            services.AddScoped(typeof(ServiceContext<>));
 
             services.AddSingleton<IValidationAttributeAdapterProvider, LocalizedValidationAttributeAdapterProvider>();
             services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>();
@@ -256,6 +261,17 @@ public static class ServiceCollectionExtensions {
 
             await DbInitializer.SeedUsersAsync(factory, ct);
             await DbInitializer.SeedCoursesAsync(factory, ct);
+        }
+    }
+
+    extension(ILoggingBuilder builder) {
+        public ILoggingBuilder AddELearningLogger(IConfiguration cfg, LogLevel defaultMinLevel = LogLevel.Information)
+        {
+            var loggingSection = cfg.GetSection("Logging");
+            builder.AddConfiguration(loggingSection.Exists() ? loggingSection : cfg);
+            builder.SetMinimumLevel(defaultMinLevel);
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ELearningLoggerProvider>());
+            return builder;
         }
     }
 }

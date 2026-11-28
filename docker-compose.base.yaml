@@ -54,8 +54,10 @@ services:
       JwtOptions__Issuer: ${JwtOptions__Issuer:?Set JwtOptions__Issuer}
       JwtOptions__Audience: ${JwtOptions__Audience:?Set JwtOptions__Audience}
       DataProtection__KeyDirectory: /home/app/dp_keys
+      LOG_DIR: /app/logs
     volumes:
       - dp_keys:/home/app/dp_keys
+      - logs:/app/logs
     networks:
       - app_net
 
