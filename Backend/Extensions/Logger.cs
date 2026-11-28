@@ -5,20 +5,13 @@ namespace Backend.Extensions;
 
 public sealed class Logger(
     string categoryName,
-    LogLevel minLevel = LogLevel.Information,
-    IExternalScopeProvider? scopeProvider = null,
-    TextWriter? output = null) : ILogger {
-    private static readonly Lock WriteLock = new();
+    LogLevel minLevel,
+    string replicaId,
+    TextWriter output,
+    Action<DateOnly, string> enqueueFileLog,
+    Func<IExternalScopeProvider> scopeProviderAccessor) : ILogger {
 
-    private static readonly string LogDirectory = Environment.GetEnvironmentVariable("LOG_DIR") is { Length: > 0 } dir ? dir : Path.Combine(AppContext.BaseDirectory, "logs");
-    private static readonly string ReplicaId = ResolveReplicaId();
-    private static DateOnly _currentLogDate;
-    private static StreamWriter? _fileWriter;
-    private readonly TextWriter _output = output ?? Console.Out;
-
-    private readonly IExternalScopeProvider _scopeProvider = scopeProvider ?? new LoggerExternalScopeProvider();
-
-    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => _scopeProvider.Push(state);
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => scopeProviderAccessor().Push(state);
 
     public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && logLevel >= minLevel;
 
@@ -29,7 +22,9 @@ public sealed class Logger(
 
         ArgumentNullException.ThrowIfNull(formatter);
 
-        string message = formatter(state, exception).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
+        string message = formatter(state, exception)
+            .Replace("\r", "\\r", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal);
 
         if (string.IsNullOrEmpty(message) && exception is null)
             return;
@@ -41,7 +36,7 @@ public sealed class Logger(
             .Append(" [")
             .Append(FormatLogLevel(logLevel))
             .Append("] [")
-            .Append(ReplicaId)
+            .Append(replicaId)
             .Append("] ");
 
         if (eventId.Id != 0)
@@ -58,48 +53,14 @@ public sealed class Logger(
             builder.AppendLine().Append(exception);
 
         string formattedLine = builder.ToString();
-        lock (WriteLock)
-        {
-            _output.WriteLine(formattedLine);
-            WriteToFile(nowUtc, formattedLine);
-        }
-    }
-
-    private static void WriteToFile(DateTimeOffset timestampUtc, string line)
-    {
-        var logDate = DateOnly.FromDateTime(timestampUtc.UtcDateTime);
-        if (_fileWriter is null || _currentLogDate != logDate)
-        {
-            _fileWriter?.Dispose();
-            Directory.CreateDirectory(LogDirectory);
-
-            string filePath = Path.Combine(LogDirectory, $"{logDate:yyyyMMdd}-{ReplicaId}.log");
-            FileStream stream = new(filePath, FileMode.Append, FileAccess.Write, FileShare.Read);
-            _fileWriter = new StreamWriter(stream, Encoding.UTF8) { AutoFlush = true };
-            _currentLogDate = logDate;
-        }
-
-        _fileWriter.WriteLine(line);
-    }
-
-    private static string ResolveReplicaId()
-    {
-        string? rawId = Environment.GetEnvironmentVariable("REPLICA_ID");
-        if (string.IsNullOrWhiteSpace(rawId))
-            rawId = Environment.MachineName;
-
-        if (string.IsNullOrWhiteSpace(rawId))
-            return Guid.NewGuid().ToString("N")[..8];
-
-        char[] invalidChars = Path.GetInvalidFileNameChars();
-        string sanitized = string.Concat(rawId.Trim().Select(ch => invalidChars.Contains(ch) ? '_' : ch));
-        return string.IsNullOrEmpty(sanitized) ? Guid.NewGuid().ToString("N")[..8] : sanitized;
+        output.WriteLine(formattedLine);
+        enqueueFileLog(DateOnly.FromDateTime(nowUtc.UtcDateTime), formattedLine);
     }
 
     private void AppendScopes(StringBuilder builder)
     {
         bool hasScope = false;
-        _scopeProvider.ForEachScope((scope, sb) => {
+        scopeProviderAccessor().ForEachScope((scope, sb) => {
             if (!hasScope)
             {
                 sb.Append(" | Scopes: ");
