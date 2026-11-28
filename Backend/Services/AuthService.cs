@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
@@ -9,12 +11,17 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.Services;
 
 public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
+    private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword("dummy-password-timing-equalizer");
+
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
     {
         bool userExists = await ctx.Db.Users.AsNoTracking()
             .AnyAsync(user => user.Username == request.Username || user.Email == request.Email, ct);
         if (userExists)
+        {
+            ctx.Logger.RegistrationConflict(clientIp);
             return null;
+        }
 
         User user = new() {
             Username = request.Username,
@@ -27,6 +34,8 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         var (response, refreshToken) = CreateTokenPair(user, clientIp, userAgent, request.DeviceName, Guid.NewGuid());
         ctx.Db.RefreshTokens.Add(refreshToken);
         await ctx.Db.SaveChangesAsync(ct);
+
+        ctx.Logger.UserRegistered(user.Id, clientIp);
         return response;
     }
 
@@ -37,8 +46,14 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         var user = await ctx.Db.Users.AsNoTracking()
             .FirstOrDefaultAsync(candidate => username != null && candidate.Username == username || email != null && candidate.Email == email, ct);
 
-        if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        string passwordHash = user?.PasswordHash ?? DummyPasswordHash;
+        bool passwordValid = BCrypt.Net.BCrypt.Verify(request.Password, passwordHash);
+
+        if (user is null || !passwordValid)
+        {
+            ctx.Logger.LoginFailed(clientIp);
             return null;
+        }
 
         var (response, refreshToken) = CreateTokenPair(user, clientIp, userAgent, request.DeviceName, Guid.NewGuid());
         ctx.Db.RefreshTokens.Add(refreshToken);
@@ -47,6 +62,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         if (currentUserId.HasValue && !string.IsNullOrEmpty(currentJwtId))
             await RevokeCurrentSessionAsync(currentUserId.Value, currentJwtId, clientIp, ct);
 
+        ctx.Logger.UserLoggedIn(user.Id, clientIp, refreshToken.TokenFamilyId);
         return response;
     }
 
@@ -57,13 +73,16 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
             .FirstOrDefaultAsync(token => token.TokenHash == presentedTokenHash, ct);
 
         if (currentToken is null)
+        {
+            ctx.Logger.InvalidRefreshToken(clientIp);
             return null;
+        }
 
         string newRefreshTokenValue = ctx.JwtTokenGenerator.GenerateRefreshToken();
         string newRefreshTokenHash = HashRefreshToken(newRefreshTokenValue);
         await using var transaction = await ctx.Db.Database.BeginTransactionAsync(ct);
         var nowUtc = DateTime.UtcNow;
-        int revokedCount = await ctx.Db.RefreshTokens.AsNoTracking()
+        int revokedCount = await ctx.Db.RefreshTokens
             .Where(token => token.Id == currentToken.Id && token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
             .ExecuteUpdateAsync(setters => setters
                     .SetProperty(token => token.RevokedAtUtc, nowUtc)
@@ -77,12 +96,16 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
             var latestToken = await ctx.Db.RefreshTokens.AsNoTracking()
                 .FirstOrDefaultAsync(token => token.Id == currentToken.Id, ct);
             if (latestToken is null || !latestToken.IsRevoked)
+            {
+                ctx.Logger.InvalidRefreshToken(clientIp);
                 return null;
+            }
 
             var familyTokens = await ctx.Db.RefreshTokens.AsNoTracking()
                 .Where(token => token.UserId == currentToken.UserId && token.TokenFamilyId == currentToken.TokenFamilyId)
                 .ToListAsync(ct);
-            await ctx.Db.RefreshTokens.Where(token => token.UserId == currentToken.UserId && token.TokenFamilyId == currentToken.TokenFamilyId && token.RevokedAtUtc == null)
+            await ctx.Db.RefreshTokens
+                .Where(token => token.UserId == currentToken.UserId && token.TokenFamilyId == currentToken.TokenFamilyId && token.RevokedAtUtc == null)
                 .ExecuteUpdateAsync(setters => setters
                         .SetProperty(token => token.RevokedAtUtc, nowUtc)
                         .SetProperty(token => token.RevokedByIp, clientIp)
@@ -90,13 +113,19 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
                     ct);
             await transaction.CommitAsync(ct);
             await BlacklistAccessTokensAsync(familyTokens, ct);
+
+            ctx.Logger.RefreshTokenReuseDetected(currentToken.UserId, currentToken.TokenFamilyId, clientIp);
             return null;
         }
 
         var user = await ctx.Db.Users.AsNoTracking()
             .FirstOrDefaultAsync(candidate => candidate.Id == currentToken.UserId, ct);
         if (user is null)
+        {
+            await transaction.CommitAsync(ct);
+            ctx.Logger.InvalidRefreshToken(clientIp);
             return null;
+        }
 
         (string accessToken, string newJwtId, var expiresAtUtc) = ctx.JwtTokenGenerator.GenerateAccessToken(user);
         var refreshTokenExpiresAtUtc = DateTime.UtcNow.AddDays(ctx.JwtOptions.Value.RefreshTokenExpirationDays);
@@ -116,6 +145,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
 
         await BlacklistAccessTokensAsync([currentToken], ct);
 
+        ctx.Logger.TokenRefreshed(user.Id, clientIp, currentToken.TokenFamilyId);
         return new AuthResponseDto(accessToken, newRefreshTokenValue, expiresAtUtc);
     }
 
@@ -125,7 +155,13 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         var storedToken = await ctx.Db.RefreshTokens.AsNoTracking()
             .FirstOrDefaultAsync(token => token.TokenHash == tokenHash, ct);
 
-        return storedToken is not null && await RevokeSessionFamilyAsync(storedToken.UserId, storedToken.TokenFamilyId, clientIp, "Session revoked", ct);
+        if (storedToken is null)
+        {
+            ctx.Logger.InvalidRefreshToken(clientIp);
+            return false;
+        }
+
+        return await RevokeSessionFamilyAsync(storedToken.UserId, storedToken.TokenFamilyId, clientIp, "Session revoked", ct);
     }
 
     public async Task<bool> RevokeCurrentSessionAsync(uint userId, string jwtId, string? clientIp, CancellationToken ct)
@@ -137,8 +173,8 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
             return await RevokeSessionFamilyAsync(userId, refreshToken.TokenFamilyId, clientIp, "Session revoked", ct);
 
         await ctx.TokenBlacklistService.BlacklistTokenAsync(jwtId, TimeSpan.FromMinutes(ctx.JwtOptions.Value.AccessTokenExpirationMinutes), ct);
+        ctx.Logger.AccessTokenBlacklisted(userId, jwtId, clientIp);
         return true;
-
     }
 
     public async Task<bool> RevokeSessionFamilyAsync(uint userId, Guid tokenFamilyId, string? clientIp, string reason, CancellationToken ct)
@@ -161,6 +197,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         await transaction.CommitAsync(ct);
 
         await BlacklistAccessTokensAsync(familyTokens, ct);
+        ctx.Logger.SessionRevoked(userId, tokenFamilyId, clientIp, reason);
         return true;
     }
 
@@ -175,7 +212,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
             .ToListAsync(ct);
         var nowUtc = DateTime.UtcNow;
         await using var transaction = await ctx.Db.Database.BeginTransactionAsync(ct);
-        await ctx.Db.RefreshTokens
+        int revokedCount = await ctx.Db.RefreshTokens
             .Where(token => token.UserId == userId && token.RevokedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters
                     .SetProperty(token => token.RevokedAtUtc, nowUtc)
@@ -185,6 +222,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         await transaction.CommitAsync(ct);
 
         await BlacklistAccessTokensAsync(userTokens, ct);
+        ctx.Logger.AllSessionsRevoked(userId, revokedCount, clientIp);
         return true;
     }
 
@@ -212,7 +250,11 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
     private async Task BlacklistAccessTokensAsync(IEnumerable<RefreshToken> refreshTokens, CancellationToken ct)
     {
         foreach (var refreshToken in refreshTokens.DistinctBy(token => token.JwtId))
-            await ctx.TokenBlacklistService.BlacklistTokenAsync(refreshToken.JwtId, GetAccessTokenRemainingLifetime(refreshToken), ct);
+        {
+            var remainingLifetime = GetAccessTokenRemainingLifetime(refreshToken);
+            if (remainingLifetime > TimeSpan.Zero)
+                await ctx.TokenBlacklistService.BlacklistTokenAsync(refreshToken.JwtId, remainingLifetime, ct);
+        }
     }
 
     private TimeSpan GetAccessTokenRemainingLifetime(RefreshToken refreshToken) => (refreshToken.AccessTokenExpiresAtUtc ?? refreshToken.CreatedAtUtc.AddMinutes(ctx.JwtOptions.Value.AccessTokenExpirationMinutes)) - DateTime.UtcNow;

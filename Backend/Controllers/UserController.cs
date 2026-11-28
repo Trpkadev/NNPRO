@@ -1,4 +1,5 @@
 ﻿using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Services.Interfaces;
@@ -11,13 +12,12 @@ namespace Backend.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [Route("api/users")]
 [Tags("Users")]
-public class UserController(IUserService userService) : ApiControllerBase {
+public class UserController(IUserService userService, ILogger<UserController> logger) : ApiControllerBase {
     [HttpGet("me/courses")]
     [Authorize]
     [RequiresPaging]
     [EndpointSummary("Get my courses")]
     [ProducesResponseType<Wrapper<UserCourseResponseDto[]>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<UserCourseResponseDto[]>> GetMyCourses([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
         var (courses, metadata) = await userService.GetMyCoursesAsync(requestQuery, cancellationToken);
@@ -29,7 +29,6 @@ public class UserController(IUserService userService) : ApiControllerBase {
     [RequiresPaging]
     [EndpointSummary("Get my learning progress")]
     [ProducesResponseType<Wrapper<UserLessonProgressResponseDto[]>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<UserLessonProgressResponseDto[]>> GetMyProgress([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
         var (progress, metadata) = await userService.GetMyProgressAsync(requestQuery, cancellationToken);
@@ -38,6 +37,7 @@ public class UserController(IUserService userService) : ApiControllerBase {
 
     [HttpGet]
     [Authorize(Roles = "Admin, Instructor")]
+    [RequiresPaging]
     [EndpointSummary("List users")]
     [EndpointDescription("Returns a paginated, filterable list of users without sensitive account data.")]
     [ProducesResponseType<Wrapper<UserResponseDto[]>>(StatusCodes.Status200OK)]
@@ -56,6 +56,7 @@ public class UserController(IUserService userService) : ApiControllerBase {
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> UpdateUser([FromBody] UpdateUserRequestDto requestDto, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(UpdateUser), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await userService.UpdateAsync(requestDto, cancellationToken);
         return NoContent();
     }
@@ -66,6 +67,7 @@ public class UserController(IUserService userService) : ApiControllerBase {
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DeleteUser(CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(DeleteUser), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await userService.DeleteAsync(cancellationToken);
         return NoContent();
     }

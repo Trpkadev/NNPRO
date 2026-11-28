@@ -1,4 +1,5 @@
 using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Services.Interfaces;
@@ -11,7 +12,7 @@ namespace Backend.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [Route("api/questions")]
 [Tags("Questions")]
-public class QuestionController(IQuestionService questionService) : ApiControllerBase {
+public class QuestionController(IQuestionService questionService, ILogger<QuestionController> logger) : ApiControllerBase {
     [HttpGet("{questionId:uint}")]
     [Authorize]
     [EndpointSummary("Get question detail")]
@@ -37,8 +38,7 @@ public class QuestionController(IQuestionService questionService) : ApiControlle
     [RequiresPaging]
     [EndpointSummary("Get answer options for editing")]
     [ProducesResponseType<Wrapper<AnswerOptionEditorResponseDto[]>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AnswerOptionEditorResponseDto[]>> GetAnswerOptionsForEditor(uint questionId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
         var (options, metadata) = await questionService.GetOptionsForEditorAsync(questionId, requestQuery, cancellationToken);
@@ -50,11 +50,10 @@ public class QuestionController(IQuestionService questionService) : ApiControlle
     [EndpointSummary("Create an answer option")]
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<uint>> CreateAnswerOption(uint questionId, [FromBody] CreateAnswerOptionRequestDto requestDto, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(CreateAnswerOption), AuthenticatedUserId, HttpContext.TraceIdentifier);
         uint answerOptionId = await questionService.CreateAnswerOptionAsync(questionId, requestDto, cancellationToken);
         return CreatedAtAction(nameof(GetAnswerOptionsForEditor), new { questionId, page = 1, pageSize = 10 }, answerOptionId);
     }
@@ -64,11 +63,10 @@ public class QuestionController(IQuestionService questionService) : ApiControlle
     [EndpointSummary("Update an answer option")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateAnswerOption(uint questionId, uint optionId, [FromBody] UpdateAnswerOptionRequestDto requestDto, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(UpdateAnswerOption), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await questionService.UpdateAnswerOptionAsync(questionId, optionId, requestDto, cancellationToken);
         return NoContent();
     }
@@ -77,11 +75,10 @@ public class QuestionController(IQuestionService questionService) : ApiControlle
     [Authorize(Roles = "Admin,Instructor")]
     [EndpointSummary("Delete an answer option")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteAnswerOption(uint questionId, uint optionId, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(DeleteAnswerOption), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await questionService.DeleteAnswerOptionAsync(questionId, optionId, cancellationToken);
         return NoContent();
     }
@@ -94,6 +91,7 @@ public class QuestionController(IQuestionService questionService) : ApiControlle
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<uint>> CreateQuestion([FromBody] CreateQuestionRequestDto requestDto, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(CreateQuestion), AuthenticatedUserId, HttpContext.TraceIdentifier);
         uint newQuestionId = await questionService.CreateAsync(requestDto, cancellationToken);
         return CreatedAtAction(nameof(GetQuestion), new { questionId = newQuestionId }, newQuestionId);
     }
@@ -106,6 +104,7 @@ public class QuestionController(IQuestionService questionService) : ApiControlle
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateQuestion(uint questionId, [FromBody] CreateQuestionRequestDto requestDto, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(UpdateQuestion), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await questionService.UpdateAsync(questionId, requestDto, cancellationToken);
         return NoContent();
     }
@@ -118,6 +117,7 @@ public class QuestionController(IQuestionService questionService) : ApiControlle
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DeleteQuestion(uint questionId, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(DeleteQuestion), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await questionService.DeleteAsync(questionId, cancellationToken);
         return NoContent();
     }

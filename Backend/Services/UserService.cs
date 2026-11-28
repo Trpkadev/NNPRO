@@ -1,5 +1,6 @@
 using Backend.Exceptions;
 using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
@@ -63,33 +64,38 @@ public class UserService(ServiceContext<UserService> ctx, IAuthService authServi
 
     public async Task UpdateAsync(uint userId, UpdateUserRequestDto request, CancellationToken ct)
     {
-        var user = await ctx.Db.Users.FirstOrDefaultAsync(candidate => candidate.Id == userId, ct);
-        if (user is null)
-            throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        var user = await ctx.Db.Users.FirstOrDefaultAsync(candidate => candidate.Id == userId, ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
         bool duplicateIdentity = await ctx.Db.Users.AsNoTracking()
-            .AnyAsync(candidate => candidate.Id != userId && (candidate.Username == request.Username || candidate.Email == request.Email),
-                ct);
+            .AnyAsync(candidate => candidate.Id != userId && (candidate.Username == request.Username || candidate.Email == request.Email), ct);
         if (duplicateIdentity)
+        {
+            ctx.Logger.UserIdentityConflict(userId, ctx.AuthUserId);
             throw ServiceException.Conflict(Resources.ErrorUserIdentityAlreadyInUse);
+        }
 
         user.Username = request.Username;
         user.Email = request.Email;
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
         await ctx.Db.SaveChangesAsync(ct);
         await authService.RevokeAllSessionsAsync(userId, null, ct);
+
+        ctx.Logger.UserUpdated(ctx.AuthUserId, userId);
     }
 
     public async Task UpdateAsync(UpdateUserRequestDto request, CancellationToken ct) => await UpdateAsync(ctx.AuthUserId, request, ct);
 
     public async Task DeleteAsync(uint userId, CancellationToken ct)
     {
-        bool userExists = await ctx.Db.Users.AnyAsync(user => user.Id == ctx.AuthUserId, ct);
+        bool userExists = await ctx.Db.Users.AsNoTracking().AnyAsync(user => user.Id == userId, ct);
         if (!userExists)
             throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
-        await authService.RevokeAllSessionsAsync(ctx.AuthUserId, null, ct);
-        await ctx.Db.Users.Where(user => user.Id == ctx.AuthUserId).ExecuteDeleteAsync(ct);
+        await authService.RevokeAllSessionsAsync(userId, null, ct);
+        await ctx.Db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync(ct);
+
+        ctx.Logger.UserDeleted(ctx.AuthUserId, userId);
     }
 
     public async Task DeleteAsync(CancellationToken ct) => await DeleteAsync(ctx.AuthUserId, ct);

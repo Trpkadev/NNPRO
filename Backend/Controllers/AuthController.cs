@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Backend.Configuration;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Services.Interfaces;
@@ -11,7 +13,7 @@ namespace Backend.Controllers;
 [Route("api/auth")]
 [Tags("Authentication")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOptions, IOptions<CorsSettings> corsSettings) : ApiControllerBase {
+public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOptions, IOptions<CorsSettings> corsSettings, ILogger<AuthController> logger) : ApiControllerBase {
     private const string RefreshCookieName = "refreshToken";
     private const string RefreshCookiePath = "/api/auth";
 
@@ -24,14 +26,19 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto requestDto, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(Login), 0, HttpContext.TraceIdentifier);
         if (!IsAllowedOrigin())
+        {
+            logger.OriginRejected(nameof(Login), HttpContext.TraceIdentifier);
             return Forbid();
+        }
 
         uint? currentUserId = null;
         string? currentJwtId = null;
         if (User.Identity?.IsAuthenticated == true)
         {
-            if (uint.TryParse(User.FindFirst("sub")?.Value, out uint parsedUserId))
+            string? subject = User.FindFirst("sub")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (uint.TryParse(subject, out uint parsedUserId))
                 currentUserId = parsedUserId;
             currentJwtId = User.FindFirst("jti")?.Value;
         }
@@ -39,6 +46,9 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
         var response = await authService.LoginAsync(requestDto, GetClientIp(), GetUserAgent(), currentUserId, currentJwtId, cancellationToken);
         if (response is null)
             return Unauthorized();
+
+        if (!currentUserId.HasValue && Request.Cookies.TryGetValue(RefreshCookieName, out string? oldRefreshToken) && !string.IsNullOrWhiteSpace(oldRefreshToken) && oldRefreshToken.Length <= 128)
+            await authService.RevokeSessionByRefreshTokenAsync(oldRefreshToken, GetClientIp(), cancellationToken);
 
         SetRefreshTokenCookie(response.RefreshToken);
         return Ok(response);
@@ -53,8 +63,12 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AuthResponseDto>> Register([FromBody] RegisterRequestDto registerRequest, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(Register), 0, HttpContext.TraceIdentifier);
         if (!IsAllowedOrigin())
+        {
+            logger.OriginRejected(nameof(Register), HttpContext.TraceIdentifier);
             return Forbid();
+        }
 
         var response = await authService.RegisterAsync(registerRequest, GetClientIp(), GetUserAgent(), cancellationToken);
         if (response is null)
@@ -72,8 +86,12 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<AuthResponseDto>> RefreshToken(CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(RefreshToken), 0, HttpContext.TraceIdentifier);
         if (!IsAllowedOrigin(requireOrigin: true))
+        {
+            logger.OriginRejected(nameof(RefreshToken), HttpContext.TraceIdentifier);
             return Forbid();
+        }
 
         if (!Request.Cookies.TryGetValue(RefreshCookieName, out string? refreshToken) || string.IsNullOrWhiteSpace(refreshToken) || refreshToken.Length > 128)
             return Unauthorized();
@@ -97,9 +115,13 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<ActionResult> Logout(CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(Logout), AuthenticatedUserId, HttpContext.TraceIdentifier);
         bool hasRefreshCookie = Request.Cookies.TryGetValue(RefreshCookieName, out string? refreshToken);
         if (!IsAllowedOrigin(requireOrigin: hasRefreshCookie))
+        {
+            logger.OriginRejected(nameof(Logout), HttpContext.TraceIdentifier);
             return Forbid();
+        }
 
         bool revoked = false;
         if (hasRefreshCookie && !string.IsNullOrWhiteSpace(refreshToken) && refreshToken.Length <= 128)
@@ -107,7 +129,7 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
 
         if (!revoked)
         {
-            string? subject = User.FindFirst("sub")?.Value;
+            string? subject = User.FindFirst("sub")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             string? jwtId = User.FindFirst("jti")?.Value;
             if (uint.TryParse(subject, out uint userId) && !string.IsNullOrEmpty(jwtId))
                 await authService.RevokeCurrentSessionAsync(userId, jwtId, GetClientIp(), cancellationToken);
@@ -117,8 +139,7 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
         return NoContent();
     }
 
-    private void SetRefreshTokenCookie(string refreshToken) => Response.Cookies.Append(RefreshCookieName,
-        refreshToken,
+    private void SetRefreshTokenCookie(string refreshToken) => Response.Cookies.Append(RefreshCookieName, refreshToken,
         new CookieOptions {
             HttpOnly = true,
             Secure = true,
@@ -143,7 +164,6 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
 
         string requestOrigin = $"{Request.Scheme}://{Request.Host}";
         return string.Equals(origin, requestOrigin, StringComparison.OrdinalIgnoreCase) || corsSettings.Value.AllowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase);
-
     }
 
     private string? GetClientIp() => HttpContext.Connection.RemoteIpAddress?.ToString();

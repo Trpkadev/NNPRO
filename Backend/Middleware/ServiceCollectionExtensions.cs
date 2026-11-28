@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.DataAnnotations;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -260,6 +261,14 @@ public static class ServiceCollectionExtensions {
 
             await DbInitializer.SeedUsersAsync(factory, ct);
             await DbInitializer.SeedCoursesAsync(factory, ct);
+        }
+    }
+
+    extension(ILoggingBuilder builder) {
+        public ILoggingBuilder AddCustomLogger(LogLevel minLevel = LogLevel.Information)
+        {
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ELearningLoggerProvider>(_ => new ELearningLoggerProvider(minLevel)));
+            return builder;
         }
     }
 }

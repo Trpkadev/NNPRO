@@ -1,5 +1,6 @@
 using Backend.Exceptions;
 using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
@@ -12,16 +13,15 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
     public async Task<SectionResponseDto> GetByIdAsync(uint sectionId, CancellationToken ct)
     {
         var section = await ctx.Db.Sections.AsNoTracking()
-            .Where(candidate => candidate.Id == sectionId)
-            .Select(candidate => new {
-                candidate.Id,
-                candidate.Title,
-                candidate.Order,
-                candidate.CourseId
-            })
-            .FirstOrDefaultAsync(ct);
-        if (section is null)
-            throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
+                          .Where(candidate => candidate.Id == sectionId)
+                          .Select(candidate => new {
+                              candidate.Id,
+                              candidate.Title,
+                              candidate.Order,
+                              candidate.CourseId
+                          })
+                          .FirstOrDefaultAsync(ct)
+                      ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
         await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ct);
         return new SectionResponseDto(section.Id, section.Title, section.Order, section.CourseId);
@@ -43,8 +43,9 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
             .ThenBy(lesson => lesson.Id)
             .Select(lesson => new LessonResponseDto(lesson.Id, lesson.Title, lesson.Content, lesson.VideoUrl, lesson.Order, lesson.SectionId))
             .ToPagedResultAsync(request, ctx.MaxUnpagedItems, ct);
+
         uint completedLessons = (uint)await ctx.Db.StudentLessonProgresses.AsNoTracking()
-            .Where(lesson => lesson.StudentId == ctx.AuthUserId && lesson.Lesson.SectionId == sectionId)
+            .Where(progress => progress.StudentId == ctx.AuthUserId && progress.IsCompleted && progress.Lesson.SectionId == sectionId)
             .CountAsync(ct);
 
         return (new LessonResponseWrapperDto(lessons, (uint)lessons.Length, completedLessons), new Metadata(metadata, request));
@@ -79,21 +80,26 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
         };
         ctx.Db.Sections.Add(section);
         await ctx.Db.SaveChangesAsync(ct);
+
+        ctx.Logger.SectionCreated(ctx.AuthUserId, section.Id, section.CourseId);
         return section.Id;
     }
 
     public async Task UpdateAsync(uint sectionId, CreateSectionRequestDto request, CancellationToken ct)
     {
-        var section = await ctx.Db.Sections.FirstOrDefaultAsync(candidate => candidate.Id == sectionId, ct) ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
+        var section = await ctx.Db.Sections.FirstOrDefaultAsync(candidate => candidate.Id == sectionId, ct)
+                      ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
         await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ct);
         if (section.CourseId != request.CourseId)
-            await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ct);
+            await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ct);
 
         section.Title = request.Title;
         section.Order = request.Order;
         section.CourseId = request.CourseId;
         await ctx.Db.SaveChangesAsync(ct);
+
+        ctx.Logger.SectionUpdated(ctx.AuthUserId, section.Id, section.CourseId);
     }
 
     public async Task DeleteAsync(uint sectionId, CancellationToken ct)
@@ -106,5 +112,7 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
 
         await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ct);
         await ctx.Db.Sections.Where(candidate => candidate.Id == sectionId).ExecuteDeleteAsync(ct);
+
+        ctx.Logger.SectionDeleted(ctx.AuthUserId, section.Id, section.CourseId);
     }
 }

@@ -1,4 +1,5 @@
 using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Services.Interfaces;
@@ -11,7 +12,7 @@ namespace Backend.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [Route("api/sections")]
 [Tags("Sections")]
-public class SectionController(ISectionService sectionService) : ApiControllerBase {
+public class SectionController(ISectionService sectionService, ILogger<SectionController> logger) : ApiControllerBase {
     [HttpGet("{sectionId:uint}")]
     [Authorize(Roles = "Instructor,Admin")]
     [EndpointSummary("Get section detail")]
@@ -53,6 +54,7 @@ public class SectionController(ISectionService sectionService) : ApiControllerBa
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<uint>> CreateSection([FromBody] CreateSectionRequestDto requestDto, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(CreateSection), AuthenticatedUserId, HttpContext.TraceIdentifier);
         uint newSectionId = await sectionService.CreateAsync(requestDto, cancellationToken);
         return CreatedAtAction(nameof(GetSectionById), new { sectionId = newSectionId }, newSectionId);
     }
@@ -65,6 +67,7 @@ public class SectionController(ISectionService sectionService) : ApiControllerBa
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateSection(uint sectionId, [FromBody] CreateSectionRequestDto requestDto, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(UpdateSection), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await sectionService.UpdateAsync(sectionId, requestDto, cancellationToken);
         return NoContent();
     }
@@ -77,6 +80,7 @@ public class SectionController(ISectionService sectionService) : ApiControllerBa
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteSection(uint sectionId, CancellationToken cancellationToken)
     {
+        logger.EndpointInvoked(nameof(DeleteSection), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await sectionService.DeleteAsync(sectionId, cancellationToken);
         return NoContent();
     }

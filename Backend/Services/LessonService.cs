@@ -1,5 +1,6 @@
 using Backend.Exceptions;
 using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
@@ -51,13 +52,6 @@ public class LessonService(ServiceContext<LessonService> ctx) : ILessonService {
 
     public async Task<uint> CreateAsync(CreateLessonRequestDto request, CancellationToken ct)
     {
-        var section = await ctx.Db.Sections.AsNoTracking()
-            .Where(candidate => candidate.Id == request.SectionId)
-            .Select(candidate => new { candidate.Id, candidate.CourseId })
-            .FirstOrDefaultAsync(ct);
-        if (section is null)
-            throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
-
         await EnsureCanManageSectionAsync(request.SectionId, ct);
 
         Lesson lesson = new() {
@@ -69,18 +63,27 @@ public class LessonService(ServiceContext<LessonService> ctx) : ILessonService {
         };
         ctx.Db.Lessons.Add(lesson);
         await ctx.Db.SaveChangesAsync(ct);
+
+        ctx.Logger.LessonCreated(ctx.AuthUserId, lesson.Id, lesson.SectionId);
         return lesson.Id;
     }
 
     public async Task UpdateAsync(uint lessonId, CreateLessonRequestDto request, CancellationToken ct)
     {
-        var lesson = await ctx.Db.Lessons.FirstOrDefaultAsync(candidate => candidate.Id == lessonId, ct);
-        if (lesson is null)
-            throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
+        var lesson = await ctx.Db.Lessons
+                         .Include(candidate => candidate.Section)
+                         .FirstOrDefaultAsync(candidate => candidate.Id == lessonId, ct)
+                     ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        await EnsureCanManageSectionAsync(lesson.SectionId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, lesson.Section.CourseId, ctx.AuthUserId, ct);
+
         if (lesson.SectionId != request.SectionId)
-            await EnsureCanManageSectionAsync(request.SectionId, ct);
+        {
+            bool targetSectionInSameCourse = await ctx.Db.Sections.AsNoTracking()
+                .AnyAsync(section => section.Id == request.SectionId && section.CourseId == lesson.Section.CourseId, ct);
+            if (!targetSectionInSameCourse)
+                throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
+        }
 
         lesson.Title = request.Title;
         lesson.Content = request.Content;
@@ -88,24 +91,27 @@ public class LessonService(ServiceContext<LessonService> ctx) : ILessonService {
         lesson.Order = request.Order;
         lesson.SectionId = request.SectionId;
         await ctx.Db.SaveChangesAsync(ct);
+
+        ctx.Logger.LessonUpdated(ctx.AuthUserId, lesson.Id, lesson.SectionId);
     }
 
     public async Task DeleteAsync(uint lessonId, CancellationToken ct)
     {
-        await EnsureCanManageLessonAsync(ctx.AuthUserId, lessonId, ct);
+        await EnsureCanManageLessonAsync(lessonId, ct);
         await ctx.Db.Lessons.Where(lesson => lesson.Id == lessonId).ExecuteDeleteAsync(ct);
+
+        ctx.Logger.LessonDeleted(ctx.AuthUserId, lessonId);
     }
 
     public async Task UpdateProgressAsync(uint lessonId, UpdateProgressDto request, CancellationToken ct)
     {
         var lesson = await ctx.Db.Lessons.AsNoTracking()
-            .Where(candidate => candidate.Id == lessonId)
-            .Select(candidate => new { candidate.Id, candidate.Section.CourseId })
-            .FirstOrDefaultAsync(ct);
-        if (lesson is null)
-            throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
+                         .Where(candidate => candidate.Id == lessonId)
+                         .Select(candidate => new { candidate.Id, candidate.Section.CourseId })
+                         .FirstOrDefaultAsync(ct)
+                     ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        bool isEnrolled = await ctx.Db.Enrollments
+        bool isEnrolled = await ctx.Db.Enrollments.AsNoTracking()
             .AnyAsync(enrollment => enrollment.StudentId == ctx.AuthUserId && enrollment.CourseId == lesson.CourseId, ct);
         if (!isEnrolled)
             throw ServiceException.Forbidden(Resources.ErrorCourseEnrollmentRequiredForProgress);
@@ -129,11 +135,12 @@ public class LessonService(ServiceContext<LessonService> ctx) : ILessonService {
         }
 
         await ctx.Db.SaveChangesAsync(ct);
+        ctx.Logger.LessonProgressUpdated(ctx.AuthUserId, lessonId, request.IsCompleted);
     }
 
     public async Task<uint> AddAttachmentAsync(AttachmentRequestDto request, CancellationToken ct)
     {
-        await EnsureCanManageLessonAsync(ctx.AuthUserId, request.LessonId, ct);
+        await EnsureCanManageLessonAsync(request.LessonId, ct);
         LessonAttachment attachment = new() {
             FileName = request.FileName,
             Url = request.Url,
@@ -143,20 +150,24 @@ public class LessonService(ServiceContext<LessonService> ctx) : ILessonService {
         };
         ctx.Db.LessonAttachments.Add(attachment);
         await ctx.Db.SaveChangesAsync(ct);
+
+        ctx.Logger.AttachmentAdded(ctx.AuthUserId, attachment.Id, request.LessonId);
         return attachment.Id;
     }
 
     public async Task DeleteAttachmentAsync(uint lessonId, uint attachmentId, CancellationToken ct)
     {
-        await EnsureCanManageLessonAsync(ctx.AuthUserId, lessonId, ct);
+        await EnsureCanManageLessonAsync(lessonId, ct);
         int deleted = await ctx.Db.LessonAttachments
             .Where(attachment => attachment.Id == attachmentId && attachment.LessonId == lessonId)
             .ExecuteDeleteAsync(ct);
         if (deleted == 0)
             throw ServiceException.NotFound(Resources.ErrorLessonAttachmentNotFound);
+
+        ctx.Logger.AttachmentDeleted(ctx.AuthUserId, attachmentId, lessonId);
     }
 
-    private async Task EnsureCanManageLessonAsync(uint userId, uint lessonId, CancellationToken ct)
+    private async Task EnsureCanManageLessonAsync(uint lessonId, CancellationToken ct)
     {
         uint courseId = await ctx.Db.Lessons.AsNoTracking()
                             .Where(lesson => lesson.Id == lessonId)
@@ -164,12 +175,10 @@ public class LessonService(ServiceContext<LessonService> ctx) : ILessonService {
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, userId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ct);
     }
 
-    private async Task EnsureCanManageSectionAsync(uint sectionId, CancellationToken ct) => await EnsureCanManageSectionAsync(ctx.AuthUserId, sectionId, ct);
-
-    private async Task EnsureCanManageSectionAsync(uint userId, uint sectionId, CancellationToken ct)
+    private async Task EnsureCanManageSectionAsync(uint sectionId, CancellationToken ct)
     {
         uint courseId = await ctx.Db.Sections.AsNoTracking()
                             .Where(section => section.Id == sectionId)
@@ -177,6 +186,6 @@ public class LessonService(ServiceContext<LessonService> ctx) : ILessonService {
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, userId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ct);
     }
 }

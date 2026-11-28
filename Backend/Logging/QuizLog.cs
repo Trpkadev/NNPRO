@@ -2,12 +2,6 @@ namespace Backend.Logging;
 
 internal static partial class QuizLog {
     [LoggerMessage(
-        EventId = 2001,
-        Level = LogLevel.Debug,
-        Message = "HTTP action {ActionName} invoked by user {UserId} (TraceId: {TraceId})")]
-    public static partial void EndpointInvoked(this ILogger logger, string actionName, uint userId, string traceId);
-
-    [LoggerMessage(
         EventId = 2002,
         Level = LogLevel.Information,
         Message = "User {UserId} created quiz {QuizId} in section {SectionId}")]
@@ -66,4 +60,10 @@ internal static partial class QuizLog {
         Level = LogLevel.Warning,
         Message = "Rejected invalid submission payload for attempt {AttemptId} by student {StudentId} (Reason: {Reason})")]
     public static partial void InvalidAttemptSubmission(this ILogger logger, uint attemptId, uint studentId, string reason);
+
+    [LoggerMessage(
+        EventId = 2012,
+        Level = LogLevel.Warning,
+        Message = "Rejected invalid submission payload for attempt {AttemptId} by student {StudentId} on question {QuestionId} (Reason: {Reason})")]
+    public static partial void InvalidQuestionSubmission(this ILogger logger, uint attemptId, uint studentId, uint questionId, string reason);
 }
