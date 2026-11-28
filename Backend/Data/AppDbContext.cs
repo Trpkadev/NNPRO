@@ -113,7 +113,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<QuizAttempt>(entity => {
             entity.Property(qa => qa.ScorePercent).HasPrecision(5, 2);
             entity.HasIndex(a => new {
-                StudentId = a.AttempterId, a.QuizId
+                a.AttempterId, a.QuizId
             });
             entity.HasOne(a => a.Attempter)
                 .WithMany(u => u.QuizAttempts)
