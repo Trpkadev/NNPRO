@@ -34,3 +34,4 @@ volumes:
   mariadb_data:
   redis_data:
   dp_keys:
+  logs:
