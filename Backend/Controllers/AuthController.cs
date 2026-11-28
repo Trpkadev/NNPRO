@@ -115,7 +115,7 @@ public class AuthController(IAuthService authService, IOptions<JwtOptions> jwtOp
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<ActionResult> Logout(CancellationToken cancellationToken)
     {
-        logger.EndpointInvoked(nameof(Logout), AuthenticatedUserId, HttpContext.TraceIdentifier);
+        logger.EndpointInvoked(nameof(Logout), 0, HttpContext.TraceIdentifier);
         bool hasRefreshCookie = Request.Cookies.TryGetValue(RefreshCookieName, out string? refreshToken);
         if (!IsAllowedOrigin(requireOrigin: hasRefreshCookie))
         {
