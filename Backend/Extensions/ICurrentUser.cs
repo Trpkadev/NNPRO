@@ -12,11 +12,10 @@ public sealed class CurrentUser(IHttpContextAccessor httpContextAccessor) : ICur
 
     public uint Id {
         get {
-
             if (_resolved)
                 return field;
 
-            string? rawId = httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            string? rawId = httpContextAccessor.HttpContext?.User.FindFirstValue("sub");
             field = uint.TryParse(rawId, out uint id) ? id : throw ServiceException.Unauthorized(Resources.ErrorAuthenticatedUserIdentityInvalid);
             _resolved = true;
             return field;
