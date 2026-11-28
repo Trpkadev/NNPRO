@@ -3,17 +3,10 @@ using System.Text;
 
 namespace Backend.Extensions;
 
-public sealed class Logger(
-    string categoryName,
-    LogLevel minLevel,
-    string replicaId,
-    TextWriter output,
-    Action<DateOnly, string> enqueueFileLog,
-    Func<IExternalScopeProvider> scopeProviderAccessor) : ILogger {
+public sealed class Logger(string categoryName, string replicaId, ELearningLoggerProvider provider) : ILogger {
+    public IDisposable BeginScope<TState>(TState state) where TState : notnull => provider.ScopeProvider.Push(state);
 
-    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => scopeProviderAccessor().Push(state);
-
-    public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && logLevel >= minLevel;
+    public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
@@ -22,8 +15,7 @@ public sealed class Logger(
 
         ArgumentNullException.ThrowIfNull(formatter);
 
-        string message = formatter(state, exception)
-            .Replace("\r", "\\r", StringComparison.Ordinal)
+        string message = formatter(state, exception).Replace("\r", "\\r", StringComparison.Ordinal)
             .Replace("\n", "\\n", StringComparison.Ordinal);
 
         if (string.IsNullOrEmpty(message) && exception is null)
@@ -53,14 +45,14 @@ public sealed class Logger(
             builder.AppendLine().Append(exception);
 
         string formattedLine = builder.ToString();
-        output.WriteLine(formattedLine);
-        enqueueFileLog(DateOnly.FromDateTime(nowUtc.UtcDateTime), formattedLine);
+        provider.ConsoleOutput.WriteLine(formattedLine);
+        provider.EnqueueFileLog(DateOnly.FromDateTime(nowUtc.UtcDateTime), formattedLine);
     }
 
     private void AppendScopes(StringBuilder builder)
     {
         bool hasScope = false;
-        scopeProviderAccessor().ForEachScope((scope, sb) => {
+        provider.ScopeProvider.ForEachScope((scope, sb) => {
             if (!hasScope)
             {
                 sb.Append(" | Scopes: ");
@@ -69,7 +61,11 @@ public sealed class Logger(
             else
                 sb.Append(" => ");
 
-            sb.Append(scope);
+            string formattedScope = (scope?.ToString() ?? "null")
+                .Replace("\r", "\\r", StringComparison.Ordinal)
+                .Replace("\n", "\\n", StringComparison.Ordinal);
+
+            sb.Append(formattedScope);
         }, builder);
     }
 

@@ -5,20 +5,17 @@ using System.Threading.Channels;
 namespace Backend.Extensions;
 
 [ProviderAlias("ELearning")]
-public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalScope {
-    private readonly ConcurrentDictionary<string, Logger> _loggers = new(StringComparer.Ordinal);
+public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalScope, IAsyncDisposable {
     private readonly Channel<(DateOnly Date, string Line)> _channel;
-    private readonly Task _writerTask;
-    private readonly LogLevel _minLevel;
-    private readonly TextWriter _consoleOutput;
     private readonly string _logDirectory;
+    private readonly ConcurrentDictionary<string, Logger> _loggers = new(StringComparer.Ordinal);
     private readonly string _replicaId;
-    private IExternalScopeProvider _scopeProvider = new LoggerExternalScopeProvider();
+    private readonly Task _writerTask;
+    private int _disposed;
 
-    public ELearningLoggerProvider(LogLevel minLevel = LogLevel.Information, TextWriter? output = null, string? logDirectory = null)
+    public ELearningLoggerProvider(TextWriter? output = null, string? logDirectory = null)
     {
-        _minLevel = minLevel;
-        _consoleOutput = output ?? Console.Out;
+        ConsoleOutput = output is null ? Console.Out : TextWriter.Synchronized(output);
         _logDirectory = logDirectory ?? (Environment.GetEnvironmentVariable("LOG_DIR") is { Length: > 0 } dir ? dir : Path.Combine(AppContext.BaseDirectory, "logs"));
         _replicaId = ResolveReplicaId();
 
@@ -29,11 +26,41 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         _writerTask = Task.Run(ProcessFileQueueAsync);
     }
 
-    public ILogger CreateLogger(string categoryName) => _loggers.GetOrAdd(categoryName, name => new Logger(name, _minLevel, _replicaId, _consoleOutput, EnqueueFileLog, () => _scopeProvider));
+    internal TextWriter ConsoleOutput { get; }
+    internal IExternalScopeProvider ScopeProvider { get; private set; } = new LoggerExternalScopeProvider();
 
-    public void SetScopeProvider(IExternalScopeProvider scopeProvider) => _scopeProvider = scopeProvider;
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
 
-    private void EnqueueFileLog(DateOnly date, string line) => _channel.Writer.TryWrite((date, line));
+        _loggers.Clear();
+        _channel.Writer.TryComplete();
+        try
+        {
+            await _writerTask.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (TimeoutException)
+        {
+            // Nezablokovat vypnutí aplikace při zaseknutém I/O
+        }
+    }
+
+    public ILogger CreateLogger(string categoryName) => _loggers.GetOrAdd(categoryName, name => new Logger(name, _replicaId, this));
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        _loggers.Clear();
+        _channel.Writer.TryComplete();
+        _writerTask.Wait(TimeSpan.FromSeconds(5));
+    }
+
+    public void SetScopeProvider(IExternalScopeProvider scopeProvider) => ScopeProvider = scopeProvider;
+
+    internal void EnqueueFileLog(DateOnly date, string line) => _channel.Writer.TryWrite((date, line));
 
     private async Task ProcessFileQueueAsync()
     {
@@ -56,7 +83,8 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
 
                             Directory.CreateDirectory(_logDirectory);
                             string path = Path.Combine(_logDirectory, $"{entry.Date:yyyyMMdd}-{_replicaId}.log");
-                            writer = new StreamWriter(path, append: true, Encoding.UTF8);
+                            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, true);
+                            writer = new StreamWriter(stream, Encoding.UTF8);
                             currentDate = entry.Date;
                         }
 
@@ -73,7 +101,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                             }
                             catch
                             {
-                                // ignore 
+                                /* ignore */
                             }
 
                             writer = null;
@@ -102,7 +130,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                     }
                     catch
                     {
-                        // ignore
+                        /* ignore */
                     }
 
                     writer = null;
@@ -118,7 +146,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                 }
                 catch
                 {
-                    // ignore
+                    /* ignore */
                 }
         }
     }
@@ -135,12 +163,5 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         char[] invalidChars = Path.GetInvalidFileNameChars();
         string sanitized = string.Concat(rawId.Trim().Select(ch => invalidChars.Contains(ch) ? '_' : ch));
         return string.IsNullOrEmpty(sanitized) ? Guid.NewGuid().ToString("N")[..8] : sanitized;
-    }
-
-    public void Dispose()
-    {
-        _loggers.Clear();
-        _channel.Writer.TryComplete();
-        _writerTask.Wait(TimeSpan.FromSeconds(5));
     }
 }

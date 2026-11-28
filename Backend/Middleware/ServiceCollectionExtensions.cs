@@ -265,9 +265,12 @@ public static class ServiceCollectionExtensions {
     }
 
     extension(ILoggingBuilder builder) {
-        public ILoggingBuilder AddCustomLogger(LogLevel minLevel = LogLevel.Information)
+        public ILoggingBuilder AddELearningLogger(IConfiguration cfg, LogLevel defaultMinLevel = LogLevel.Information)
         {
-            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ELearningLoggerProvider>(_ => new ELearningLoggerProvider(minLevel)));
+            var loggingSection = cfg.GetSection("Logging");
+            builder.AddConfiguration(loggingSection.Exists() ? loggingSection : cfg);
+            builder.SetMinimumLevel(defaultMinLevel);
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ELearningLoggerProvider>());
             return builder;
         }
     }

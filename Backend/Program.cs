@@ -17,7 +17,7 @@ builder.Services.AddAppConfiguration(builder.Configuration)
     .AddPersistence(builder.Configuration);
 
 builder.Logging.ClearProviders()
-    .AddCustomLogger();
+    .AddELearningLogger(builder.Configuration);
 
 var app = builder.Build();
 
