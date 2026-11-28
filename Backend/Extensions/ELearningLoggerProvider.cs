@@ -26,7 +26,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         _writerTask = Task.Run(ProcessFileQueueAsync);
     }
 
-    internal TextWriter ConsoleOutput { get; }
+    private TextWriter ConsoleOutput { get; }
     internal IExternalScopeProvider ScopeProvider { get; private set; } = new LoggerExternalScopeProvider();
 
     public async ValueTask DisposeAsync()
@@ -42,7 +42,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         }
         catch (TimeoutException)
         {
-            // Nezablokovat vypnutí aplikace při zaseknutém I/O
+            // Don't prevent closing the app while I/O frozen
         }
     }
 
@@ -66,7 +66,8 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
     {
         DateOnly currentDate = default;
         StreamWriter? writer = null;
-        bool writeFailed = false;
+        bool fileWriteFailed = false;
+        bool consoleWriteFailed = false;
 
         try
         {
@@ -74,43 +75,47 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
             {
                 while (_channel.Reader.TryRead(out var entry))
                 {
+                    if (!consoleWriteFailed)
+                        try
+                        {
+                            await ConsoleOutput.WriteLineAsync(entry.Line);
+                        }
+                        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+                        {
+                            consoleWriteFailed = true;
+                        }
+
                     try
                     {
                         if (writer is null || currentDate != entry.Date)
                         {
-                            if (writer is not null)
-                                await writer.DisposeAsync();
+                            await SafeDisposeAsync(writer);
 
                             Directory.CreateDirectory(_logDirectory);
                             string path = Path.Combine(_logDirectory, $"{entry.Date:yyyyMMdd}-{_replicaId}.log");
-                            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, true);
+                            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, useAsync: true);
                             writer = new StreamWriter(stream, Encoding.UTF8);
                             currentDate = entry.Date;
                         }
 
                         await writer.WriteLineAsync(entry.Line);
-                        writeFailed = false;
+                        fileWriteFailed = false;
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                     {
-                        if (writer is not null)
+                        writer = await SafeDisposeAsync(writer);
+
+                        if (!fileWriteFailed)
                         {
+                            fileWriteFailed = true;
                             try
                             {
-                                await writer.DisposeAsync();
+                                await Console.Error.WriteLineAsync($"[WRN] Failed to write log entry to '{_logDirectory}': {ex.Message}");
                             }
-                            catch
+                            catch (Exception consoleEx) when (consoleEx is IOException or ObjectDisposedException)
                             {
-                                /* ignore */
+                                // stderr not available
                             }
-
-                            writer = null;
-                        }
-
-                        if (!writeFailed)
-                        {
-                            writeFailed = true;
-                            await Console.Error.WriteLineAsync($"[WRN] Failed to write log entry to '{_logDirectory}': {ex.Message}");
                         }
                     }
                 }
@@ -122,33 +127,33 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                 {
                     await writer.FlushAsync();
                 }
-                catch
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException)
                 {
-                    try
-                    {
-                        await writer.DisposeAsync();
-                    }
-                    catch
-                    {
-                        /* ignore */
-                    }
-
-                    writer = null;
+                    writer = await SafeDisposeAsync(writer);
                 }
             }
         }
         finally
         {
-            if (writer is not null)
-                try
-                {
-                    await writer.DisposeAsync();
-                }
-                catch
-                {
-                    /* ignore */
-                }
+            await SafeDisposeAsync(writer);
         }
+    }
+
+    private async static ValueTask<StreamWriter?> SafeDisposeAsync(StreamWriter? writer)
+    {
+        if (writer is null)
+            return null;
+
+        try
+        {
+            await writer.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // Expected error while flushing corrupted/detached stream
+        }
+
+        return null;
     }
 
     private static string ResolveReplicaId()

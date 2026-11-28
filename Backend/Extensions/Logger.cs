@@ -45,7 +45,6 @@ public sealed class Logger(string categoryName, string replicaId, ELearningLogge
             builder.AppendLine().Append(exception);
 
         string formattedLine = builder.ToString();
-        provider.ConsoleOutput.WriteLine(formattedLine);
         provider.EnqueueFileLog(DateOnly.FromDateTime(nowUtc.UtcDateTime), formattedLine);
     }
 
