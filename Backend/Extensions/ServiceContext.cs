@@ -1,11 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 using Backend.Configuration;
 using Backend.Data;
-using Backend.Extensions;
 using Backend.Services.Interfaces;
 using Microsoft.Extensions.Options;
 
-namespace Backend.Services;
+namespace Backend.Extensions;
 
 [SuppressMessage("Major Code Smell", "S6672:Generic logger injection should match enclosing type", Justification = "ServiceContext forwards ILogger<T> typed to the consuming service.")]
 public sealed record ServiceContext<T>(
