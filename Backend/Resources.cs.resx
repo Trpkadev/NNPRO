@@ -248,14 +248,8 @@
   <data name="ErrorInvalidUserRole" xml:space="preserve">
     <value>Uživatelská role je neplatná.</value>
   </data>
-  <data name="ErrorJwtConfigurationMissing" xml:space="preserve">
-    <value>Chybí konfigurační sekce JWT.</value>
-  </data>
   <data name="ErrorJwtSigningKeyTooShort" xml:space="preserve">
     <value>Podpisový klíč JWT musí mít alespoň 32 bajtů.</value>
-  </data>
-  <data name="ErrorJwtTokenLifetimesMustBePositive" xml:space="preserve">
-    <value>Doby platnosti JWT tokenů musí být kladné.</value>
   </data>
   <data name="ErrorLessonAttachmentNotFound" xml:space="preserve">
     <value>Příloha lekce nebyla nalezena.</value>
@@ -265,9 +259,6 @@
   </data>
   <data name="ErrorOnlyStudentsCanEnroll" xml:space="preserve">
     <value>Do kurzu se mohou zapsat pouze studenti.</value>
-  </data>
-  <data name="ErrorOnlyStudentsCanStartQuiz" xml:space="preserve">
-    <value>Kvíz mohou spustit pouze studenti.</value>
   </data>
   <data name="ErrorPaginationRequired" xml:space="preserve">
     <value>Pro tento požadavek je vyžadováno stránkování.</value>
@@ -292,12 +283,6 @@
   </data>
   <data name="ErrorQuizAttemptNotFound" xml:space="preserve">
     <value>Pokus o splnění kvízu nebyl nalezen.</value>
-  </data>
-  <data name="ErrorQuizEnrollmentRequired" xml:space="preserve">
-    <value>Pro přístup k tomuto kvízu je vyžadován zápis do kurzu.</value>
-  </data>
-  <data name="ErrorQuizInstructorEnrollmentRequired" xml:space="preserve">
-    <value>Pro přistup k tomuto kvízu je vyžadováno, aby instruktor spravoval kurz.</value>
   </data>
   <data name="ErrorQuizMaxAttemptsReached" xml:space="preserve">
     <value>Byl dosažen maximální počet pokusů pro tento kvíz.</value>
@@ -406,9 +391,6 @@
   </data>
   <data name="ValidationStringLengthWithMin" xml:space="preserve">
     <value>Pole {0} musí mít délku od {2} do {1} znaků.</value>
-  </data>
-  <data name="ValidationStudentAnswerOptionIdsMustBeJsonArray" xml:space="preserve">
-    <value>SelectedOptionIdsJson musí obsahovat platné pole JSON.</value>
   </data>
   <data name="ValidationStudentLessonProgressCompletionTimestamp" xml:space="preserve">
     <value>Dokončená lekce musí mít čas dokončení a nedokončená lekce ho mít nesmí.</value>
