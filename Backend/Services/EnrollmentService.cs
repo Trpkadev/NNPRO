@@ -1,86 +1,101 @@
-using Backend.Configuration;
-using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
 using Backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Backend.Services;
 
-public class EnrollmentService(AppDbContext dbContext, IOptions<DatabaseLimitsOptions> dbLimitsOptions) : IEnrollmentService {
-    public async Task<(UserResponseDto[] Users, Metadata Metadata)> GetEnrolledUsersAsync(uint courseId, uint requestingUserId, RequestQuery request, CancellationToken ct)
+public class EnrollmentService(ServiceContext<EnrollmentService> ctx) : IEnrollmentService {
+    public async Task<(UserResponseDto[] Users, Metadata Metadata)> GetEnrolledUsersAsync(uint id, RequestQuery request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(dbContext, requestingUserId, courseId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
 
-        var (users, metadata) = await dbContext.Enrollments.AsNoTracking()
-            .Where(enrollment => enrollment.CourseId == courseId)
+        var (users, metadata) = await ctx.Db.Enrollments.AsNoTracking()
+            .Where(enrollment => enrollment.CourseId == id)
             .OrderBy(enrollment => enrollment.StudentId)
             .Select(enrollment => new UserResponseDto(
                 enrollment.Student.Id,
                 enrollment.Student.Username,
                 enrollment.Student.Email,
                 enrollment.Student.Role.ToString()))
-            .ToPagedResultAsync(request, dbLimitsOptions.Value.MaxItemsLoadedWithoutPagination, ct);
+            .ToPagedResultAsync(request, ctx.MaxUnpagedItems, ct);
 
         return (users, new Metadata(metadata, request));
     }
 
-    public async Task<uint> EnrollIntoCourseAsync(uint studentId, EnrollmentRequestDto request, CancellationToken ct)
+    public async Task<uint> EnrollIntoCourseAsync(EnrollmentRequestDto request, CancellationToken ct)
     {
-        var course = await dbContext.Courses.FirstOrDefaultAsync(candidate => candidate.Id == request.CourseId, ct);
-        if (course is null)
-            throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
+        var course = await ctx.Db.Courses.AsNoTracking()
+                         .Where(candidate => candidate.Id == request.CourseId)
+                         .Select(candidate => new { candidate.Id, candidate.AccessKey })
+                         .FirstOrDefaultAsync(ct)
+                     ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
         if (course.AccessKey is not null && !string.Equals(course.AccessKey, request.AccessKey, StringComparison.Ordinal))
+        {
+            ctx.Logger.InvalidCourseAccessKey(ctx.AuthUserId, course.Id);
             throw ServiceException.Forbidden(Resources.ErrorCourseAccessKeyInvalid);
+        }
 
-        await EnsureStudentAsync(studentId, ct);
-        if (await dbContext.Enrollments.AnyAsync(enrollment => enrollment.StudentId == studentId && enrollment.CourseId == course.Id, ct))
+        await EnsureStudentAsync(ctx.AuthUserId, ct);
+        if (await ctx.Db.Enrollments.AsNoTracking().AnyAsync(enrollment => enrollment.StudentId == ctx.AuthUserId && enrollment.CourseId == course.Id, ct))
             throw ServiceException.Conflict(Resources.ErrorAlreadyEnrolled);
 
-        Enrollment enrollment = new() { StudentId = studentId, CourseId = course.Id };
-        dbContext.Enrollments.Add(enrollment);
-        await dbContext.SaveChangesAsync(ct);
+        Enrollment enrollment = new() { StudentId = ctx.AuthUserId, CourseId = course.Id };
+        ctx.Db.Enrollments.Add(enrollment);
+        await ctx.Db.SaveChangesAsync(ct);
+
+        ctx.Logger.StudentEnrolled(ctx.AuthUserId, course.Id, enrollment.Id);
         return enrollment.Id;
     }
 
-    public async Task<uint> ForceEnrollIntoCourseAsync(uint requestingUserId, ForceEnrollmentRequestDto request, CancellationToken ct)
+    public async Task<uint> ForceEnrollIntoCourseAsync(ForceEnrollmentRequestDto request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(dbContext, requestingUserId, request.CourseId, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ctx.Logger, ct);
         await EnsureStudentAsync(request.StudentId, ct);
-        if (await dbContext.Enrollments.AsNoTracking().AnyAsync(enrollment => enrollment.StudentId == request.StudentId && enrollment.CourseId == request.CourseId, ct))
+
+        if (await ctx.Db.Enrollments.AsNoTracking().AnyAsync(enrollment => enrollment.StudentId == request.StudentId && enrollment.CourseId == request.CourseId, ct))
             throw ServiceException.Conflict(Resources.ErrorAlreadyEnrolledForce);
 
         Enrollment enrollment = new() { StudentId = request.StudentId, CourseId = request.CourseId };
-        dbContext.Enrollments.Add(enrollment);
-        await dbContext.SaveChangesAsync(ct);
+        ctx.Db.Enrollments.Add(enrollment);
+        await ctx.Db.SaveChangesAsync(ct);
+
+        ctx.Logger.StudentForceEnrolled(ctx.AuthUserId, request.StudentId, request.CourseId, enrollment.Id);
         return enrollment.Id;
     }
 
-    public async Task UnenrollAsync(uint studentId, uint courseId, CancellationToken ct)
+    public async Task UnenrollAsync(uint courseId, CancellationToken ct)
     {
-        int deleted = await dbContext.Enrollments.Where(enrollment => enrollment.StudentId == studentId && enrollment.CourseId == courseId)
+        int deleted = await ctx.Db.Enrollments
+            .Where(enrollment => enrollment.StudentId == ctx.AuthUserId && enrollment.CourseId == courseId)
             .ExecuteDeleteAsync(ct);
         if (deleted == 0)
             throw ServiceException.NotFound(Resources.ErrorEnrollmentNotFound);
+
+        ctx.Logger.StudentUnenrolled(ctx.AuthUserId, courseId);
     }
 
-    public async Task ForceUnenrollAsync(uint requestingUserId, uint courseId, uint studentId, CancellationToken ct)
+    public async Task ForceUnenrollAsync(ForceEnrollmentRequestDto request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(dbContext, requestingUserId, courseId, ct);
-        int deleted = await dbContext.Enrollments.Where(enrollment => enrollment.StudentId == studentId && enrollment.CourseId == courseId)
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ctx.Logger, ct);
+
+        int deleted = await ctx.Db.Enrollments
+            .Where(enrollment => enrollment.StudentId == request.StudentId && enrollment.CourseId == request.CourseId)
             .ExecuteDeleteAsync(ct);
         if (deleted == 0)
             throw ServiceException.NotFound(Resources.ErrorEnrollmentNotFound);
+
+        ctx.Logger.StudentForceUnenrolled(ctx.AuthUserId, request.StudentId, request.CourseId);
     }
 
     private async Task EnsureStudentAsync(uint userId, CancellationToken ct)
     {
-        var role = await dbContext.Users.AsNoTracking()
+        var role = await ctx.Db.Users.AsNoTracking()
             .Where(user => user.Id == userId)
             .Select(user => (UserRole?)user.Role)
             .FirstOrDefaultAsync(ct);

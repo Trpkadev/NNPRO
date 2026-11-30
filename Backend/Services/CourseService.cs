@@ -1,23 +1,21 @@
-using Backend.Configuration;
-using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
 using Backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Backend.Services;
 
-public class CourseService(AppDbContext dbContext, IOptions<DatabaseLimitsOptions> dbLimitsOptions) : ICourseService {
-    public async Task<CourseResponseDto> GetByIdAsync(uint id, uint userId, CancellationToken ct)
+public class CourseService(ServiceContext<CourseService> ctx) : ICourseService {
+    public async Task<CourseResponseDto> GetByIdAsync(uint id, CancellationToken ct)
     {
         bool hasAccess = true;
         try
         {
-            await CourseAuthorization.EnsureCanAccessCourseAsync(dbContext, id, userId, ct);
+            await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
         }
         catch (ServiceException ex)
         {
@@ -27,45 +25,44 @@ public class CourseService(AppDbContext dbContext, IOptions<DatabaseLimitsOption
             hasAccess = false;
         }
 
-        var course = await dbContext.Courses.AsNoTracking()
+        var course = await ctx.Db.Courses.AsNoTracking()
             .Where(x => x.Id == id)
             .Select(x => new CourseResponseDto(x.Id, x.Title, x.Description, hasAccess))
             .FirstOrDefaultAsync(ct);
-
 
         return course ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
     }
 
     public async Task<(CourseResponseDto[] Courses, Metadata Metadata)> GetAsync(RequestQuery requestDto, CancellationToken ct)
     {
-        var (courses, paginationMetadata) = await dbContext.Courses.AsNoTracking()
+        var (courses, paginationMetadata) = await ctx.Db.Courses.AsNoTracking()
             .Filter(requestDto.Filters)
             .OrderByProperty(requestDto.Sorting)
             .Select(x => new CourseResponseDto(x.Id, x.Title, x.Description, true))
-            .ToPagedResultAsync(requestDto, dbLimitsOptions.Value.MaxItemsLoadedWithoutPagination, ct);
+            .ToPagedResultAsync(requestDto, ctx.MaxUnpagedItems, ct);
 
         return (courses, new Metadata(paginationMetadata, requestDto));
     }
 
-    public async Task<(CourseThumbnailResponseDto[] Courses, Metadata Metadata)> GetCourseThumbnailsAsync(uint userId, CourseThumbnailRequestDto requestDto, CancellationToken ct)
+    public async Task<(CourseThumbnailResponseDto[] Courses, Metadata Metadata)> GetCourseThumbnailsAsync(CourseThumbnailRequestDto requestDto, CancellationToken ct)
     {
-        var (rawCourses, paginationMetadata) = await dbContext.Courses.AsNoTracking()
+        var (rawCourses, paginationMetadata) = await ctx.Db.Courses.AsNoTracking()
             .Filter(requestDto.Filters)
             .OrderByProperty(requestDto.Sorting)
             .Select(x => new { x.Id, x.Title, x.Description })
-            .ToPagedResultAsync(requestDto, dbLimitsOptions.Value.MaxItemsLoadedWithoutPagination, ct);
+            .ToPagedResultAsync(requestDto, ctx.MaxUnpagedItems, ct);
 
-        var pageCourseIds = rawCourses.Select(x => x.Id);
+        uint[] pageCourseIds = [.. rawCourses.Select(x => x.Id)];
 
-        var enrolledCourseIds = rawCourses.Length > 0
-            ? (await dbContext.Enrollments.AsNoTracking()
-                .Where(x => x.StudentId == userId && pageCourseIds.Contains(x.CourseId))
+        var enrolledCourseIds = pageCourseIds.Length > 0
+            ? (await ctx.Db.Enrollments.AsNoTracking()
+                .Where(x => x.StudentId == ctx.AuthUserId && pageCourseIds.AsEnumerable().Contains(x.CourseId))
                 .Select(x => x.CourseId)
                 .ToListAsync(ct))
             .ToHashSet()
             : [];
 
-        bool hasMaxLength = requestDto.MaxDescriptionLength.HasValue;
+        bool hasMaxLength = requestDto.MaxDescriptionLength is >= 0;
         int maxLength = requestDto.MaxDescriptionLength ?? 0;
 
         var thumbnails = rawCourses.Select(x => new CourseThumbnailResponseDto(
@@ -78,10 +75,10 @@ public class CourseService(AppDbContext dbContext, IOptions<DatabaseLimitsOption
         return (thumbnails, new Metadata(paginationMetadata, requestDto));
     }
 
-    public async Task<uint> CreateAsync(uint userId, CourseCreateRequestDto requestDto, CancellationToken ct)
+    public async Task<uint> CreateAsync(CourseCreateRequestDto requestDto, CancellationToken ct)
     {
-        var role = await dbContext.Users.AsNoTracking()
-                       .Where(candidate => candidate.Id == userId)
+        var role = await ctx.Db.Users.AsNoTracking()
+                       .Where(candidate => candidate.Id == ctx.AuthUserId)
                        .Select(candidate => (UserRole?)candidate.Role)
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
@@ -97,88 +94,119 @@ public class CourseService(AppDbContext dbContext, IOptions<DatabaseLimitsOption
 
         if (role == UserRole.Instructor)
         {
-            User instructorStub = new() { Id = userId };
-            dbContext.Attach(instructorStub);
-            course.Instructors.Add(instructorStub);
+            var instructor = ctx.Db.Users.Local.FirstOrDefault(u => u.Id == ctx.AuthUserId);
+            if (instructor is null)
+            {
+                instructor = new User { Id = ctx.AuthUserId };
+                ctx.Db.Attach(instructor);
+            }
+
+            course.Instructors.Add(instructor);
         }
 
-        dbContext.Courses.Add(course);
-        await dbContext.SaveChangesAsync(ct);
+        ctx.Db.Courses.Add(course);
+        await ctx.Db.SaveChangesAsync(ct);
 
+        ctx.Logger.CourseCreated(ctx.AuthUserId, course.Id);
         return course.Id;
     }
 
-    public async Task RemoveAsync(uint userId, uint id, CancellationToken ct)
+    public async Task RemoveAsync(uint id, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(dbContext, userId, id, ct);
-        await dbContext.Courses.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
+        await ctx.Db.Courses.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
+
+        ctx.Logger.CourseDeleted(ctx.AuthUserId, id);
     }
 
-    public async Task UpdateInstructorsAsync(uint userId, uint id, CourseUpdateInstructorsRequestDto requestDto, CancellationToken ct)
+    public async Task UpdateInstructorsAsync(uint id, CourseUpdateInstructorsRequestDto requestDto, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(dbContext, userId, id, ct);
-        var course = await dbContext.Courses.FirstOrDefaultAsync(c => c.Id == id, ct) ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
-        var instructors = await dbContext.Users.Where(x => requestDto.InstructorIds.AsEnumerable().Contains(x.Id)).ToArrayAsync(ct);
-        course.Instructors = instructors;
-        await dbContext.SaveChangesAsync(ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
+
+        var course = await ctx.Db.Courses
+                         .Include(c => c.Instructors)
+                         .FirstOrDefaultAsync(c => c.Id == id, ct)
+                     ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
+
+        uint[] distinctInstructorIds = [.. requestDto.InstructorIds.Distinct()];
+        var instructors = distinctInstructorIds.Length > 0
+            ? await ctx.Db.Users
+                .Where(x => distinctInstructorIds.AsEnumerable().Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
+                .ToListAsync(ct)
+            : [];
+
+        if (instructors.Count != distinctInstructorIds.Length)
+        {
+            ctx.Logger.InvalidCourseInstructorsUpdate(ctx.AuthUserId, id);
+            throw ServiceException.BadRequest(Resources.ErrorUserNotFound);
+        }
+
+        course.Instructors.Clear();
+        foreach (var instructor in instructors)
+            course.Instructors.Add(instructor);
+
+        await ctx.Db.SaveChangesAsync(ct);
+        ctx.Logger.CourseInstructorsUpdated(ctx.AuthUserId, id, instructors.Count);
     }
 
-    public async Task UpdateAsync(uint userId, uint id, CourseUpdateRequestDto requestDto, CancellationToken ct)
+    public async Task UpdateAsync(uint id, CourseUpdateRequestDto requestDto, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(dbContext, userId, id, ct);
-        await dbContext.Courses.Where(c => c.Id == id)
+        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
+        await ctx.Db.Courses.Where(c => c.Id == id)
             .ExecuteUpdateAsync(setters => setters
                     .SetProperty(c => c.Title, requestDto.Title)
                     .SetProperty(c => c.Description, requestDto.Description)
                     .SetProperty(c => c.AccessKey, requestDto.AccessKey),
                 ct);
+
+        ctx.Logger.CourseUpdated(ctx.AuthUserId, id);
     }
 
-    public async Task<(CourseResponseDto[] Courses, Metadata Metadata)> GetManageableCoursesAsync(uint userId, RequestQuery request, CancellationToken ct)
+    public async Task<(CourseResponseDto[] Courses, Metadata Metadata)> GetManageableCoursesAsync(RequestQuery request, CancellationToken ct)
     {
-        var role = await dbContext.Users.AsNoTracking()
-                       .Where(user => user.Id == userId)
+        var role = await ctx.Db.Users.AsNoTracking()
+                       .Where(user => user.Id == ctx.AuthUserId)
                        .Select(user => (UserRole?)user.Role)
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
-        var query = dbContext.Courses.AsNoTracking();
+        var query = ctx.Db.Courses.AsNoTracking();
 
         if (role != UserRole.Admin)
-            query = query.Where(course => course.Instructors.Any(instructor => instructor.Id == userId));
+            query = query.Where(course => course.Instructors.Any(instructor => instructor.Id == ctx.AuthUserId));
 
         var (courses, metadata) = await query.Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .Select(course => new CourseResponseDto(course.Id, course.Title, course.Description, true))
-            .ToPagedResultAsync(request, dbLimitsOptions.Value.MaxItemsLoadedWithoutPagination, ct);
+            .ToPagedResultAsync(request, ctx.MaxUnpagedItems, ct);
 
         return (courses, new Metadata(metadata, request));
     }
 
-    public async Task<(CourseInstructorResponseDto[] Instructors, Metadata Metadata)> GetInstructorsAsync(uint courseId, RequestQuery request, CancellationToken ct)
+    public async Task<(CourseInstructorResponseDto[] Instructors, Metadata Metadata)> GetInstructorsAsync(uint id, RequestQuery request, CancellationToken ct)
     {
-        if (!await dbContext.Courses.AnyAsync(course => course.Id == courseId, ct))
+        if (!await ctx.Db.Courses.AsNoTracking().AnyAsync(course => course.Id == id, ct))
             throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
-        var (instructors, metadata) = await dbContext.Courses.AsNoTracking()
-            .Where(course => course.Id == courseId)
+        var (instructors, metadata) = await ctx.Db.Courses.AsNoTracking()
+            .Where(course => course.Id == id)
             .SelectMany(course => course.Instructors.OrderBy(instructor => instructor.Id)
                 .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username)))
-            .ToPagedResultAsync(request, dbLimitsOptions.Value.MaxItemsLoadedWithoutPagination, ct);
+            .ToPagedResultAsync(request, ctx.MaxUnpagedItems, ct);
 
         return (instructors, new Metadata(metadata, request));
     }
 
-    public async Task<(SectionResponseDto[] Sections, Metadata Metadata)> GetSectionsAsync(uint courseId, uint userId, RequestQuery request, CancellationToken ct)
+    public async Task<(SectionResponseDto[] Sections, Metadata Metadata)> GetSectionsAsync(uint id, RequestQuery request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanAccessCourseAsync(dbContext, courseId, userId, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, id, ctx.AuthUserId, ctx.Logger, ct);
 
-        var (sections, metadata) = await dbContext.Sections.AsNoTracking()
-            .Where(section => section.CourseId == courseId)
+        var (sections, metadata) = await ctx.Db.Sections.AsNoTracking()
+            .Where(section => section.CourseId == id)
             .OrderBy(section => section.Order)
             .ThenBy(section => section.Id)
             .Select(section => new SectionResponseDto(section.Id, section.Title, section.Order, section.CourseId))
-            .ToPagedResultAsync(request, dbLimitsOptions.Value.MaxItemsLoadedWithoutPagination, ct);
+            .ToPagedResultAsync(request, ctx.MaxUnpagedItems, ct);
 
         return (sections, new Metadata(metadata, request));
     }

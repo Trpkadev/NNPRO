@@ -16,6 +16,9 @@ builder.Services.AddAppConfiguration(builder.Configuration)
     .AddApiLocalization()
     .AddPersistence(builder.Configuration);
 
+builder.Logging.ClearProviders()
+    .AddELearningLogger(builder.Configuration);
+
 var app = builder.Build();
 
 app.UseRequestLocalization();

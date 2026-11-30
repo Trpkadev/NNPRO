@@ -1,4 +1,5 @@
 using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Services.Interfaces;
@@ -11,18 +12,18 @@ namespace Backend.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [Route("api/courses")]
 [Tags("Courses")]
-public class CourseController(ICourseService courseService) : ApiControllerBase {
+public class CourseController(ICourseService courseService, ILogger<CourseController> logger) : ApiControllerBase {
     [HttpGet("{id:uint}")]
     [Authorize]
     [EndpointSummary("Get course detail")]
     [EndpointDescription("Returns the full details of a course including its title and description.")]
     [ProducesResponseType<Wrapper<CourseResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<CourseResponseDto>> GetCourseById(uint id, CancellationToken cancellationToken) => Ok(await courseService.GetByIdAsync(id, AuthenticatedUserId, cancellationToken));
+    public async Task<ActionResult<CourseResponseDto>> GetCourseById(uint id, CancellationToken cancellationToken) => Ok(await courseService.GetByIdAsync(id, cancellationToken));
 
     [HttpGet]
     [RequiresPaging]
-    [ResponseCache(Duration = 60, VaryByQueryKeys = ["*"])]
+    [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Client, VaryByQueryKeys = ["*"])]
     [Authorize(Roles = "Admin")]
     [EndpointSummary("Get all courses")]
     [EndpointDescription("Returns a list of courses including their details and assigned instructors.")]
@@ -31,7 +32,6 @@ public class CourseController(ICourseService courseService) : ApiControllerBase 
     public async Task<ActionResult<CourseResponseDto[]>> GetCourses([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
         var (courses, metadata) = await courseService.GetAsync(requestQuery, cancellationToken);
-
         return Ok(courses, metadata);
     }
 
@@ -55,20 +55,19 @@ public class CourseController(ICourseService courseService) : ApiControllerBase 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SectionResponseDto[]>> GetCourseSections(uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
-        var (sections, metadata) = await courseService.GetSectionsAsync(courseId, AuthenticatedUserId, requestQuery, cancellationToken);
+        var (sections, metadata) = await courseService.GetSectionsAsync(courseId, requestQuery, cancellationToken);
         return Ok(sections, metadata);
     }
 
     [HttpGet("manageable")]
     [Authorize]
     [RequiresPaging]
-    [EndpointSummary("Get course sections")]
-    [ProducesResponseType<Wrapper<SectionResponseDto[]>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SectionResponseDto[]>> GetManageableCourses([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    [EndpointSummary("Get manageable courses")]
+    [ProducesResponseType<Wrapper<CourseResponseDto[]>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<CourseResponseDto[]>> GetManageableCourses([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
-        var (sections, metadata) = await courseService.GetManageableCoursesAsync(AuthenticatedUserId, requestQuery, cancellationToken);
-        return Ok(sections, metadata);
+        var (courses, metadata) = await courseService.GetManageableCoursesAsync(requestQuery, cancellationToken);
+        return Ok(courses, metadata);
     }
 
     [HttpPost]
@@ -79,7 +78,8 @@ public class CourseController(ICourseService courseService) : ApiControllerBase 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<uint>> AddCourse([FromBody] CourseCreateRequestDto courseCreateRequestDto, CancellationToken cancellationToken)
     {
-        uint newCourseId = await courseService.CreateAsync(AuthenticatedUserId, courseCreateRequestDto, cancellationToken);
+        logger.EndpointInvoked(nameof(AddCourse), AuthenticatedUserId, HttpContext.TraceIdentifier);
+        uint newCourseId = await courseService.CreateAsync(courseCreateRequestDto, cancellationToken);
         return CreatedAtAction(nameof(GetCourseById), new { id = newCourseId }, newCourseId);
     }
 
@@ -91,7 +91,8 @@ public class CourseController(ICourseService courseService) : ApiControllerBase 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RemoveCourse(uint id, CancellationToken cancellationToken)
     {
-        await courseService.RemoveAsync(AuthenticatedUserId, id, cancellationToken);
+        logger.EndpointInvoked(nameof(RemoveCourse), AuthenticatedUserId, HttpContext.TraceIdentifier);
+        await courseService.RemoveAsync(id, cancellationToken);
         return NoContent();
     }
 
@@ -104,7 +105,8 @@ public class CourseController(ICourseService courseService) : ApiControllerBase 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateCourse(uint id, [FromBody] CourseUpdateRequestDto courseUpdateRequestDto, CancellationToken cancellationToken)
     {
-        await courseService.UpdateAsync(AuthenticatedUserId, id, courseUpdateRequestDto, cancellationToken);
+        logger.EndpointInvoked(nameof(UpdateCourse), AuthenticatedUserId, HttpContext.TraceIdentifier);
+        await courseService.UpdateAsync(id, courseUpdateRequestDto, cancellationToken);
         return NoContent();
     }
 
@@ -117,13 +119,14 @@ public class CourseController(ICourseService courseService) : ApiControllerBase 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateCourseInstructors(uint id, [FromBody] CourseUpdateInstructorsRequestDto courseUpdateRequestDto, CancellationToken cancellationToken)
     {
-        await courseService.UpdateInstructorsAsync(AuthenticatedUserId, id, courseUpdateRequestDto, cancellationToken);
+        logger.EndpointInvoked(nameof(UpdateCourseInstructors), AuthenticatedUserId, HttpContext.TraceIdentifier);
+        await courseService.UpdateInstructorsAsync(id, courseUpdateRequestDto, cancellationToken);
         return NoContent();
     }
 
     [HttpGet("thumbnails")]
     [RequiresPaging]
-    [ResponseCache(Duration = 60, VaryByQueryKeys = ["*"])]
+    [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Client, VaryByQueryKeys = ["*"])]
     [Authorize]
     [EndpointSummary("Get course thumbnails")]
     [EndpointDescription("Returns a lightweight collection of courses for catalog or card display. Supports pagination, text search, description trimming, and sorting.")]
@@ -131,8 +134,7 @@ public class CourseController(ICourseService courseService) : ApiControllerBase 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<CourseThumbnailResponseDto[]>> GetCourseThumbnails([FromQuery] CourseThumbnailRequestDto requestDto, CancellationToken cancellationToken)
     {
-        var (thumbnails, metadata) = await courseService.GetCourseThumbnailsAsync(AuthenticatedUserId, requestDto, cancellationToken);
-
+        var (thumbnails, metadata) = await courseService.GetCourseThumbnailsAsync(requestDto, cancellationToken);
         return Ok(thumbnails, metadata);
     }
 }

@@ -1,9 +1,11 @@
+using System.Buffers.Text;
 using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Backend.Configuration;
+using Backend.Logging;
 using Backend.Models.Entities;
 using Backend.Services.Interfaces;
 using Microsoft.Extensions.Options;
@@ -11,7 +13,9 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Backend.Services;
 
-public class JwtTokenGenerator(IOptions<JwtOptions> jwtOptions) : IJwtTokenGenerator {
+public class JwtTokenGenerator(IOptions<JwtOptions> jwtOptions, ILogger<JwtTokenGenerator> logger) : IJwtTokenGenerator {
+    private static readonly JwtSecurityTokenHandler TokenHandler = new();
+
     public (string AccessToken, string JwtId, DateTime ExpiresAtUtc) GenerateAccessToken(User user)
     {
         var options = jwtOptions.Value;
@@ -28,16 +32,31 @@ public class JwtTokenGenerator(IOptions<JwtOptions> jwtOptions) : IJwtTokenGener
             new("role", user.Role.ToString())
         ];
 
-        var token = new JwtSecurityToken(options.Issuer, options.Audience, claims, expires: expiresAtUtc, signingCredentials: new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256));
+        var token = new JwtSecurityToken(
+            options.Issuer,
+            options.Audience,
+            claims,
+            issuedAtUtc,
+            expiresAtUtc,
+            new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256));
 
-        return (new JwtSecurityTokenHandler().WriteToken(token), jwtId, expiresAtUtc);
+        string serializedToken = TokenHandler.WriteToken(token);
+        logger.AccessTokenGenerated(jwtId, user.Id, user.Role, expiresAtUtc);
+
+        return (serializedToken, jwtId, expiresAtUtc);
     }
 
-    public string GenerateRefreshToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+    public string GenerateRefreshToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(64));
 
-    private static byte[] GetSigningKey(JwtOptions options)
+    private byte[] GetSigningKey(JwtOptions options)
     {
-        byte[] key = Encoding.UTF8.GetBytes(options.SecretKey);
-        return key.Length < 32 ? throw new InvalidOperationException(Resources.ErrorJwtSigningKeyTooShort) : key;
+        byte[] key = string.IsNullOrEmpty(options.SecretKey) ? [] : Encoding.UTF8.GetBytes(options.SecretKey);
+        if (key.Length < 32)
+        {
+            logger.SigningKeyTooShort(key.Length);
+            throw new InvalidOperationException(Resources.ErrorJwtSigningKeyTooShort);
+        }
+
+        return key;
     }
 }
