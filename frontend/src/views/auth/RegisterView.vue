@@ -2,6 +2,7 @@
 import axios from 'axios'
 import { useToast } from 'openvue/usetoast'
 import { getApiErrorMessage } from '@/services/api'
+import PasswordStrengthIndicator from '@/components/common/PasswordStrengthIndicator.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -9,6 +10,7 @@ const toast = useToast()
 
 const registerMutation = useRegisterMutation()
 const submitError = ref<unknown>(null)
+
 const serverError = computed(() => {
   if (!submitError.value) return null
   const isConflict =
@@ -144,11 +146,13 @@ const onSubmit = handleSubmit(async (formValues) => {
           input-id="reg-password"
           v-model="password"
           v-bind="passwordAttrs"
+          :feedback="false"
           toggle-mask
           :invalid="!!errors.password"
           autocomplete="new-password"
           fluid
         />
+        <PasswordStrengthIndicator :password="password" />
         <small v-if="errors.password" class="text-red-500 text-xs block">
           {{ errors.password }}
         </small>

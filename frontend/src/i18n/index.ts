@@ -111,6 +111,14 @@ const messages = {
       invalidUrl: 'Zadejte platnou HTTP/HTTPS URL adresu',
       invalidNumberRange: 'Zadejte platné číslo v rozsahu {min} až {max}',
     },
+    passwordStrength: {
+      label: 'Síla hesla',
+      weak: 'Slabé',
+      medium: 'Střední',
+      strong: 'Silné',
+      veryStrong: 'Velmi silné',
+      hint: 'Použijte delší heslo, ideálně alespoň 12 znaků.',
+    },
     courses: {
       empty: 'Žádné kurzy k zobrazení.',
       myCoursesEmpty: 'Zatím nejste zapsáni v žádném kurzu. Vyberte si kurz z katalogu níže.',
@@ -413,6 +421,14 @@ const messages = {
       passwordsDontMatch: 'Passwords do not match',
       invalidUrl: 'Enter a valid HTTP/HTTPS URL',
       invalidNumberRange: 'Enter a valid number between {min} and {max}',
+    },
+    passwordStrength: {
+      label: 'Password strength',
+      weak: 'Weak',
+      medium: 'Medium',
+      strong: 'Strong',
+      veryStrong: 'Very strong',
+      hint: 'Use a longer password, ideally at least 12 characters.',
     },
     courses: {
       empty: 'No courses to display.',
