@@ -30,11 +30,6 @@ const navItems = computed(() => {
       icon: 'oi oi-home',
       to: { name: 'home' },
     },
-    {
-      label: t('nav.profile'),
-      icon: 'oi oi-user',
-      to: { name: 'profile' },
-    },
   ]
 
   if (canManageCourses.value) {
@@ -70,8 +65,10 @@ const roleLabel = computed(() => {
 
 async function handleLogout() {
   mobileMenuVisible.value = false
+
   try {
     await logoutMutation.mutateAsync()
+
     toast.add({
       severity: 'info',
       summary: t('auth.logoutSuccess'),
@@ -99,6 +96,7 @@ async function handleLogout() {
     >
       <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <div class="flex items-center gap-3">
+          <!-- Mobilní menu -->
           <Button
             icon="oi oi-bars"
             severity="secondary"
@@ -108,18 +106,22 @@ async function handleLogout() {
             aria-label="Menu"
             @click="mobileMenuVisible = true"
           />
+
+          <!-- Logo -->
           <RouterLink :to="{ name: 'home' }" class="flex items-center gap-2.5 no-underline">
             <div
               class="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-primary-contrast font-bold shadow-sm"
             >
               <i class="oi oi-book text-lg" />
             </div>
+
             <span class="text-lg font-bold tracking-tight text-surface-900 dark:text-surface-0">
               {{ t('app.name') }}
             </span>
           </RouterLink>
         </div>
 
+        <!-- Desktopová navigace -->
         <nav class="hidden md:flex items-center gap-1">
           <RouterLink
             v-for="item in navItems"
@@ -137,7 +139,9 @@ async function handleLogout() {
           </RouterLink>
         </nav>
 
+        <!-- Pravá část navigace -->
         <div class="flex items-center gap-2">
+          <!-- Jazyk -->
           <Button
             :label="locale.toUpperCase()"
             icon="oi oi-globe"
@@ -147,6 +151,8 @@ async function handleLogout() {
             :aria-label="t('nav.language')"
             @click="toggleLanguage"
           />
+
+          <!-- Tmavý režim -->
           <Button
             :icon="isDark ? 'oi oi-sun' : 'oi oi-moon'"
             severity="secondary"
@@ -156,14 +162,37 @@ async function handleLogout() {
             @click="toggleDark()"
           />
 
+          <!-- Přihlášený uživatel -->
           <template v-if="authStore.isAuthenticated">
             <div
               class="hidden sm:flex items-center gap-2 pl-2 border-l border-surface-200 dark:border-surface-800"
             >
-              <p class="text-sm font-semibold leading-tight">
-                {{ authStore.user?.username }}
-              </p>
-              <Tag :value="roleLabel" :severity="roleSeverity" class="text-xs mt-0.5" />
+              <!-- Klikací uživatelské jméno a role -->
+              <RouterLink
+                :to="{ name: 'profile' }"
+                :aria-label="t('nav.profile')"
+                class="flex items-center gap-2 px-2 py-1.5 rounded-lg no-underline transition-colors hover:bg-surface-100 dark:hover:bg-surface-800"
+                :class="route.name === 'profile' ? 'bg-primary/10' : ''"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0"
+                >
+                  <i class="oi oi-user text-sm" />
+                </div>
+
+                <div class="flex flex-col gap-1">
+                  <span
+                    class="text-sm font-semibold leading-tight text-surface-900 dark:text-surface-0"
+                    :class="route.name === 'profile' ? 'text-primary' : ''"
+                  >
+                    {{ authStore.user?.username }}
+                  </span>
+
+                  <Tag :value="roleLabel" :severity="roleSeverity" class="text-xs self-start" />
+                </div>
+              </RouterLink>
+
+              <!-- Odhlášení -->
               <Button
                 icon="oi oi-sign-out"
                 severity="secondary"
@@ -176,6 +205,7 @@ async function handleLogout() {
             </div>
           </template>
 
+          <!-- Nepřihlášený uživatel -->
           <template v-else>
             <div class="hidden sm:flex items-center gap-2">
               <Button
@@ -186,6 +216,7 @@ async function handleLogout() {
                 size="small"
                 @click="router.push({ name: 'login' })"
               />
+
               <Button
                 :label="t('nav.register')"
                 icon="oi oi-user-plus"
@@ -198,6 +229,7 @@ async function handleLogout() {
       </div>
     </header>
 
+    <!-- Mobilní navigace -->
     <MobileNavDrawer
       v-model:visible="mobileMenuVisible"
       :nav-items="navItems"
@@ -209,6 +241,7 @@ async function handleLogout() {
       @logout="handleLogout"
     />
 
+    <!-- Obsah stránky -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
       <RouterView />
     </main>

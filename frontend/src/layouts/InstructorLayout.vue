@@ -14,8 +14,12 @@ const { t } = useI18n()
         >
           <i class="oi oi-briefcase text-xl" />
         </div>
+
         <div>
-          <h1 class="text-xl font-bold">{{ t('nav.instructorZone') }}</h1>
+          <h1 class="text-xl font-bold">
+            {{ t('nav.instructorZone') }}
+          </h1>
+
           <p class="text-xs text-surface-500 dark:text-surface-400">
             {{ t('nav.coursesManagement') }}
           </p>
