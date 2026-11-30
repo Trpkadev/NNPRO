@@ -71,6 +71,7 @@ export function useUpdateQuestionMutation() {
       payload: UpdateQuestionRequestDto
     }) => questionsService.update(questionId, payload),
     onSuccess: (_data, variables) => {
+      // Aktualizace seznamu otázek i detailu otázky
       queryClient.invalidateQueries({
         queryKey: queryKeys.questions.detail(variables.questionId),
       })
@@ -109,6 +110,7 @@ export function useCreateAnswerOptionMutation() {
       payload: CreateAnswerOptionRequestDto
     }) => questionsService.createOption(questionId, payload),
     onSuccess: (_data, variables) => {
+      // Aktualizace detailu otázky i seznamu odpovědí
       queryClient.invalidateQueries({
         queryKey: queryKeys.questions.detail(variables.questionId),
       })
@@ -130,6 +132,7 @@ export function useUpdateAnswerOptionMutation() {
       payload: UpdateAnswerOptionRequestDto
     }) => questionsService.updateOption(questionId, optionId, payload),
     onSuccess: (_data, variables) => {
+      // Aktualizace správné odpovědi v editoru
       queryClient.invalidateQueries({
         queryKey: queryKeys.questions.detail(variables.questionId),
       })
@@ -144,6 +147,7 @@ export function useDeleteAnswerOptionMutation() {
     mutationFn: ({ questionId, optionId }: { questionId: number; optionId: number }) =>
       questionsService.removeOption(questionId, optionId),
     onSuccess: (_data, variables) => {
+      // Aktualizace seznamu po odstranění odpovědi
       queryClient.invalidateQueries({
         queryKey: queryKeys.questions.detail(variables.questionId),
       })
