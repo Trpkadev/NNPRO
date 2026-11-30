@@ -12,6 +12,7 @@ const score = computed(() => {
 
   let result = 0
 
+  if (value.length < 8) return result
   if (value.length >= 8) result++
   if (value.length >= 12) result++
   if (/[a-zA-Z]/.test(value) && /[0-9]/.test(value)) result++
@@ -36,7 +37,7 @@ const strengthColor = computed(() => {
 
 <template>
   <div v-if="password" class="space-y-2 pt-1">
-    <div class="flex gap-1">
+    <div class="flex gap-1" aria-hidden="true">
       <div
         v-for="level in 4"
         :key="level"
@@ -45,7 +46,7 @@ const strengthColor = computed(() => {
       />
     </div>
 
-    <p class="text-xs text-surface-500 dark:text-surface-400">
+    <p class="text-xs text-surface-500 dark:text-surface-400" aria-live="polite">
       {{ t('passwordStrength.label') }}:
       <span class="font-semibold">{{ strengthLabel }}</span>
     </p>

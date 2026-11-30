@@ -2,7 +2,6 @@
 import { useConfirm } from 'openvue/useconfirm'
 import { useToast } from 'openvue/usetoast'
 import { getApiErrorMessage } from '@/services/api'
-import PasswordStrengthIndicator from '@/components/common/PasswordStrengthIndicator.vue'
 
 const { t } = useI18n()
 const router = useRouter()

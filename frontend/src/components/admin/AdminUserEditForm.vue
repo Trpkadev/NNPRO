@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useToast } from 'openvue/usetoast'
 import { getApiErrorMessage } from '@/services/api'
-import PasswordStrengthIndicator from '@/components/common/PasswordStrengthIndicator.vue'
 import { UserRoles, type AdminUserDetailsDto, type UserRole } from '@/types/api'
 
 const props = defineProps<{
