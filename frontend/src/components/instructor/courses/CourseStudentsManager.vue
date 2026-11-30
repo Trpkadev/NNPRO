@@ -2,6 +2,7 @@
 import { useConfirm } from 'openvue/useconfirm'
 import { useToast } from 'openvue/usetoast'
 import { getApiErrorMessage } from '@/services/api'
+import { usersService } from '@/services/users.service'
 import type { UserResponseDto } from '@/types/api'
 
 const props = defineProps<{
@@ -13,8 +14,9 @@ const confirm = useConfirm()
 const toast = useToast()
 
 const page = ref(1)
-const studentIdToEnroll = ref<number | null>(null)
+const studentIdentifier = ref('')
 const errorMessage = ref<string | null>(null)
+const isSearching = ref(false)
 
 const {
   data: enrollmentsResponse,
@@ -34,15 +36,11 @@ const removeStudentMutation = useRemoveStudentEnrollmentMutation()
 const students = computed(() => enrollmentsResponse.value?.data ?? [])
 const pagination = computed(() => enrollmentsResponse.value?.metadata?.pagination ?? null)
 
-const isEnrolling = computed(() => forceEnrollMutation.isPending.value)
+const isEnrolling = computed(() => isSearching.value || forceEnrollMutation.isPending.value)
 const isRemoving = computed(() => removeStudentMutation.isPending.value)
 
-const isValidStudentId = computed(
-  () =>
-    studentIdToEnroll.value !== null &&
-    Number.isSafeInteger(studentIdToEnroll.value) &&
-    studentIdToEnroll.value > 0 &&
-    studentIdToEnroll.value <= 4294967295,
+const isValidIdentifier = computed(
+  () => studentIdentifier.value.trim().length > 0 && studentIdentifier.value.trim().length <= 254,
 )
 
 async function handleForceEnroll() {
@@ -50,28 +48,59 @@ async function handleForceEnroll() {
 
   errorMessage.value = null
 
-  if (!isValidStudentId.value || studentIdToEnroll.value === null) {
-    errorMessage.value = t('validation.invalidNumberRange', {
-      min: 1,
-      max: 4294967295,
-    })
+  if (!isValidIdentifier.value) {
+    errorMessage.value = t('instructor.studentIdentifierRequired')
     return
   }
 
-  const studentId = studentIdToEnroll.value
+  const identifier = studentIdentifier.value.trim()
+  const field = identifier.includes('@') ? 'Email' : 'Username'
 
-  if (students.value.some((student) => student.id === studentId)) {
-    errorMessage.value = t('instructor.studentAlreadyEnrolled')
-    return
-  }
+  isSearching.value = true
 
   try {
-    await forceEnrollMutation.mutateAsync({
-      courseId: props.courseId,
-      studentId,
+    const response = await usersService.searchUsers(field, identifier)
+
+    // Backend vyhledává podřetězce, proto ověříme přesnou shodu.
+    const matches = (response.data ?? []).filter((user) => {
+      const value = field === 'Email' ? user.email : user.username
+
+      return value.toLowerCase() === identifier.toLowerCase()
     })
 
-    studentIdToEnroll.value = null
+    if (matches.length === 0) {
+      const totalItems = response.metadata?.pagination?.totalItems ?? response.data.length
+
+      errorMessage.value =
+        totalItems > response.data.length
+          ? t('instructor.studentSearchTooManyResults')
+          : t('instructor.studentNotFound')
+      return
+    }
+
+    if (matches.length > 1) {
+      errorMessage.value = t('instructor.studentSearchAmbiguous')
+      return
+    }
+
+    const student = matches[0]!
+
+    if (student.role.toLowerCase() !== 'student') {
+      errorMessage.value = t('instructor.userNotStudent')
+      return
+    }
+
+    if (students.value.some((item) => item.id === student.id)) {
+      errorMessage.value = t('instructor.studentAlreadyEnrolled')
+      return
+    }
+
+    await forceEnrollMutation.mutateAsync({
+      courseId: props.courseId,
+      studentId: student.id,
+    })
+
+    studentIdentifier.value = ''
     page.value = 1
 
     toast.add({
@@ -81,6 +110,8 @@ async function handleForceEnroll() {
     })
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
+  } finally {
+    isSearching.value = false
   }
 }
 
@@ -98,7 +129,9 @@ function confirmRemoveStudent(student: UserResponseDto) {
 
   confirm.require({
     header: t('common.confirmDeleteTitle'),
-    message: t('instructor.removeStudentConfirm', { username: student.username }),
+    message: t('instructor.removeStudentConfirm', {
+      username: student.username,
+    }),
     acceptLabel: t('common.delete'),
     rejectLabel: t('common.cancel'),
     acceptProps: { severity: 'danger' },
@@ -134,21 +167,19 @@ function confirmRemoveStudent(student: UserResponseDto) {
     >
       <div class="flex flex-col sm:flex-row sm:items-end gap-3">
         <div class="flex-1 min-w-0 space-y-2">
-          <label for="force-enroll-student-id" class="block text-sm font-medium">
+          <label for="force-enroll-student" class="block text-sm font-medium">
             {{ t('instructor.forceEnrollLabel') }}
           </label>
 
-          <InputNumber
-            input-id="force-enroll-student-id"
-            v-model="studentIdToEnroll"
+          <InputText
+            id="force-enroll-student"
+            v-model="studentIdentifier"
             :placeholder="t('instructor.forceEnrollPlaceholder')"
-            :min="1"
-            :max="4294967295"
-            :max-fraction-digits="0"
+            :maxlength="254"
             size="small"
             class="w-full"
-            :input-style="{ width: '100%' }"
             :disabled="isEnrolling"
+            autocomplete="off"
             @update:model-value="errorMessage = null"
           />
         </div>
@@ -160,7 +191,7 @@ function confirmRemoveStudent(student: UserResponseDto) {
           size="small"
           class="w-full sm:w-auto justify-center"
           :loading="isEnrolling"
-          :disabled="!isValidStudentId || isEnrolling"
+          :disabled="!isValidIdentifier || isEnrolling"
         />
       </div>
 

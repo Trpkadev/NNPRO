@@ -22,6 +22,7 @@ const router = useRouter()
 <template>
   <Drawer v-model:visible="visible" :header="t('app.name')">
     <div class="flex flex-col h-full justify-between">
+      <!-- Hlavní navigace -->
       <div class="space-y-1">
         <RouterLink
           v-for="item in navItems"
@@ -40,16 +41,42 @@ const router = useRouter()
         </RouterLink>
       </div>
 
+      <!-- Uživatelská část -->
       <div class="pt-4 border-t border-surface-200 dark:border-surface-800 space-y-3">
         <template v-if="isAuthenticated">
-          <div class="flex items-center justify-between px-2">
-            <div>
-              <p class="text-sm font-semibold">
+          <!-- Klikací profil uživatele -->
+          <RouterLink
+            :to="{ name: 'profile' }"
+            :aria-label="t('nav.profile')"
+            class="flex items-center gap-3 px-3 py-3 rounded-xl no-underline transition-colors"
+            :class="
+              route.name === 'profile'
+                ? 'bg-primary/10'
+                : 'hover:bg-surface-100 dark:hover:bg-surface-800'
+            "
+            @click="visible = false"
+          >
+            <div
+              class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0"
+            >
+              <i class="oi oi-user text-lg" />
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <p
+                class="text-sm font-semibold truncate text-surface-900 dark:text-surface-0"
+                :class="route.name === 'profile' ? 'text-primary' : ''"
+              >
                 {{ username }}
               </p>
+
+              <Tag :value="roleLabel" :severity="roleSeverity" class="text-xs mt-1" />
             </div>
-            <Tag :value="roleLabel" :severity="roleSeverity" />
-          </div>
+
+            <i class="oi oi-chevron-right text-surface-400" />
+          </RouterLink>
+
+          <!-- Odhlášení -->
           <Button
             :label="t('nav.logout')"
             icon="oi oi-sign-out"
@@ -60,6 +87,8 @@ const router = useRouter()
             @click="emit('logout')"
           />
         </template>
+
+        <!-- Nepřihlášený uživatel -->
         <template v-else>
           <div class="flex flex-col gap-2">
             <Button
@@ -74,6 +103,7 @@ const router = useRouter()
                 }
               "
             />
+
             <Button
               :label="t('nav.register')"
               icon="oi oi-user-plus"

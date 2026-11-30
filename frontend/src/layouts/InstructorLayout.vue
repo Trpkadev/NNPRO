@@ -1,6 +1,5 @@
 <script setup lang="ts">
 const { t } = useI18n()
-const router = useRouter()
 </script>
 
 <template>
@@ -26,17 +25,6 @@ const router = useRouter()
           </p>
         </div>
       </div>
-
-      <!-- Návrat do studentské části -->
-      <Button
-        :label="t('nav.backToLearning')"
-        icon="oi oi-arrow-left"
-        severity="secondary"
-        outlined
-        size="small"
-        class="w-full sm:w-auto"
-        @click="router.push({ name: 'home' })"
-      />
     </div>
 
     <RouterView />

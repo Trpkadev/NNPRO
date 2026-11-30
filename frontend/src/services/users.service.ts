@@ -4,9 +4,27 @@ import type {
   UpdateUserRequestDto,
   WrapperOfUserCourseResponseDtoList,
   WrapperOfUserLessonProgressResponseDtoList,
+  WrapperOfUserResponseDtoList,
 } from '@/types/api'
 
 export const usersService = {
+  /**
+   * Vyhledání uživatele podle jména nebo e-mailu (GET /api/users)
+   */
+  async searchUsers(
+    field: 'Username' | 'Email',
+    value: string,
+  ): Promise<WrapperOfUserResponseDtoList> {
+    const { data } = await api.get<WrapperOfUserResponseDtoList>('/api/users', {
+      params: serializeQueryParams({
+        Page: 1,
+        PageSize: 100,
+        Filters: { [field]: value },
+      }),
+    })
+    return data
+  },
+
   /**
    * Seznam zapsaných kurzů aktuálně přihlášeného uživatele (GET /api/users/me/courses)
    */
