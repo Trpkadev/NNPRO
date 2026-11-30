@@ -14,7 +14,6 @@ const {
   isLoading,
   isError,
   error,
-  refetch,
 } = useQuestionOptionsEditorQuery(
   computed(() => props.question.id),
   { Page: 1, PageSize: 50 },
@@ -122,7 +121,6 @@ async function handleToggleCorrect(option: AnswerOptionEditorResponseDto) {
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
   } finally {
-    await refetch()
     isSaving.value = false
   }
 }
@@ -157,7 +155,6 @@ async function handleAddOption() {
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
   } finally {
-    await refetch()
     isSaving.value = false
   }
 }
@@ -187,7 +184,6 @@ async function handlePrepareTrueFalse() {
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
   } finally {
-    await refetch()
     isSaving.value = false
   }
 }
@@ -206,7 +202,6 @@ async function handleDeleteOption(optionId: number) {
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
   } finally {
-    await refetch()
     deletingOptionId.value = null
   }
 }
@@ -345,7 +340,7 @@ async function handleDeleteOption(optionId: number) {
           size="small"
           severity="secondary"
           outlined
-          :loading="isBusy"
+          :loading="createOptionMutation.isPending.value"
           :disabled="isBusy || !newText.trim()"
         />
       </form>

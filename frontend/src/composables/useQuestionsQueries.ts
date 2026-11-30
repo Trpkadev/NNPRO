@@ -73,7 +73,7 @@ export function useUpdateQuestionMutation() {
     onSuccess: (_data, variables) => {
       // Aktualizace seznamu otázek i detailu otázky
       queryClient.invalidateQueries({
-        queryKey: queryKeys.questions.all,
+        queryKey: queryKeys.questions.detail(variables.questionId),
       })
       queryClient.invalidateQueries({
         queryKey: queryKeys.quizzes.detail(variables.payload.quizId),
@@ -112,7 +112,7 @@ export function useCreateAnswerOptionMutation() {
     onSuccess: (_data, variables) => {
       // Aktualizace detailu otázky i seznamu odpovědí
       queryClient.invalidateQueries({
-        queryKey: queryKeys.questions.all,
+        queryKey: queryKeys.questions.detail(variables.questionId),
       })
     },
   })
@@ -134,7 +134,7 @@ export function useUpdateAnswerOptionMutation() {
     onSuccess: (_data, variables) => {
       // Aktualizace správné odpovědi v editoru
       queryClient.invalidateQueries({
-        queryKey: queryKeys.questions.all,
+        queryKey: queryKeys.questions.detail(variables.questionId),
       })
     },
   })
@@ -149,7 +149,7 @@ export function useDeleteAnswerOptionMutation() {
     onSuccess: (_data, variables) => {
       // Aktualizace seznamu po odstranění odpovědi
       queryClient.invalidateQueries({
-        queryKey: queryKeys.questions.all,
+        queryKey: queryKeys.questions.detail(variables.questionId),
       })
     },
   })
