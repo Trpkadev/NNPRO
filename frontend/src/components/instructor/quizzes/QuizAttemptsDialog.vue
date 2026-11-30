@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getApiErrorMessage } from '@/services/api'
 import { formatDateTime } from '@/utils/formatters'
 import type { QuizResponseDto } from '@/types/api'
 
@@ -19,11 +20,24 @@ watch(
   },
 )
 
-const { data: quizAttemptsResponse, isLoading: attemptsLoading } = useQuizAttemptsQuery(
+const {
+  data: quizAttemptsResponse,
+  isLoading: attemptsLoading,
+  isFetching,
+  isError,
+  error,
+  refetch,
+} = useQuizAttemptsQuery(
   computed(() => props.quiz?.id ?? 0),
   computed(() => ({ Page: attemptsPage.value, PageSize: 10 })),
   computed(() => visible.value && !!props.quiz),
 )
+
+async function handleRefresh() {
+  if (isFetching.value) return
+
+  await refetch()
+}
 </script>
 
 <template>
@@ -34,19 +48,41 @@ const { data: quizAttemptsResponse, isLoading: attemptsLoading } = useQuizAttemp
     :style="{ width: '44rem', maxWidth: '96vw' }"
   >
     <div class="space-y-4">
+      <!-- Manuální obnovení seznamu pokusů -->
+      <div class="flex justify-end">
+        <Button
+          :label="t('common.refresh')"
+          icon="oi oi-refresh"
+          severity="secondary"
+          outlined
+          size="small"
+          :loading="isFetching"
+          :disabled="isFetching || !quiz"
+          @click="handleRefresh"
+        />
+      </div>
+
+      <!-- Chyba při načítání -->
+      <Message v-if="isError" severity="error" :closable="false">
+        {{ getApiErrorMessage(error) }}
+      </Message>
+
+      <!-- Načítání pokusů -->
       <div v-if="attemptsLoading" class="space-y-2">
         <Skeleton v-for="n in 3" :key="n" height="2.75rem" class="rounded-xl" />
       </div>
 
+      <!-- Prázdný seznam -->
       <p
-        v-else-if="(quizAttemptsResponse?.data ?? []).length === 0"
+        v-else-if="!isError && (quizAttemptsResponse?.data ?? []).length === 0"
         class="text-sm text-surface-500 text-center py-4"
       >
         {{ t('quizzes.noAttemptsYet') }}
       </p>
 
+      <!-- Seznam pokusů -->
       <DataTable
-        v-else
+        v-else-if="!isError"
         :value="quizAttemptsResponse?.data ?? []"
         striped-rows
         responsive-layout="scroll"
@@ -64,11 +100,13 @@ const { data: quizAttemptsResponse, isLoading: attemptsLoading } = useQuizAttemp
             }}
           </template>
         </Column>
+
         <Column :header="t('quizzes.score')">
           <template #body="{ data }">
-            <span class="font-bold">{{ Math.round(data.scorePercent * 10) / 10 }} %</span>
+            <span class="font-bold"> {{ Math.round(data.scorePercent * 10) / 10 }} % </span>
           </template>
         </Column>
+
         <Column :header="t('common.actions')">
           <template #body="{ data }">
             <Tag
@@ -79,9 +117,11 @@ const { data: quizAttemptsResponse, isLoading: attemptsLoading } = useQuizAttemp
         </Column>
       </DataTable>
 
+      <!-- Stránkování -->
       <PaginationControls
-        :pagination="quizAttemptsResponse?.metadata?.pagination"
-        :loading="attemptsLoading"
+        v-if="!isError && quizAttemptsResponse?.metadata?.pagination"
+        :pagination="quizAttemptsResponse.metadata.pagination"
+        :loading="attemptsLoading || isFetching"
         @update:page="attemptsPage = $event"
       />
     </div>

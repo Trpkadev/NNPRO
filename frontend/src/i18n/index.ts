@@ -207,6 +207,9 @@ const messages = {
       deleteCourseConfirm: 'Opravdu chcete smazat kurz „{title}“? Tato akce je nevratná.',
       courseTitleLabel: 'Název kurzu',
       courseDescLabel: 'Popis kurzu',
+      prepareTrueFalse: 'Vytvořit odpovědi Ano / Ne',
+      trueFalseInvalidOptions:
+        'Tato otázka obsahuje jiné nebo duplicitní odpovědi. Nejprve je odstraňte, potom vytvořte dvojici Ano / Ne.',
       courseAccessKeyLabel: 'Přístupový klíč (ponechte prázdné pro veřejný kurz)',
       courseSaved: 'Kurz byl úspěšně uložen',
       courseDeleted: 'Kurz byl smazán',
@@ -517,6 +520,9 @@ const messages = {
       courseDeleted: 'Course deleted',
       openEditor: 'Manage content & students',
       tabCurriculum: 'Course Structure & Content',
+      prepareTrueFalse: 'Create Yes / No answers',
+      trueFalseInvalidOptions:
+        'This question has unexpected or duplicate answers. Remove them before creating the Yes / No pair.',
       tabStudents: 'Enrolled Students',
       addSection: 'Add Section',
       editSection: 'Edit Section',
