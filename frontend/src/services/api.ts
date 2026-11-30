@@ -4,6 +4,7 @@ import router from '@/router'
 import { useAuthStore } from '@/stores/auth'
 import { UserRoles, type ProblemDetails, type QueryParameters, type UserRole } from '@/types/api'
 import type { AuthenticatedUser, JwtPayload } from '@/types/auth'
+import { i18n } from '@/i18n'
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
@@ -200,6 +201,7 @@ api.interceptors.request.use((config) => {
   if (authStore.token) {
     config.headers.Authorization = `Bearer ${authStore.token}`
   }
+  config.headers.set('Accept-Language', i18n.global.locale.value)
   return config
 })
 

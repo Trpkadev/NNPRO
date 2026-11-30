@@ -1,5 +1,15 @@
 <script setup lang="ts">
 import { VueQueryDevtools } from '@tanstack/vue-query-devtools'
+
+// Aktualizace atributu lang v HTML dokumentu při změně locale
+const { locale } = useI18n()
+watch(
+  locale,
+  (newLocale) => {
+    document.documentElement.setAttribute('lang', newLocale)
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
