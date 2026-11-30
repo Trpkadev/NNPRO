@@ -9,6 +9,7 @@ const toast = useToast()
 
 const registerMutation = useRegisterMutation()
 const submitError = ref<unknown>(null)
+
 const serverError = computed(() => {
   if (!submitError.value) return null
   const isConflict =
@@ -144,11 +145,13 @@ const onSubmit = handleSubmit(async (formValues) => {
           input-id="reg-password"
           v-model="password"
           v-bind="passwordAttrs"
+          :feedback="false"
           toggle-mask
           :invalid="!!errors.password"
           autocomplete="new-password"
           fluid
         />
+        <PasswordStrengthIndicator :password="password" />
         <small v-if="errors.password" class="text-red-500 text-xs block">
           {{ errors.password }}
         </small>

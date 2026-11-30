@@ -168,6 +168,7 @@ function confirmDeleteAccount() {
           fluid
           autocomplete="new-password"
         />
+        <PasswordStrengthIndicator :password="password" />
       </div>
 
       <Button

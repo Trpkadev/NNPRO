@@ -39,6 +39,7 @@ declare module 'vue' {
     MyCoursesSection: typeof import('./components/courses/catalog/MyCoursesSection.vue')['default']
     PaginationControls: typeof import('./components/common/PaginationControls.vue')['default']
     Password: typeof import('openvue/password')['default']
+    PasswordStrengthIndicator: typeof import('./components/common/PasswordStrengthIndicator.vue')['default']
     ProfileAccountCard: typeof import('./components/profile/ProfileAccountCard.vue')['default']
     ProgressBar: typeof import('openvue/progressbar')['default']
     QuestionFormCard: typeof import('./components/instructor/quizzes/QuestionFormCard.vue')['default']

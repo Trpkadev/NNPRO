@@ -123,6 +123,7 @@ async function handleUpdateUser() {
       @submit.prevent="handleUpdateUser"
     >
       <h4 class="text-sm font-bold">{{ t('admin.editUserTitle') }}</h4>
+
       <div class="space-y-1">
         <label for="admin-edit-username" class="block text-xs font-medium">
           {{ t('admin.username') }}
@@ -135,6 +136,7 @@ async function handleUpdateUser() {
           required
         />
       </div>
+
       <div class="space-y-1">
         <label for="admin-edit-email" class="block text-xs font-medium">
           {{ t('admin.email') }}
@@ -148,6 +150,7 @@ async function handleUpdateUser() {
           required
         />
       </div>
+
       <div class="space-y-1">
         <label for="admin-edit-password" class="block text-xs font-medium">
           {{ t('profile.newPasswordLabel') }}
@@ -159,7 +162,10 @@ async function handleUpdateUser() {
           toggle-mask
           fluid
         />
+
+        <PasswordStrengthIndicator :password="editPassword" />
       </div>
+
       <div class="flex justify-end">
         <Button
           type="submit"
