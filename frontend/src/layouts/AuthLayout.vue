@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { LOCALE_STORAGE_KEY } from '@/i18n'
-
 const { t, locale } = useI18n()
 const isDark = useDark()
 const toggleDark = useToggle(isDark)

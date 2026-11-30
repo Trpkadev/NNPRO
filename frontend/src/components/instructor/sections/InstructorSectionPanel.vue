@@ -1,9 +1,4 @@
 <script setup lang="ts">
-import { useConfirm } from 'openvue/useconfirm'
-import { useToast } from 'openvue/usetoast'
-import { getApiErrorMessage } from '@/services/api'
-import type { LessonResponseDto, QuizResponseDto, SectionResponseDto } from '@/types/api'
-
 const props = defineProps<{
   section: SectionResponseDto
 }>()

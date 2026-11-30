@@ -1,14 +1,3 @@
-import { decodeJwtUser, isAuthInvalidError, isTokenValid } from '@/services/api'
-import { authService } from '@/services/auth.service'
-import {
-  UserRoles,
-  type AuthResponseDto,
-  type LoginRequestDto,
-  type RegisterRequestDto,
-  type UserRole,
-} from '@/types/api'
-import type { AuthenticatedUser } from '@/types/auth'
-
 export const HAS_SESSION_KEY = 'has_session'
 
 let refreshPromise: Promise<AuthResponseDto | null> | null = null

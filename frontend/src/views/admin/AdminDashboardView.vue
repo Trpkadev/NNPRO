@@ -1,9 +1,4 @@
 <script setup lang="ts">
-import { useConfirm } from 'openvue/useconfirm'
-import { useToast } from 'openvue/usetoast'
-import { getApiErrorMessage } from '@/services/api'
-import { UserRoles, type UserResponseDto, type UserRole } from '@/types/api'
-
 const { t } = useI18n()
 const router = useRouter()
 const confirm = useConfirm()

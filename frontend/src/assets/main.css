@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@openvue/openicons/openicons.css';
+@import 'quill/dist/quill.core.css';
 @plugin "tailwindcss-primeui";
 
 /* Volitelné nastavení pro přepínání dark mode přes třídu .dark */

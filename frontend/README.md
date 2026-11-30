@@ -25,11 +25,14 @@
 ```text
 src/
 ├── assets/           # Globální styly (Tailwind v4, custom varianty)
-├── components/       # Vlastní Vue komponenty (auto-importované)
+├── components/       # Vlastní Vue komponenty
+├── composables/      # Vlastní composables
 ├── i18n/             # Jazykové mutace (cs, en)
+├── layouts/          # Layouty
 ├── router/           # Konfigurace routeru (index.ts + routes.ts)
-├── services/         # API klient (Axios instance, interceptory)
-├── stores/           # Pinia stores (setup syntax)
+├── services/         # API služby (axios instance, auth, users, courses atd.)
+├── stores/           # Pinia stores
+├── utils/            # Pomocné funkce
 ├── views/            # Stránky (HomeView, NotFoundView atd.)
 ├── App.vue           # Hlavní komponenta (Toast, ConfirmDialog, RouterView)
 ├── main.ts           # Vstupní bod, registrace pluginů
@@ -110,15 +113,18 @@ Pro propojení webové aplikace s nativními platformami iOS a Android slouží 
   ```bash
   npm run type-check
   ```
-- **Lintování kódu (ESLint):**
+- **Lintování kódu (ESLint, Oxlint):**
   ```bash
   npm run lint
   ```
-
+- **Formátování kódu (Prettier):**
+  ```bash
+  npm run format
+  ```
 ---
 
 ## Užitečné tipy pro vývoj
 
-- **Auto-importy:** Funkce z Vue, Vue Routeru, Pinie, VueUse, Vue I18n, VeeValidate a komponenty z OpenVue se **importují automaticky**. Nemusíte psát `import { ref } from 'vue'` ani `import { Button } from 'openvue'`.
+- **Auto-importy:** Funkce z Vue, VueUse, VeeValidate, komponenty z OpenVue se **importují automaticky**. Importují se také vlastní komponenty a vlastní funkce a typy. Nemusíte psát `import { ref } from 'vue'` ani `import { Button } from 'openvue'`.
 - **Ikony:** V projektu se používá balíček `@openvue/openicons`. Ikony se vkládají s prefixem `oi`, např. `<i class="oi oi-home" />` nebo v tlačítkách `icon="oi oi-sun"`.
 - **Server vs. Client State:** Pro data z API používejte výhradně **TanStack Query**. Pinia slouží pouze pro klientský stav (auth token, UI preference).

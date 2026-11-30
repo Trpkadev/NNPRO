@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { formatDateTime } from '@/utils/formatters'
-import type { MyQuizAttemptResponseDto, PaginationMetadata } from '@/types/api'
-
 defineProps<{
   attempts: MyQuizAttemptResponseDto[]
   pagination: PaginationMetadata | null

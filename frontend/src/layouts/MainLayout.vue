@@ -1,9 +1,4 @@
 <script setup lang="ts">
-import { useToast } from 'openvue/usetoast'
-import { LOCALE_STORAGE_KEY } from '@/i18n'
-import { UserRoles } from '@/types/api'
-import { getApiErrorMessage } from '@/services/api'
-
 const { t, locale } = useI18n()
 const router = useRouter()
 const route = useRoute()

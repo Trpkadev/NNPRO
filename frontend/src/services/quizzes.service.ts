@@ -1,22 +1,3 @@
-import { api, serializeQueryParams } from './api'
-import type {
-  CreateQuizRequestDto,
-  EndAttemptRequestDto,
-  QueryParameters,
-  QuizAttemptDetailResponseDto,
-  QuizAttemptResponseDto,
-  QuizResponseDto,
-  StartAttemptRequestDto,
-  UpdateQuizRequestDto,
-  WrapperOfMyQuizAttemptResponseDtoList,
-  WrapperOfQuestionResponseDtoList,
-  WrapperOfQuizAttemptDetailResponseDto,
-  WrapperOfQuizAttemptResponseDto,
-  WrapperOfQuizAttemptResponseDtoList,
-  WrapperOfQuizResponseDto,
-  WrapperOfUint,
-} from '@/types/api'
-
 export const quizzesService = {
   /**
    * Detail kvízu podle ID (GET /api/quizzes/{quizId})

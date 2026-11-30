@@ -1,5 +1,3 @@
-import type { CourseThumbnailQueryParameters, QueryParameters } from '@/types/api'
-
 export const queryKeys = {
   admin: {
     all: ['admin'] as const,

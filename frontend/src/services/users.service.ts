@@ -1,12 +1,3 @@
-import { api, serializeQueryParams } from './api'
-import type {
-  QueryParameters,
-  UpdateUserRequestDto,
-  WrapperOfUserCourseResponseDtoList,
-  WrapperOfUserLessonProgressResponseDtoList,
-  WrapperOfUserResponseDtoList,
-} from '@/types/api'
-
 export const usersService = {
   /**
    * Vyhledání uživatele podle jména nebo e-mailu (GET /api/users)

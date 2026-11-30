@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { formatDateTime } from '@/utils/formatters'
-import { getApiErrorMessage } from '@/services/api'
-
 const { t } = useI18n()
 
 const progressPage = ref(1)

@@ -1,18 +1,3 @@
-import { api, serializeQueryParams } from './api'
-import type {
-  CourseCreateRequestDto,
-  CourseResponseDto,
-  CourseThumbnailQueryParameters,
-  CourseUpdateRequestDto,
-  QueryParameters,
-  WrapperOfCourseInstructorResponseDtoList,
-  WrapperOfCourseResponseDto,
-  WrapperOfCourseResponseDtoList,
-  WrapperOfCourseThumbnailResponseDtoList,
-  WrapperOfSectionResponseDtoList,
-  WrapperOfUint,
-} from '@/types/api'
-
 export const coursesService = {
   /**
    * Seznam všech kurzů s podporou stránkování, řazení a filtrování (GET /api/courses)

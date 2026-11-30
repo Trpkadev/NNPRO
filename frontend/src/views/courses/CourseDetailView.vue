@@ -1,9 +1,4 @@
 <script setup lang="ts">
-import { useConfirm } from 'openvue/useconfirm'
-import { useToast } from 'openvue/usetoast'
-import { getApiErrorMessage } from '@/services/api'
-import { parsePositiveId } from '@/utils/route'
-
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()

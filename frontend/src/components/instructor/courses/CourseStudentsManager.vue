@@ -1,10 +1,4 @@
 <script setup lang="ts">
-import { useConfirm } from 'openvue/useconfirm'
-import { useToast } from 'openvue/usetoast'
-import { getApiErrorMessage } from '@/services/api'
-import { usersService } from '@/services/users.service'
-import type { UserResponseDto } from '@/types/api'
-
 const props = defineProps<{
   courseId: number
 }>()

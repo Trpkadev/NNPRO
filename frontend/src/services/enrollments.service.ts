@@ -1,12 +1,3 @@
-import { api, serializeQueryParams } from './api'
-import type {
-  EnrollmentRequestDto,
-  ForceEnrollmentRequestDto,
-  QueryParameters,
-  WrapperOfUint,
-  WrapperOfUserResponseDtoList,
-} from '@/types/api'
-
 export const enrollmentsService = {
   /**
    * Seznam zapsaných studentů v kurzu (GET /api/enrollments/{courseId})

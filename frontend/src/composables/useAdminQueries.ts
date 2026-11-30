@@ -1,8 +1,3 @@
-import type { MaybeRefOrGetter } from 'vue'
-import { adminService } from '@/services/admin.service'
-import { queryKeys } from './queryKeys'
-import type { QueryParameters, UpdateUserRoleRequestDto } from '@/types/api'
-
 export function useAdminUsersQuery(
   params?: MaybeRefOrGetter<QueryParameters | undefined>,
   enabled: MaybeRefOrGetter<boolean> = true,

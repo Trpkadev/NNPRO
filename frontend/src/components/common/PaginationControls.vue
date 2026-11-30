@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { PaginationMetadata } from '@/types/api'
-
 const props = defineProps<{
   pagination?: PaginationMetadata | null
   loading?: boolean

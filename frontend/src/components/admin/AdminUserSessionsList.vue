@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import { useToast } from 'openvue/usetoast'
-import { getApiErrorMessage } from '@/services/api'
-import { formatDateTime } from '@/utils/formatters'
-
 const props = defineProps<{
   userId: number
 }>()

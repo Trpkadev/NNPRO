@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { sanitizeHtml } from '@/utils/html'
-import { QuestionTypes, type AnswerOptionResponseDto, type QuestionResponseDto } from '@/types/api'
-
 const props = defineProps<{
   question: QuestionResponseDto
   index: number

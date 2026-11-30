@@ -1,5 +1,3 @@
-import type { UserRole } from './api'
-
 /**
  * Struktura JWT payloadu generovaného backendem (ELearningApi)
  */

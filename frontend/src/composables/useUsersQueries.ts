@@ -1,9 +1,3 @@
-import type { MaybeRefOrGetter } from 'vue'
-import { usersService } from '@/services/users.service'
-import { useAuthStore } from '@/stores/auth'
-import { queryKeys } from './queryKeys'
-import type { QueryParameters, UpdateUserRequestDto } from '@/types/api'
-
 export function useMyCoursesQuery(
   params?: MaybeRefOrGetter<QueryParameters | undefined>,
   enabled: MaybeRefOrGetter<boolean> = true,

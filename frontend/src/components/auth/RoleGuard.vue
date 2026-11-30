@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { UserRole } from '@/types/api'
-
 const props = withDefaults(
   defineProps<{
     roles?: UserRole[]

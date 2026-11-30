@@ -25,6 +25,7 @@ declare module 'vue' {
     DataTable: typeof import('openvue/datatable')['default']
     Dialog: typeof import('openvue/dialog')['default']
     Drawer: typeof import('openvue/drawer')['default']
+    Editor: typeof import('openvue/editor')['default']
     EnrollDialog: typeof import('./components/courses/catalog/EnrollDialog.vue')['default']
     Checkbox: typeof import('openvue/checkbox')['default']
     InputNumber: typeof import('openvue/inputnumber')['default']

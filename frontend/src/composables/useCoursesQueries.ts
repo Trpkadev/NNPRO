@@ -1,14 +1,3 @@
-import type { MaybeRefOrGetter } from 'vue'
-import { useInfiniteQuery } from '@tanstack/vue-query'
-import { coursesService } from '@/services/courses.service'
-import { queryKeys } from './queryKeys'
-import type {
-  CourseCreateRequestDto,
-  CourseThumbnailQueryParameters,
-  CourseUpdateRequestDto,
-  QueryParameters,
-} from '@/types/api'
-
 export function useCoursesQuery(params?: MaybeRefOrGetter<QueryParameters | undefined>) {
   return useQuery({
     queryKey: computed(() => queryKeys.courses.list(toValue(params))),

@@ -1,16 +1,3 @@
-import { api, serializeQueryParams } from './api'
-import type {
-  AttachmentRequestDto,
-  CreateLessonRequestDto,
-  LessonResponseDto,
-  QueryParameters,
-  UpdateLessonRequestDto,
-  UpdateProgressDto,
-  WrapperOfAttachmentResponseDtoList,
-  WrapperOfLessonResponseDto,
-  WrapperOfUint,
-} from '@/types/api'
-
 export const lessonsService = {
   /**
    * Detail lekce podle ID (GET /api/lessons/{id})

@@ -1,17 +1,3 @@
-import { api, serializeQueryParams } from './api'
-import type {
-  ApiWrapper,
-  CreateSectionRequestDto,
-  LessonResponseDto,
-  QueryParameters,
-  SectionResponseDto,
-  UpdateSectionRequestDto,
-  WrapperOfLessonResponseDtoList,
-  WrapperOfQuizResponseDtoList,
-  WrapperOfSectionResponseDto,
-  WrapperOfUint,
-} from '@/types/api'
-
 export const sectionsService = {
   /**
    * Detail sekce podle ID (GET /api/sections/{sectionId})

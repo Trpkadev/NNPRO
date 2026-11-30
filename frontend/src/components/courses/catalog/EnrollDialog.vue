@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { useToast } from 'openvue/usetoast'
-import { getApiErrorMessage } from '@/services/api'
-
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{

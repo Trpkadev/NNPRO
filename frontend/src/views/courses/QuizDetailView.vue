@@ -1,12 +1,4 @@
 <script setup lang="ts">
-import { getApiErrorMessage } from '@/services/api'
-import { parsePositiveId } from '@/utils/route'
-import type { AnswerOptionResponseDto, QuizAttemptResponseDto } from '@/types/api'
-import {
-  useQuizAttemptDetailQuery,
-  useQuizAnswerOptionsQuery,
-} from '@/composables/useQuizzesQueries'
-
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
