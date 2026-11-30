@@ -152,6 +152,8 @@ declare global {
   const useAdminUserDetailQuery: typeof import('./composables/useAdminQueries').useAdminUserDetailQuery
   const useAdminUserSessionsQuery: typeof import('./composables/useAdminQueries').useAdminUserSessionsQuery
   const useAdminUsersQuery: typeof import('./composables/useAdminQueries').useAdminUsersQuery
+  const useAllMyProgressQuery: typeof import('./composables/useUsersQueries').useAllMyProgressQuery
+  const useAllSectionLessonsQuery: typeof import('./composables/useSectionsQueries').useAllSectionLessonsQuery
   const useAnimate: typeof import('@vueuse/core').useAnimate
   const useAppTheme: typeof import('./composables/useAppTheme').useAppTheme
   const useArrayDifference: typeof import('@vueuse/core').useArrayDifference
@@ -283,6 +285,7 @@ declare global {
   const useLoginMutation: typeof import('./composables/useAuthQueries').useLoginMutation
   const useLogoutMutation: typeof import('./composables/useAuthQueries').useLogoutMutation
   const useMagicKeys: typeof import('@vueuse/core').useMagicKeys
+  const useManageableCoursesQuery: typeof import('./composables/useCoursesQueries').useManageableCoursesQuery
   const useManualRefHistory: typeof import('@vueuse/core').useManualRefHistory
   const useMediaControls: typeof import('@vueuse/core').useMediaControls
   const useMediaQuery: typeof import('@vueuse/core').useMediaQuery
@@ -325,6 +328,7 @@ declare global {
   const useQuestionDetailQuery: typeof import('./composables/useQuestionsQueries').useQuestionDetailQuery
   const useQuestionOptionsEditorQuery: typeof import('./composables/useQuestionsQueries').useQuestionOptionsEditorQuery
   const useQuestionOptionsQuery: typeof import('./composables/useQuestionsQueries').useQuestionOptionsQuery
+  const useQuizAnswerOptionsQuery: typeof import('./composables/useQuizzesQueries').useQuizAnswerOptionsQuery
   const useQuizAttemptDetailQuery: typeof import('./composables/useQuizzesQueries').useQuizAttemptDetailQuery
   const useQuizAttemptsQuery: typeof import('./composables/useQuizzesQueries').useQuizAttemptsQuery
   const useQuizDetailQuery: typeof import('./composables/useQuizzesQueries').useQuizDetailQuery
@@ -587,6 +591,8 @@ declare module 'vue' {
     readonly useAdminUserDetailQuery: UnwrapRef<typeof import('./composables/useAdminQueries')['useAdminUserDetailQuery']>
     readonly useAdminUserSessionsQuery: UnwrapRef<typeof import('./composables/useAdminQueries')['useAdminUserSessionsQuery']>
     readonly useAdminUsersQuery: UnwrapRef<typeof import('./composables/useAdminQueries')['useAdminUsersQuery']>
+    readonly useAllMyProgressQuery: UnwrapRef<typeof import('./composables/useUsersQueries')['useAllMyProgressQuery']>
+    readonly useAllSectionLessonsQuery: UnwrapRef<typeof import('./composables/useSectionsQueries')['useAllSectionLessonsQuery']>
     readonly useAnimate: UnwrapRef<typeof import('@vueuse/core')['useAnimate']>
     readonly useArrayDifference: UnwrapRef<typeof import('@vueuse/core')['useArrayDifference']>
     readonly useArrayEvery: UnwrapRef<typeof import('@vueuse/core')['useArrayEvery']>
@@ -714,6 +720,7 @@ declare module 'vue' {
     readonly useLoginMutation: UnwrapRef<typeof import('./composables/useAuthQueries')['useLoginMutation']>
     readonly useLogoutMutation: UnwrapRef<typeof import('./composables/useAuthQueries')['useLogoutMutation']>
     readonly useMagicKeys: UnwrapRef<typeof import('@vueuse/core')['useMagicKeys']>
+    readonly useManageableCoursesQuery: UnwrapRef<typeof import('./composables/useCoursesQueries')['useManageableCoursesQuery']>
     readonly useManualRefHistory: UnwrapRef<typeof import('@vueuse/core')['useManualRefHistory']>
     readonly useMediaControls: UnwrapRef<typeof import('@vueuse/core')['useMediaControls']>
     readonly useMediaQuery: UnwrapRef<typeof import('@vueuse/core')['useMediaQuery']>
@@ -756,6 +763,7 @@ declare module 'vue' {
     readonly useQuestionDetailQuery: UnwrapRef<typeof import('./composables/useQuestionsQueries')['useQuestionDetailQuery']>
     readonly useQuestionOptionsEditorQuery: UnwrapRef<typeof import('./composables/useQuestionsQueries')['useQuestionOptionsEditorQuery']>
     readonly useQuestionOptionsQuery: UnwrapRef<typeof import('./composables/useQuestionsQueries')['useQuestionOptionsQuery']>
+    readonly useQuizAnswerOptionsQuery: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useQuizAnswerOptionsQuery']>
     readonly useQuizAttemptDetailQuery: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useQuizAttemptDetailQuery']>
     readonly useQuizAttemptsQuery: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useQuizAttemptsQuery']>
     readonly useQuizDetailQuery: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useQuizDetailQuery']>

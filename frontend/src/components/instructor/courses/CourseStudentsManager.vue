@@ -37,6 +37,7 @@ const students = computed(() => enrollmentsResponse.value?.data ?? [])
 const pagination = computed(() => enrollmentsResponse.value?.metadata?.pagination ?? null)
 
 const isEnrolling = computed(() => isSearching.value || forceEnrollMutation.isPending.value)
+const removingStudentId = ref<number | null>(null)
 const isRemoving = computed(() => removeStudentMutation.isPending.value)
 
 const isValidIdentifier = computed(
@@ -139,6 +140,7 @@ function confirmRemoveStudent(student: UserResponseDto) {
     accept: async () => {
       if (isRemoving.value) return
 
+      removingStudentId.value = student.id
       try {
         await removeStudentMutation.mutateAsync({
           courseId: props.courseId,
@@ -152,6 +154,8 @@ function confirmRemoveStudent(student: UserResponseDto) {
         })
       } catch (err) {
         errorMessage.value = getApiErrorMessage(err)
+      } finally {
+        removingStudentId.value = null
       }
     },
   })
@@ -262,7 +266,7 @@ function confirmRemoveStudent(student: UserResponseDto) {
                 size="small"
                 :aria-label="t('common.delete')"
                 :disabled="isRemoving"
-                :loading="isRemoving"
+                :loading="isRemoving && removingStudentId === data.id"
                 @click="confirmRemoveStudent(data)"
               />
             </template>

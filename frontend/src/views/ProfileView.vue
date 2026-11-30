@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import StudentProfileProgress from '@/components/profile/StudentProfileProgress.vue'
-import InstructorProfileCourses from '@/components/profile/InstructorProfileCourses.vue'
 
 const { t } = useI18n()
 const authStore = useAuthStore()

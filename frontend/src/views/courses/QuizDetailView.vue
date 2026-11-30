@@ -367,7 +367,7 @@ function handleBackToOverview() {
             icon="oi oi-arrow-right"
             severity="secondary"
             outlined
-            @click="router.push('/instructor')"
+            @click="router.push({ name: 'instructor-dashboard' })"
           />
         </div>
       </template>

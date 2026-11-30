@@ -47,10 +47,13 @@ const {
   canViewContent,
 )
 
-const { data: myProgressResponse } = useMyProgressQuery({
-  Page: 1,
-  PageSize: 100,
-})
+const { data: myProgressResponse } = useMyProgressQuery(
+  {
+    Page: 1,
+    PageSize: 100,
+  },
+  computed(() => authStore.isStudent && canViewContent.value),
+)
 
 const unenrollMutation = useUnenrollCourseMutation()
 

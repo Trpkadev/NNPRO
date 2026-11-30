@@ -10,10 +10,10 @@ import type {
 
 export const adminService = {
   /**
-   * Seznam všech uživatelů pro administraci (GET /api/admin/users)
+   * Seznam všech uživatelů pro administraci (GET /api/users)
    */
   async getUsers(params?: QueryParameters): Promise<WrapperOfUserResponseDtoList> {
-    const { data } = await api.get<WrapperOfUserResponseDtoList>('/api/admin/users', {
+    const { data } = await api.get<WrapperOfUserResponseDtoList>('/api/users', {
       params: serializeQueryParams(params),
     })
     return data
