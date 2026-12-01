@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { UserRoles } from '@/types/api'
-
 const { t } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()

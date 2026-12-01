@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { formatBytes } from '@/utils/formatters'
-
 const props = defineProps<{
   lessonId: number
 }>()

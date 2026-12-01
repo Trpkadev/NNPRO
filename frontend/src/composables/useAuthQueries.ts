@@ -1,6 +1,3 @@
-import { useAuthStore } from '@/stores/auth'
-import type { LoginRequestDto, RegisterRequestDto } from '@/types/api'
-
 export function useLoginMutation() {
   const authStore = useAuthStore()
   const queryClient = useQueryClient()

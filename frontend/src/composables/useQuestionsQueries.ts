@@ -1,14 +1,3 @@
-import type { MaybeRefOrGetter } from 'vue'
-import { questionsService } from '@/services/questions.service'
-import { queryKeys } from './queryKeys'
-import type {
-  CreateAnswerOptionRequestDto,
-  CreateQuestionRequestDto,
-  QueryParameters,
-  UpdateAnswerOptionRequestDto,
-  UpdateQuestionRequestDto,
-} from '@/types/api'
-
 export function useQuestionDetailQuery(
   questionId: MaybeRefOrGetter<number>,
   enabled: MaybeRefOrGetter<boolean> = true,

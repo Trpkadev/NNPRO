@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import Editor from 'openvue/editor'
-import { getApiErrorMessage } from '@/services/api'
-import type { LessonResponseDto } from '@/types/api'
-
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{

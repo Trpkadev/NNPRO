@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import type { SectionResponseDto } from '@/types/api'
-import { getApiErrorMessage } from '@/services/api'
-
 const props = defineProps<{
   section: SectionResponseDto
   courseId: number

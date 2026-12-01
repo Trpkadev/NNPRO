@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { getApiErrorMessage } from '@/services/api'
-import { useManageableCoursesQuery } from '@/composables/useCoursesQueries'
-
 const { t } = useI18n()
 
 const {

@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { getApiErrorMessage } from '@/services/api'
-import type { UserLessonProgressResponseDto } from '@/types/api'
-
 const props = defineProps<{
   progressItems: UserLessonProgressResponseDto[]
 }>()

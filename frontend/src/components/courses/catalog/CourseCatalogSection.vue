@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { getApiErrorMessage } from '@/services/api'
-
 defineProps<{
   enrolledCourseIds: Set<number>
   canEnrollAsStudent: boolean

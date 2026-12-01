@@ -1,12 +1,4 @@
 <script setup lang="ts">
-import 'quill/dist/quill.core.css'
-import { useToast } from 'openvue/usetoast'
-import { getApiErrorMessage } from '@/services/api'
-import { getYoutubeEmbedUrl, sanitizeHtml } from '@/utils/html'
-import { useAllSectionLessonsQuery } from '@/composables/useSectionsQueries'
-import { useAllMyProgressQuery } from '@/composables/useUsersQueries'
-import { parsePositiveId } from '@/utils/route'
-
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()

@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { CourseInstructorResponseDto, CourseResponseDto } from '@/types/api'
-
 defineProps<{
   course: CourseResponseDto
   instructors: CourseInstructorResponseDto[]

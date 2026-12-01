@@ -1,11 +1,3 @@
-import { api } from './api'
-import type {
-  AuthResponseDto,
-  LoginRequestDto,
-  RegisterRequestDto,
-  WrapperOfAuthResponseDto,
-} from '@/types/api'
-
 export const authService = {
   /**
    * Přihlášení uživatele (POST /api/auth/login)

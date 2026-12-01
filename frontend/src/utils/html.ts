@@ -1,4 +1,3 @@
-// src/utils/html.ts
 import DOMPurify from 'dompurify'
 
 let hookRegistered = false

@@ -1,13 +1,3 @@
-import { api, serializeQueryParams } from './api'
-import type {
-  AdminUserDetailsDto,
-  QueryParameters,
-  UpdateUserRoleRequestDto,
-  WrapperOfAdminSessionResponseDtoList,
-  WrapperOfAdminUserDetailsDto,
-  WrapperOfUserResponseDtoList,
-} from '@/types/api'
-
 export const adminService = {
   /**
    * Seznam všech uživatelů pro administraci (GET /api/users)

@@ -1,6 +1,3 @@
-import { useAuthStore } from '@/stores/auth'
-import { UserRoles, type UserRole } from '@/types/api'
-
 /**
  * Composable pro řízení přístupu na základě rolí (RBAC - Správce, Lektor, Student)
  */

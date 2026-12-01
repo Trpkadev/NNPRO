@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { useToast } from 'openvue/usetoast'
-import { getApiErrorMessage } from '@/services/api'
 import type {
   AnswerOptionResponseDto,
   QuestionResponseDto,

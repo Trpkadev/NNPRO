@@ -1,12 +1,4 @@
 <script setup lang="ts">
-import { sanitizeHtml } from '@/utils/html'
-import type {
-  AnswerOptionResponseDto,
-  QuestionResponseDto,
-  QuizAttemptResponseDto,
-  QuizResponseDto,
-} from '@/types/api'
-
 const props = defineProps<{
   quiz: QuizResponseDto
   attempt: QuizAttemptResponseDto

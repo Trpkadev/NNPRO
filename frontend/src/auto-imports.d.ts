@@ -12,6 +12,9 @@ declare global {
   const FieldContextKey: typeof import('vee-validate').FieldContextKey
   const FormContextKey: typeof import('vee-validate').FormContextKey
   const HAS_SESSION_KEY: typeof import('./stores/auth').HAS_SESSION_KEY
+  const LOCALE_STORAGE_KEY: typeof import('./i18n/index').LOCALE_STORAGE_KEY
+  const QuestionTypes: typeof import('./types/api').QuestionTypes
+  const UserRoles: typeof import('./types/api').UserRoles
   const acceptHMRUpdate: typeof import('pinia').acceptHMRUpdate
   const adminService: typeof import('./services/admin.service').adminService
   const api: typeof import('./services/api').api
@@ -51,12 +54,16 @@ declare global {
   const effectScope: typeof import('vue').effectScope
   const enrollmentsService: typeof import('./services/enrollments.service').enrollmentsService
   const extendRef: typeof import('@vueuse/core').extendRef
+  const formatBytes: typeof import('./utils/formatters').formatBytes
+  const formatDateTime: typeof import('./utils/formatters').formatDateTime
   const getActivePinia: typeof import('pinia').getActivePinia
   const getApiErrorMessage: typeof import('./services/api').getApiErrorMessage
   const getCurrentInstance: typeof import('vue').getCurrentInstance
   const getCurrentScope: typeof import('vue').getCurrentScope
   const getCurrentWatcher: typeof import('vue').getCurrentWatcher
+  const getYoutubeEmbedUrl: typeof import('./utils/html').getYoutubeEmbedUrl
   const h: typeof import('vue').h
+  const i18n: typeof import('./i18n/index').i18n
   const ignorableWatch: typeof import('@vueuse/core').ignorableWatch
   const inject: typeof import('vue').inject
   const injectLocal: typeof import('@vueuse/core').injectLocal
@@ -100,6 +107,7 @@ declare global {
   const onUnmounted: typeof import('vue').onUnmounted
   const onUpdated: typeof import('vue').onUpdated
   const onWatcherCleanup: typeof import('vue').onWatcherCleanup
+  const parsePositiveId: typeof import('./utils/route').parsePositiveId
   const pausableWatch: typeof import('@vueuse/core').pausableWatch
   const provide: typeof import('vue').provide
   const provideLocal: typeof import('@vueuse/core').provideLocal
@@ -121,6 +129,9 @@ declare global {
   const refThrottled: typeof import('@vueuse/core').refThrottled
   const refWithControl: typeof import('@vueuse/core').refWithControl
   const resolveComponent: typeof import('vue').resolveComponent
+  const router: typeof import('./router/index').default
+  const routes: typeof import('./router/routes').routes
+  const sanitizeHtml: typeof import('./utils/html').sanitizeHtml
   const sectionsService: typeof import('./services/sections.service').sectionsService
   const serializeQueryParams: typeof import('./services/api').serializeQueryParams
   const setActivePinia: typeof import('pinia').setActivePinia
@@ -155,7 +166,6 @@ declare global {
   const useAllMyProgressQuery: typeof import('./composables/useUsersQueries').useAllMyProgressQuery
   const useAllSectionLessonsQuery: typeof import('./composables/useSectionsQueries').useAllSectionLessonsQuery
   const useAnimate: typeof import('@vueuse/core').useAnimate
-  const useAppTheme: typeof import('./composables/useAppTheme').useAppTheme
   const useArrayDifference: typeof import('@vueuse/core').useArrayDifference
   const useArrayEvery: typeof import('@vueuse/core').useArrayEvery
   const useArrayFilter: typeof import('@vueuse/core').useArrayFilter
@@ -183,13 +193,12 @@ declare global {
   const useClipboardItems: typeof import('@vueuse/core').useClipboardItems
   const useCloned: typeof import('@vueuse/core').useCloned
   const useColorMode: typeof import('@vueuse/core').useColorMode
+  const useConfirm: typeof import('openvue/useconfirm').useConfirm
   const useConfirmDialog: typeof import('@vueuse/core').useConfirmDialog
   const useCountdown: typeof import('@vueuse/core').useCountdown
   const useCounter: typeof import('@vueuse/core').useCounter
-  const useCourseContent: typeof import('./composables/useCourseContent').useCourseContent
   const useCourseDetailQuery: typeof import('./composables/useCoursesQueries').useCourseDetailQuery
   const useCourseEnrollmentsQuery: typeof import('./composables/useEnrollmentsQueries').useCourseEnrollmentsQuery
-  const useCourseFilters: typeof import('./composables/useCourseFilters').useCourseFilters
   const useCourseInstructorsQuery: typeof import('./composables/useCoursesQueries').useCourseInstructorsQuery
   const useCourseSectionsQuery: typeof import('./composables/useCoursesQueries').useCourseSectionsQuery
   const useCourseThumbnailsQuery: typeof import('./composables/useCoursesQueries').useCourseThumbnailsQuery
@@ -263,6 +272,7 @@ declare global {
   const useIdle: typeof import('@vueuse/core').useIdle
   const useImage: typeof import('@vueuse/core').useImage
   const useInfiniteCourseThumbnailsQuery: typeof import('./composables/useCoursesQueries').useInfiniteCourseThumbnailsQuery
+  const useInfiniteQuery: typeof import('@tanstack/vue-query').useInfiniteQuery
   const useInfiniteScroll: typeof import('@vueuse/core').useInfiniteScroll
   const useIntersectionObserver: typeof import('@vueuse/core').useIntersectionObserver
   const useInterval: typeof import('@vueuse/core').useInterval
@@ -278,7 +288,6 @@ declare global {
   const useLastChanged: typeof import('@vueuse/core').useLastChanged
   const useLessonAttachmentsQuery: typeof import('./composables/useLessonsQueries').useLessonAttachmentsQuery
   const useLessonDetailQuery: typeof import('./composables/useLessonsQueries').useLessonDetailQuery
-  const useLessonProgress: typeof import('./composables/useLessonProgress').useLessonProgress
   const useLink: typeof import('vue-router').useLink
   const useLiveAnnouncer: typeof import('@vueuse/core').useLiveAnnouncer
   const useLocalStorage: typeof import('@vueuse/core').useLocalStorage
@@ -386,6 +395,7 @@ declare global {
   const useTitle: typeof import('@vueuse/core').useTitle
   const useToNumber: typeof import('@vueuse/core').useToNumber
   const useToString: typeof import('@vueuse/core').useToString
+  const useToast: typeof import('openvue/usetoast').useToast
   const useToggle: typeof import('@vueuse/core').useToggle
   const useTransition: typeof import('@vueuse/core').useTransition
   const useUnenrollCourseMutation: typeof import('./composables/useEnrollmentsQueries').useUnenrollCourseMutation
@@ -440,6 +450,15 @@ declare global {
   // @ts-ignore
   export type { Component, Slot, Slots, ComponentPublicInstance, ComputedRef, DirectiveBinding, ExtractDefaultPropTypes, ExtractPropTypes, ExtractPublicPropTypes, InjectionKey, PropType, Ref, ShallowRef, MaybeRef, MaybeRefOrGetter, VNode, WritableComputedRef } from 'vue'
   import('vue')
+  // @ts-ignore
+  export type { SupportedLocale } from './i18n/index'
+  import('./i18n/index')
+  // @ts-ignore
+  export type { PaginationMetadata, SortingMetadata, FilterMetadata, ServerMetadata, Metadata, ApiWrapper, ProblemDetails, QueryParameters, CourseThumbnailQueryParameters, LoginRequestDto, RegisterRequestDto, AuthResponseDto, UserRole, UserResponseDto, UpdateUserRequestDto, UpdateUserRoleRequestDto, AdminUserDetailsDto, AdminSessionResponseDto, UserCourseResponseDto, UserLessonProgressResponseDto, CourseCreateRequestDto, CourseUpdateRequestDto, CourseResponseDto, CourseThumbnailResponseDto, CourseInstructorResponseDto, EnrollmentRequestDto, ForceEnrollmentRequestDto, CreateSectionRequestDto, UpdateSectionRequestDto, SectionResponseDto, CreateLessonRequestDto, UpdateLessonRequestDto, LessonResponseDto, UpdateProgressDto, AttachmentRequestDto, AttachmentResponseDto, CreateQuizRequestDto, UpdateQuizRequestDto, QuizResponseDto, StartAttemptRequestDto, EndAttemptRequestDto, QuizAttemptResponseDto, QuizAttemptDetailResponseDto, MyQuizAttemptResponseDto, QuestionType, CreateQuestionRequestDto, UpdateQuestionRequestDto, QuestionResponseDto, CreateAnswerOptionRequestDto, UpdateAnswerOptionRequestDto, AnswerOptionResponseDto, AnswerOptionEditorResponseDto, WrapperOfUint, WrapperOfAdminSessionResponseDtoList, WrapperOfAdminUserDetailsDto, WrapperOfAnswerOptionEditorResponseDtoList, WrapperOfAnswerOptionResponseDtoList, WrapperOfAttachmentResponseDtoList, WrapperOfAuthResponseDto, WrapperOfCourseInstructorResponseDtoList, WrapperOfCourseResponseDto, WrapperOfCourseResponseDtoList, WrapperOfCourseThumbnailResponseDtoList, WrapperOfLessonResponseDto, WrapperOfLessonResponseDtoList, WrapperOfMyQuizAttemptResponseDtoList, WrapperOfQuestionResponseDto, WrapperOfQuestionResponseDtoList, WrapperOfQuizAttemptResponseDto, WrapperOfQuizAttemptDetailResponseDto, WrapperOfQuizAttemptResponseDtoList, WrapperOfQuizResponseDto, WrapperOfQuizResponseDtoList, WrapperOfSectionResponseDto, WrapperOfSectionResponseDtoList, WrapperOfUserCourseResponseDtoList, WrapperOfUserLessonProgressResponseDtoList, WrapperOfUserResponseDto, WrapperOfUserResponseDtoList } from './types/api'
+  import('./types/api')
+  // @ts-ignore
+  export type { JwtPayload, AuthenticatedUser, LayoutType } from './types/auth'
+  import('./types/auth')
 }
 
 // for vue template auto import
@@ -451,6 +470,9 @@ declare module 'vue' {
     readonly FieldContextKey: UnwrapRef<typeof import('vee-validate')['FieldContextKey']>
     readonly FormContextKey: UnwrapRef<typeof import('vee-validate')['FormContextKey']>
     readonly HAS_SESSION_KEY: UnwrapRef<typeof import('./stores/auth')['HAS_SESSION_KEY']>
+    readonly LOCALE_STORAGE_KEY: UnwrapRef<typeof import('./i18n/index')['LOCALE_STORAGE_KEY']>
+    readonly QuestionTypes: UnwrapRef<typeof import('./types/api')['QuestionTypes']>
+    readonly UserRoles: UnwrapRef<typeof import('./types/api')['UserRoles']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly adminService: UnwrapRef<typeof import('./services/admin.service')['adminService']>
     readonly api: UnwrapRef<typeof import('./services/api')['api']>
@@ -490,12 +512,16 @@ declare module 'vue' {
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly enrollmentsService: UnwrapRef<typeof import('./services/enrollments.service')['enrollmentsService']>
     readonly extendRef: UnwrapRef<typeof import('@vueuse/core')['extendRef']>
+    readonly formatBytes: UnwrapRef<typeof import('./utils/formatters')['formatBytes']>
+    readonly formatDateTime: UnwrapRef<typeof import('./utils/formatters')['formatDateTime']>
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
     readonly getApiErrorMessage: UnwrapRef<typeof import('./services/api')['getApiErrorMessage']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
     readonly getCurrentWatcher: UnwrapRef<typeof import('vue')['getCurrentWatcher']>
+    readonly getYoutubeEmbedUrl: UnwrapRef<typeof import('./utils/html')['getYoutubeEmbedUrl']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
+    readonly i18n: UnwrapRef<typeof import('./i18n/index')['i18n']>
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly injectLocal: UnwrapRef<typeof import('@vueuse/core')['injectLocal']>
@@ -539,6 +565,7 @@ declare module 'vue' {
     readonly onUnmounted: UnwrapRef<typeof import('vue')['onUnmounted']>
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
     readonly onWatcherCleanup: UnwrapRef<typeof import('vue')['onWatcherCleanup']>
+    readonly parsePositiveId: UnwrapRef<typeof import('./utils/route')['parsePositiveId']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly provideLocal: UnwrapRef<typeof import('@vueuse/core')['provideLocal']>
@@ -560,6 +587,9 @@ declare module 'vue' {
     readonly refThrottled: UnwrapRef<typeof import('@vueuse/core')['refThrottled']>
     readonly refWithControl: UnwrapRef<typeof import('@vueuse/core')['refWithControl']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
+    readonly router: UnwrapRef<typeof import('./router/index')['default']>
+    readonly routes: UnwrapRef<typeof import('./router/routes')['routes']>
+    readonly sanitizeHtml: UnwrapRef<typeof import('./utils/html')['sanitizeHtml']>
     readonly sectionsService: UnwrapRef<typeof import('./services/sections.service')['sectionsService']>
     readonly serializeQueryParams: UnwrapRef<typeof import('./services/api')['serializeQueryParams']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>
@@ -621,6 +651,7 @@ declare module 'vue' {
     readonly useClipboardItems: UnwrapRef<typeof import('@vueuse/core')['useClipboardItems']>
     readonly useCloned: UnwrapRef<typeof import('@vueuse/core')['useCloned']>
     readonly useColorMode: UnwrapRef<typeof import('@vueuse/core')['useColorMode']>
+    readonly useConfirm: UnwrapRef<typeof import('openvue/useconfirm')['useConfirm']>
     readonly useConfirmDialog: UnwrapRef<typeof import('@vueuse/core')['useConfirmDialog']>
     readonly useCountdown: UnwrapRef<typeof import('@vueuse/core')['useCountdown']>
     readonly useCounter: UnwrapRef<typeof import('@vueuse/core')['useCounter']>
@@ -699,6 +730,7 @@ declare module 'vue' {
     readonly useIdle: UnwrapRef<typeof import('@vueuse/core')['useIdle']>
     readonly useImage: UnwrapRef<typeof import('@vueuse/core')['useImage']>
     readonly useInfiniteCourseThumbnailsQuery: UnwrapRef<typeof import('./composables/useCoursesQueries')['useInfiniteCourseThumbnailsQuery']>
+    readonly useInfiniteQuery: UnwrapRef<typeof import('@tanstack/vue-query')['useInfiniteQuery']>
     readonly useInfiniteScroll: UnwrapRef<typeof import('@vueuse/core')['useInfiniteScroll']>
     readonly useIntersectionObserver: UnwrapRef<typeof import('@vueuse/core')['useIntersectionObserver']>
     readonly useInterval: UnwrapRef<typeof import('@vueuse/core')['useInterval']>
@@ -821,6 +853,7 @@ declare module 'vue' {
     readonly useTitle: UnwrapRef<typeof import('@vueuse/core')['useTitle']>
     readonly useToNumber: UnwrapRef<typeof import('@vueuse/core')['useToNumber']>
     readonly useToString: UnwrapRef<typeof import('@vueuse/core')['useToString']>
+    readonly useToast: UnwrapRef<typeof import('openvue/usetoast')['useToast']>
     readonly useToggle: UnwrapRef<typeof import('@vueuse/core')['useToggle']>
     readonly useTransition: UnwrapRef<typeof import('@vueuse/core')['useTransition']>
     readonly useUnenrollCourseMutation: UnwrapRef<typeof import('./composables/useEnrollmentsQueries')['useUnenrollCourseMutation']>

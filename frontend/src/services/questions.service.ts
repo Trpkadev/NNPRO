@@ -1,17 +1,3 @@
-import { api, serializeQueryParams } from './api'
-import type {
-  CreateAnswerOptionRequestDto,
-  CreateQuestionRequestDto,
-  QueryParameters,
-  QuestionResponseDto,
-  UpdateAnswerOptionRequestDto,
-  UpdateQuestionRequestDto,
-  WrapperOfAnswerOptionEditorResponseDtoList,
-  WrapperOfAnswerOptionResponseDtoList,
-  WrapperOfQuestionResponseDto,
-  WrapperOfUint,
-} from '@/types/api'
-
 export const questionsService = {
   /**
    * Detail otázky podle ID (GET /api/questions/{questionId})

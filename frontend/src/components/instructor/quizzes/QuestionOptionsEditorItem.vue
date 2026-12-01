@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import { getApiErrorMessage } from '@/services/api'
-import { QuestionTypes } from '@/types/api'
-import type { AnswerOptionEditorResponseDto, QuestionResponseDto } from '@/types/api'
-
 const props = defineProps<{
   question: QuestionResponseDto
 }>()

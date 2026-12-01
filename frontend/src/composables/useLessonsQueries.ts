@@ -1,14 +1,3 @@
-import type { MaybeRefOrGetter } from 'vue'
-import { lessonsService } from '@/services/lessons.service'
-import { queryKeys } from './queryKeys'
-import type {
-  AttachmentRequestDto,
-  CreateLessonRequestDto,
-  QueryParameters,
-  UpdateLessonRequestDto,
-  UpdateProgressDto,
-} from '@/types/api'
-
 export function useLessonDetailQuery(
   lessonId: MaybeRefOrGetter<number>,
   enabled: MaybeRefOrGetter<boolean> = true,
