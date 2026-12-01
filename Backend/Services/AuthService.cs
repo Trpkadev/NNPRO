@@ -81,7 +81,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         string newRefreshTokenValue = ctx.JwtTokenGenerator.GenerateRefreshToken();
         string newRefreshTokenHash = HashRefreshToken(newRefreshTokenValue);
         await using var transaction = await ctx.Db.Database.BeginTransactionAsync(ct);
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime;
         int revokedCount = await ctx.Db.RefreshTokens
             .Where(token => token.Id == currentToken.Id && token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
             .ExecuteUpdateAsync(setters => setters
@@ -128,7 +128,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         }
 
         (string accessToken, string newJwtId, var expiresAtUtc) = ctx.JwtTokenGenerator.GenerateAccessToken(user);
-        var refreshTokenExpiresAtUtc = DateTime.UtcNow.AddDays(ctx.JwtOptions.Value.RefreshTokenExpirationDays);
+        var refreshTokenExpiresAtUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime.AddDays(ctx.JwtOptions.Value.RefreshTokenExpirationDays);
         ctx.Db.RefreshTokens.Add(new RefreshToken {
             UserId = user.Id,
             JwtId = newJwtId,
@@ -185,7 +185,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         if (familyTokens.Count == 0)
             return false;
 
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime;
         await using var transaction = await ctx.Db.Database.BeginTransactionAsync(ct);
         await ctx.Db.RefreshTokens
             .Where(token => token.UserId == userId && token.TokenFamilyId == tokenFamilyId && token.RevokedAtUtc == null)
@@ -210,7 +210,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         var userTokens = await ctx.Db.RefreshTokens.AsNoTracking()
             .Where(token => token.UserId == userId)
             .ToListAsync(ct);
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime;
         await using var transaction = await ctx.Db.Database.BeginTransactionAsync(ct);
         int revokedCount = await ctx.Db.RefreshTokens
             .Where(token => token.UserId == userId && token.RevokedAtUtc == null)
@@ -232,7 +232,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         string tokenHash = HashRefreshToken(refreshTokenValue);
         (string accessToken, string jwtId, var expiresAtUtc) = ctx.JwtTokenGenerator.GenerateAccessToken(user);
 
-        var refreshTokenExpiresAtUtc = DateTime.UtcNow.AddDays(ctx.JwtOptions.Value.RefreshTokenExpirationDays);
+        var refreshTokenExpiresAtUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime.AddDays(ctx.JwtOptions.Value.RefreshTokenExpirationDays);
         var refreshToken = new RefreshToken {
             UserId = user.Id,
             JwtId = jwtId,
@@ -257,7 +257,7 @@ public class AuthService(ServiceContext<AuthService> ctx) : IAuthService {
         }
     }
 
-    private TimeSpan GetAccessTokenRemainingLifetime(RefreshToken refreshToken) => (refreshToken.AccessTokenExpiresAtUtc ?? refreshToken.CreatedAtUtc.AddMinutes(ctx.JwtOptions.Value.AccessTokenExpirationMinutes)) - DateTime.UtcNow;
+    private TimeSpan GetAccessTokenRemainingLifetime(RefreshToken refreshToken) => (refreshToken.AccessTokenExpiresAtUtc ?? refreshToken.CreatedAtUtc.AddMinutes(ctx.JwtOptions.Value.AccessTokenExpirationMinutes)) - ctx.TimeProvider.GetUtcNow().UtcDateTime;
 
     private static string HashRefreshToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }

@@ -13,7 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Backend.Services;
 
-public class JwtTokenGenerator(IOptions<JwtOptions> jwtOptions, ILogger<JwtTokenGenerator> logger) : IJwtTokenGenerator {
+public class JwtTokenGenerator(IOptions<JwtOptions> jwtOptions, ILogger<JwtTokenGenerator> logger, TimeProvider timeProvider) : IJwtTokenGenerator {
     private static readonly JwtSecurityTokenHandler TokenHandler = new();
 
     public (string AccessToken, string JwtId, DateTime ExpiresAtUtc) GenerateAccessToken(User user)
@@ -21,7 +21,7 @@ public class JwtTokenGenerator(IOptions<JwtOptions> jwtOptions, ILogger<JwtToken
         var options = jwtOptions.Value;
         byte[] key = GetSigningKey(options);
         string jwtId = Guid.NewGuid().ToString("N");
-        var issuedAtUtc = DateTime.UtcNow;
+        var issuedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
         var expiresAtUtc = issuedAtUtc.AddMinutes(options.AccessTokenExpirationMinutes);
 
         Claim[] claims = [
@@ -51,12 +51,10 @@ public class JwtTokenGenerator(IOptions<JwtOptions> jwtOptions, ILogger<JwtToken
     private byte[] GetSigningKey(JwtOptions options)
     {
         byte[] key = string.IsNullOrEmpty(options.SecretKey) ? [] : Encoding.UTF8.GetBytes(options.SecretKey);
-        if (key.Length < 32)
-        {
-            logger.SigningKeyTooShort(key.Length);
-            throw new InvalidOperationException(Resources.ErrorJwtSigningKeyTooShort);
-        }
+        if (key.Length >= 32)
+            return key;
 
-        return key;
+        logger.SigningKeyTooShort(key.Length);
+        throw new InvalidOperationException(Resources.ErrorJwtSigningKeyTooShort);
     }
 }

@@ -45,4 +45,7 @@ public class RefreshToken {
     public bool IsExpired => DateTime.UtcNow >= ExpiresAtUtc;
     public bool IsRevoked => RevokedAtUtc.HasValue;
     public bool IsActive => !IsRevoked && !IsExpired;
+
+    public bool IsExpiredAt(DateTime utcNow) => utcNow >= ExpiresAtUtc;
+    public bool IsActiveAt(DateTime utcNow) => !IsRevoked && !IsExpiredAt(utcNow);
 }

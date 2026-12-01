@@ -15,7 +15,8 @@ public sealed record ServiceContext<T>(
     ILogger<T> Logger,
     ITokenBlacklistService TokenBlacklistService,
     IOptions<JwtOptions> JwtOptions,
-    IJwtTokenGenerator JwtTokenGenerator) {
+    IJwtTokenGenerator JwtTokenGenerator,
+    TimeProvider TimeProvider) {
     public int MaxUnpagedItems => DbLimits.Value.MaxItemsLoadedWithoutPagination;
     public uint AuthUserId => CurrentUser.Id;
 }

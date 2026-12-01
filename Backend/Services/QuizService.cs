@@ -226,7 +226,7 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
         {
             await using var transaction = await ctx.Db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
-            var nowUtc = DateTime.UtcNow;
+            var nowUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime;
             var unsubmittedAttempts = await ctx.Db.QuizAttempts
                 .Where(a => a.QuizId == quiz.Id && a.AttempterId == ctx.AuthUserId && a.SubmittedAtUtc == null)
                 .ToListAsync(ct);
@@ -289,7 +289,7 @@ public class QuizService(ServiceContext<QuizService> ctx) : IQuizService {
             if (attempt.SubmittedAtUtc.HasValue)
                 throw ServiceException.Conflict(Resources.ErrorAttemptAlreadySubmitted);
 
-            var nowUtc = DateTime.UtcNow;
+            var nowUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime;
             if (IsAttemptExpired(attempt.StartedAtUtc, attempt.Quiz.TimeLimitSeconds, nowUtc, ctx.Cfg.Value))
             {
                 CloseAsExpired(attempt, nowUtc);

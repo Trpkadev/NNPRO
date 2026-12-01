@@ -12,7 +12,7 @@ namespace Backend.Services;
 public class AdminService(ServiceContext<AdminService> ctx, IAuthService authService, IUserService userService) : IAdminService {
     public async Task<AdminUserDetailsDto> GetUserAsync(uint userId, CancellationToken ct)
     {
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime;
         var user = await ctx.Db.Users.AsNoTracking()
             .Where(candidate => candidate.Id == userId)
             .Select(candidate => new AdminUserDetailsDto(
@@ -41,7 +41,7 @@ public class AdminService(ServiceContext<AdminService> ctx, IAuthService authSer
             return;
 
         var oldRole = user.Role;
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime;
         await using var transaction = await ctx.Db.Database.BeginTransactionAsync(ct);
 
         user.Role = role;
@@ -64,7 +64,7 @@ public class AdminService(ServiceContext<AdminService> ctx, IAuthService authSer
     {
         await EnsureUserExistsAsync(userId, ct);
 
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = ctx.TimeProvider.GetUtcNow().UtcDateTime;
         bool useDefaultSort = string.IsNullOrWhiteSpace(query.SortBy) || string.Equals(query.SortBy, "Id", StringComparison.OrdinalIgnoreCase);
         string sortBy = (useDefaultSort ? nameof(AdminSessionResponseDto.CreatedAtUtc) : query.SortBy) ?? nameof(AdminSessionResponseDto.CreatedAtUtc);
         bool descending = useDefaultSort || (query.Descending ?? false);
@@ -148,7 +148,7 @@ public class AdminService(ServiceContext<AdminService> ctx, IAuthService authSer
         foreach (var token in accessTokens.DistinctBy(token => token.JwtId))
         {
             var expiresAtUtc = token.AccessTokenExpiresAtUtc ?? token.CreatedAtUtc.AddMinutes(ctx.JwtOptions.Value.AccessTokenExpirationMinutes);
-            var remainingLifetime = expiresAtUtc - DateTime.UtcNow;
+            var remainingLifetime = expiresAtUtc - ctx.TimeProvider.GetUtcNow().UtcDateTime;
             if (remainingLifetime > TimeSpan.Zero)
                 await ctx.TokenBlacklistService.BlacklistTokenAsync(token.JwtId, remainingLifetime, ct);
         }

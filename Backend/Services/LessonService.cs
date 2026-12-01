@@ -118,7 +118,7 @@ public class LessonService(ServiceContext<LessonService> ctx) : ILessonService {
 
         var progress = await ctx.Db.StudentLessonProgresses
             .FirstOrDefaultAsync(candidate => candidate.StudentId == ctx.AuthUserId && candidate.LessonId == lessonId, ct);
-        DateTime? completedAtUtc = request.IsCompleted ? DateTime.UtcNow : null;
+        DateTime? completedAtUtc = request.IsCompleted ? ctx.TimeProvider.GetUtcNow().UtcDateTime : null;
         if (progress is null)
         {
             ctx.Db.StudentLessonProgresses.Add(new StudentLessonProgress {

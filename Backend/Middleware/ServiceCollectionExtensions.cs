@@ -197,6 +197,7 @@ public static class ServiceCollectionExtensions {
         public IServiceCollection AddApplicationServices()
         {
             services.AddHttpContextAccessor();
+            services.TryAddSingleton(TimeProvider.System);
             services.AddHealthChecks();
 
             services.AddScoped<ICourseService, CourseService>();
