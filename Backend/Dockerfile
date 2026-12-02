@@ -1,41 +1,30 @@
-﻿FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
-USER $APP_UID
+﻿FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine3.24 AS base
 WORKDIR /app
 EXPOSE 8080
-EXPOSE 8081
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine3.24 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Backend.csproj", "./"]
 RUN dotnet restore "Backend.csproj"
 COPY . .
-RUN dotnet build "Backend.csproj" -c $BUILD_CONFIGURATION -o /app/build
-
-FROM build AS publish
-ARG BUILD_CONFIGURATION=Release
 RUN dotnet publish "Backend.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
+ENV ASPNETCORE_HTTP_PORTS="8080" \
+    ASPNETCORE_HTTPS_PORTS="" \
+    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
 
-ENV ASPNETCORE_HTTP_PORTS="8080"
-ENV ASPNETCORE_HTTPS_PORTS=""
-
-USER root
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /home/app/dp_keys \
-    && chown -R $APP_UID:$APP_UID /home/app
+RUN apk add --no-cache curl icu-libs icu-data-full tzdata \
+    && mkdir -p /home/app/dp_keys /app/logs \
+    && chown -R $APP_UID:$APP_UID /home/app /app/logs
 
 WORKDIR /app
+COPY --from=build /app/publish .
 
-COPY --from=publish /app/publish .
-
-RUN mkdir -p /app/logs && chown -R $APP_UID:$APP_UID /app/logs
 USER $APP_UID
 
+USER $APP_UID
 ENTRYPOINT ["dotnet", "Backend.dll"]
 
 FROM final AS development
