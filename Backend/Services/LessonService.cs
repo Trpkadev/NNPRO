@@ -72,12 +72,7 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
         await courseAuthorization.EnsureCanManageAsync(lesson.Section.CourseId, ct);
 
         if (lesson.SectionId != request.SectionId)
-        {
-            bool targetSectionInSameCourse = await db.Sections.AsNoTracking()
-                .AnyAsync(section => section.Id == request.SectionId && section.CourseId == lesson.Section.CourseId, ct);
-            if (!targetSectionInSameCourse)
-                throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
-        }
+            await courseAuthorization.EnsureSectionBelongsToCourseAsync(request.SectionId, lesson.Section.CourseId, ct);
 
         lesson.Title = request.Title;
         lesson.Content = request.Content;

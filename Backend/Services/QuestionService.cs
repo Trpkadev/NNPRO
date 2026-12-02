@@ -135,12 +135,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         await courseAuthorization.EnsureCanManageAsync(question.Quiz.Section.CourseId, ct);
 
         if (question.QuizId != request.QuizId)
-        {
-            bool targetQuizInSameCourse = await db.Quizzes.AsNoTracking()
-                .AnyAsync(quiz => quiz.Id == request.QuizId && quiz.Section.CourseId == question.Quiz.Section.CourseId, ct);
-            if (!targetQuizInSameCourse)
-                throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
-        }
+            await courseAuthorization.EnsureQuizBelongsToCourseAsync(request.QuizId, question.Quiz.Section.CourseId, ct);
 
         if (!Enum.TryParse(request.Type, true, out QuestionType questionType) || !Enum.IsDefined(questionType))
             throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);

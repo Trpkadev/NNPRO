@@ -27,4 +27,8 @@ public interface ICourseAuthorization {
     Task EnsureCanManageQuizAsync(uint quizId, CancellationToken ct);
 
     Task EnsureCanManageQuestionAsync(uint questionId, CancellationToken ct);
+
+    Task EnsureSectionBelongsToCourseAsync(uint sectionId, uint courseId, CancellationToken ct);
+
+    Task EnsureQuizBelongsToCourseAsync(uint quizId, uint courseId, CancellationToken ct);
 }

@@ -9,45 +9,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.Services;
 
 public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUser, ILogger<CourseAuthorization> logger) : ICourseAuthorization {
-    public async Task<CourseAuthorizationResult> CheckAccessAsync(uint courseId, CancellationToken ct)
-    {
-        var check = await db.Users.AsNoTracking()
-            .Where(user => user.Id == currentUser.Id)
-            .Select(user => new {
-                CourseExists = db.Courses.Any(course => course.Id == courseId),
-                HasCourseAccess =
-                    user.Role == UserRole.Admin
-                    || user.Role == UserRole.Instructor && db.Courses.Any(course => course.Id == courseId && course.Instructors.Any(instructor => instructor.Id == currentUser.Id))
-                    || user.Role == UserRole.Student && db.Enrollments.Any(enrollment => enrollment.CourseId == courseId && enrollment.StudentId == currentUser.Id)
-            })
-            .FirstOrDefaultAsync(ct);
+    public Task<CourseAuthorizationResult> CheckAccessAsync(uint courseId, CancellationToken ct) => CheckCourseAuthorizationAsync(courseId, true, ct);
 
-        if (check is null)
-            return CourseAuthorizationResult.UserNotFound;
-        if (!check.CourseExists)
-            return CourseAuthorizationResult.CourseNotFound;
-
-        return check.HasCourseAccess ? CourseAuthorizationResult.Allowed : CourseAuthorizationResult.Forbidden;
-    }
-
-    public async Task<CourseAuthorizationResult> CheckManageAsync(uint courseId, CancellationToken ct)
-    {
-        var check = await db.Users.AsNoTracking()
-            .Where(user => user.Id == currentUser.Id)
-            .Select(user => new {
-                CourseExists = db.Courses.Any(course => course.Id == courseId),
-                CanManage = user.Role == UserRole.Admin
-                            || user.Role == UserRole.Instructor && db.Courses.Any(course => course.Id == courseId && course.Instructors.Any(instructor => instructor.Id == currentUser.Id))
-            })
-            .FirstOrDefaultAsync(ct);
-
-        if (check is null)
-            return CourseAuthorizationResult.UserNotFound;
-        if (!check.CourseExists)
-            return CourseAuthorizationResult.CourseNotFound;
-
-        return check.CanManage ? CourseAuthorizationResult.Allowed : CourseAuthorizationResult.Forbidden;
-    }
+    public Task<CourseAuthorizationResult> CheckManageAsync(uint courseId, CancellationToken ct) => CheckCourseAuthorizationAsync(courseId, false, ct);
 
     public async Task EnsureCanAccessAsync(uint courseId, CancellationToken ct)
     {
@@ -141,6 +105,42 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
             .Where(question => question.Id == questionId)
             .Select(question => (uint?)question.Quiz.Section.CourseId);
         return EnsureCanManageResourceAsync(query, Resources.ErrorQuestionNotFound, ct);
+    }
+
+    public async Task EnsureSectionBelongsToCourseAsync(uint sectionId, uint courseId, CancellationToken ct)
+    {
+        bool belongsToCourse = await db.Sections.AsNoTracking()
+            .AnyAsync(section => section.Id == sectionId && section.CourseId == courseId, ct);
+        if (!belongsToCourse)
+            throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
+    }
+
+    public async Task EnsureQuizBelongsToCourseAsync(uint quizId, uint courseId, CancellationToken ct)
+    {
+        bool belongsToCourse = await db.Quizzes.AsNoTracking()
+            .AnyAsync(quiz => quiz.Id == quizId && quiz.Section.CourseId == courseId, ct);
+        if (!belongsToCourse)
+            throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
+    }
+
+    private async Task<CourseAuthorizationResult> CheckCourseAuthorizationAsync(uint courseId, bool allowStudentAccess, CancellationToken ct)
+    {
+        var check = await db.Users.AsNoTracking()
+            .Where(user => user.Id == currentUser.Id)
+            .Select(user => new {
+                CourseExists = db.Courses.Any(course => course.Id == courseId),
+                HasPermission = user.Role == UserRole.Admin
+                                || user.Role == UserRole.Instructor && db.Courses.Any(course => course.Id == courseId && course.Instructors.Any(instructor => instructor.Id == currentUser.Id))
+                                || allowStudentAccess && user.Role == UserRole.Student && db.Enrollments.Any(enrollment => enrollment.CourseId == courseId && enrollment.StudentId == currentUser.Id)
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (check is null)
+            return CourseAuthorizationResult.UserNotFound;
+        if (!check.CourseExists)
+            return CourseAuthorizationResult.CourseNotFound;
+
+        return check.HasPermission ? CourseAuthorizationResult.Allowed : CourseAuthorizationResult.Forbidden;
     }
 
     private async Task EnsureCanAccessResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, CancellationToken ct) => await EnsureCanResourceAsync(courseIdQuery, notFoundMessage, false, ct);

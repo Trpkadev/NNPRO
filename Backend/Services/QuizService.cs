@@ -57,13 +57,7 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         await courseAuthorization.EnsureCanManageAsync(quiz.Section.CourseId, ct);
 
         if (quiz.SectionId != request.SectionId)
-        {
-            bool targetSectionInSameCourse = await db.Sections.AsNoTracking()
-                .AnyAsync(section => section.Id == request.SectionId && section.CourseId == quiz.Section.CourseId,
-                    ct);
-            if (!targetSectionInSameCourse)
-                throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
-        }
+            await courseAuthorization.EnsureSectionBelongsToCourseAsync(request.SectionId, quiz.Section.CourseId, ct);
 
         quiz.Title = request.Title;
         quiz.SectionId = request.SectionId;
@@ -84,34 +78,9 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
     }
 
     public async Task<QuizResponseDto> GetForEditorAsync(uint quizId, CancellationToken ct)
-    {
-        var result = await db.Quizzes.AsNoTracking()
-                         .Where(quiz => quiz.Id == quizId)
-                         .Select(quiz => new {
-                             Dto = new QuizResponseDto(quiz.Id, quiz.Title, quiz.MaxAttempts, quiz.TimeLimitSeconds, quiz.PassingThresholdPercent, quiz.SectionId),
-                             quiz.Section.CourseId
-                         })
-                         .FirstOrDefaultAsync(ct)
-                     ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
+    public Task<QuizResponseDto> GetForEditorAsync(uint quizId, CancellationToken ct) => GetAuthorizedQuizAsync(quizId, true, ct);
 
-        await courseAuthorization.EnsureCanManageAsync(result.CourseId, ct);
-        return result.Dto;
-    }
-
-    public async Task<QuizResponseDto> GetByIdAsync(uint quizId, CancellationToken ct)
-    {
-        var result = await db.Quizzes.AsNoTracking()
-                         .Where(quiz => quiz.Id == quizId)
-                         .Select(quiz => new {
-                             Dto = new QuizResponseDto(quiz.Id, quiz.Title, quiz.MaxAttempts, quiz.TimeLimitSeconds, quiz.PassingThresholdPercent, quiz.SectionId),
-                             quiz.Section.CourseId
-                         })
-                         .FirstOrDefaultAsync(ct)
-                     ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
-
-        await courseAuthorization.EnsureCanAccessAsync(result.CourseId, ct);
-        return result.Dto;
-    }
+    public Task<QuizResponseDto> GetByIdAsync(uint quizId, CancellationToken ct) => GetAuthorizedQuizAsync(quizId, false, ct);
 
     public Task<(QuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct) => quizAttemptService.GetAttemptsAsync(quizId, request, ct);
 
@@ -122,4 +91,23 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
     public Task<uint> StartAttemptAsync(StartAttemptRequestDto request, CancellationToken ct) => quizAttemptService.StartAttemptAsync(request, ct);
 
     public Task<QuizAttemptResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct) => quizAttemptService.EndAttemptAsync(request, ct);
+
+    private async Task<QuizResponseDto> GetAuthorizedQuizAsync(uint quizId, bool canManage, CancellationToken ct)
+    {
+        var result = await db.Quizzes.AsNoTracking()
+                         .Where(quiz => quiz.Id == quizId)
+                         .Select(quiz => new {
+                             Dto = new QuizResponseDto(quiz.Id, quiz.Title, quiz.MaxAttempts, quiz.TimeLimitSeconds, quiz.PassingThresholdPercent, quiz.SectionId),
+                             quiz.Section.CourseId
+                         })
+                         .FirstOrDefaultAsync(ct)
+                     ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
+
+        if (canManage)
+            await courseAuthorization.EnsureCanManageAsync(result.CourseId, ct);
+        else
+            await courseAuthorization.EnsureCanAccessAsync(result.CourseId, ct);
+
+        return result.Dto;
+    }
 }
