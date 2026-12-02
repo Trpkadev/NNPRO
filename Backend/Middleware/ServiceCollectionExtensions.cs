@@ -57,7 +57,6 @@ public static class ServiceCollectionExtensions {
 
             var serverVersion = new MariaDbServerVersion(new Version(12, 3, 0));
             services.AddDbContextFactory<AppDbContext>(options => options.UseMySql(connectionString, serverVersion));
-            services.AddDbContext<AppDbContext>(options => options.UseMySql(connectionString, serverVersion));
             services.AddStackExchangeRedisCache(options => {
                 options.Configuration = redisConnectionString;
                 options.InstanceName = "Elearning_";
