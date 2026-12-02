@@ -15,4 +15,16 @@ public interface ICourseAuthorization {
     Task EnsureCanAccessAsync(uint courseId, CancellationToken ct);
 
     Task EnsureCanManageAsync(uint courseId, CancellationToken ct);
+
+    Task EnsureCanAccessSectionAsync(uint sectionId, CancellationToken ct);
+
+    Task EnsureCanManageSectionAsync(uint sectionId, CancellationToken ct);
+
+    Task EnsureCanAccessLessonAsync(uint lessonId, CancellationToken ct);
+
+    Task EnsureCanManageLessonAsync(uint lessonId, CancellationToken ct);
+
+    Task EnsureCanManageQuizAsync(uint quizId, CancellationToken ct);
+
+    Task EnsureCanManageQuestionAsync(uint questionId, CancellationToken ct);
 }

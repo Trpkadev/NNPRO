@@ -28,13 +28,7 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
 
     public async Task<(AttachmentResponseDto[] Attachments, Metadata Metadata)> GetAttachmentsAsync(uint lessonId, RequestQuery request, CancellationToken ct)
     {
-        uint courseId = await db.Lessons.AsNoTracking()
-                            .Where(l => l.Id == lessonId)
-                            .Select(l => (uint?)l.Section.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
-
-        await courseAuthorization.EnsureCanAccessAsync(courseId, ct);
+        await courseAuthorization.EnsureCanAccessLessonAsync(lessonId, ct);
 
         var (attachments, metadata) = await db.LessonAttachments.AsNoTracking()
             .Where(attachment => attachment.LessonId == lessonId)
@@ -53,7 +47,7 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
 
     public async Task<uint> CreateAsync(CreateLessonRequestDto request, CancellationToken ct)
     {
-        await EnsureCanManageSectionAsync(request.SectionId, ct);
+        await courseAuthorization.EnsureCanManageSectionAsync(request.SectionId, ct);
 
         Lesson lesson = new() {
             Title = request.Title,
@@ -71,8 +65,7 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
 
     public async Task UpdateAsync(uint lessonId, CreateLessonRequestDto request, CancellationToken ct)
     {
-        var lesson = await db.Lessons
-                         .Include(candidate => candidate.Section)
+        var lesson = await db.Lessons.Include(candidate => candidate.Section)
                          .FirstOrDefaultAsync(candidate => candidate.Id == lessonId, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
@@ -98,7 +91,7 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
 
     public async Task DeleteAsync(uint lessonId, CancellationToken ct)
     {
-        await EnsureCanManageLessonAsync(lessonId, ct);
+        await courseAuthorization.EnsureCanManageLessonAsync(lessonId, ct);
         await db.Lessons.Where(lesson => lesson.Id == lessonId).ExecuteDeleteAsync(ct);
 
         logger.LessonDeleted(currentUser.Id, lessonId);
@@ -141,7 +134,7 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
 
     public async Task<uint> AddAttachmentAsync(AttachmentRequestDto request, CancellationToken ct)
     {
-        await EnsureCanManageLessonAsync(request.LessonId, ct);
+        await courseAuthorization.EnsureCanManageLessonAsync(request.LessonId, ct);
         LessonAttachment attachment = new() {
             FileName = request.FileName,
             Url = request.Url,
@@ -158,35 +151,12 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
 
     public async Task DeleteAttachmentAsync(uint lessonId, uint attachmentId, CancellationToken ct)
     {
-        await EnsureCanManageLessonAsync(lessonId, ct);
-        int deleted = await db.LessonAttachments
-            .Where(attachment => attachment.Id == attachmentId && attachment.LessonId == lessonId)
+        await courseAuthorization.EnsureCanManageLessonAsync(lessonId, ct);
+        int deleted = await db.LessonAttachments.Where(attachment => attachment.Id == attachmentId && attachment.LessonId == lessonId)
             .ExecuteDeleteAsync(ct);
         if (deleted == 0)
             throw ServiceException.NotFound(Resources.ErrorLessonAttachmentNotFound);
 
         logger.AttachmentDeleted(currentUser.Id, attachmentId, lessonId);
-    }
-
-    private async Task EnsureCanManageLessonAsync(uint lessonId, CancellationToken ct)
-    {
-        uint courseId = await db.Lessons.AsNoTracking()
-                            .Where(lesson => lesson.Id == lessonId)
-                            .Select(lesson => (uint?)lesson.Section.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
-
-        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
-    }
-
-    private async Task EnsureCanManageSectionAsync(uint sectionId, CancellationToken ct)
-    {
-        uint courseId = await db.Sections.AsNoTracking()
-                            .Where(section => section.Id == sectionId)
-                            .Select(section => (uint?)section.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
-
-        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
     }
 }

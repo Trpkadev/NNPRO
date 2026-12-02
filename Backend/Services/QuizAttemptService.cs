@@ -16,7 +16,7 @@ namespace Backend.Services;
 public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IOptions<Config> config, ILogger<QuizAttemptService> logger, TimeProvider timeProvider, IAttemptConcurrencyGate attemptConcurrencyGate, ICourseAuthorization courseAuthorization) : IQuizAttemptService {
     public async Task<(QuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct)
     {
-        await EnsureCanManageQuizAsync(quizId, ct);
+        await courseAuthorization.EnsureCanManageQuizAsync(quizId, ct);
         var (attempts, metadata) = await db.QuizAttempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId)
             .OrderByDescending(attempt => attempt.StartedAtUtc)
@@ -33,12 +33,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         var (attempts, metadata) = await db.QuizAttempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId && attempt.AttempterId == currentUser.Id)
             .OrderByDescending(attempt => attempt.StartedAtUtc)
-            .Select(attempt => new MyQuizAttemptResponseDto(
-                attempt.Id,
-                attempt.StartedAtUtc,
-                attempt.SubmittedAtUtc,
-                attempt.ScorePercent,
-                attempt.IsPassed))
+            .Select(attempt => new MyQuizAttemptResponseDto(attempt.Id, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed))
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
         return (attempts, new Metadata(metadata, request));
     }
@@ -151,15 +146,13 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
 
     public async Task<QuizAttemptResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct)
     {
-        var attemptMeta = await db.QuizAttempts
-                              .Where(attempt => attempt.Id == request.AttemptId && attempt.AttempterId == currentUser.Id)
+        var attemptMeta = await db.QuizAttempts.Where(attempt => attempt.Id == request.AttemptId && attempt.AttempterId == currentUser.Id)
                               .Select(attempt => new { attempt.Id, attempt.QuizId })
                               .FirstOrDefaultAsync(ct)
                           ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
         await using var attemptLock = await attemptConcurrencyGate.EnterAsync(currentUser.Id, attemptMeta.QuizId, ct);
-        var attempt = await db.QuizAttempts
-                          .Include(candidate => candidate.Quiz)
+        var attempt = await db.QuizAttempts.Include(candidate => candidate.Quiz)
                           .FirstOrDefaultAsync(candidate =>
                                   candidate.Id == request.AttemptId && candidate.AttempterId == currentUser.Id,
                               ct)
@@ -250,15 +243,5 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
     {
         logger.InvalidQuestionSubmission(attempt.Id, currentUser.Id, questionId, reason);
         return ServiceException.BadRequest(message);
-    }
-
-    private async Task EnsureCanManageQuizAsync(uint quizId, CancellationToken ct)
-    {
-        uint courseId = await db.Quizzes.AsNoTracking()
-                            .Where(quiz => quiz.Id == quizId)
-                            .Select(quiz => (uint?)quiz.Section.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
-        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
     }
 }

@@ -16,13 +16,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         var result = await db.Questions.AsNoTracking()
                          .Where(question => question.Id == questionId)
                          .Select(question => new {
-                             Dto = new QuestionResponseDto(
-                                 question.Id,
-                                 question.Text,
-                                 question.ImageUrl,
-                                 question.Type,
-                                 question.Points,
-                                 question.QuizId),
+                             Dto = new QuestionResponseDto(question.Id, question.Text, question.ImageUrl, question.Type, question.Points, question.QuizId),
                              question.Quiz.Section.CourseId
                          })
                          .FirstOrDefaultAsync(ct)
@@ -60,7 +54,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
     public async Task<(AnswerOptionEditorResponseDto[] Options, Metadata metadata)> GetOptionsForEditorAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
     {
-        await EnsureCanManageQuestionAsync(questionId, ct);
+        await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
         var (options, metadata) = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
             .OrderBy(option => option.Id)
@@ -71,7 +65,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
     public async Task<uint> CreateAnswerOptionAsync(uint questionId, CreateAnswerOptionRequestDto request, CancellationToken ct)
     {
-        await EnsureCanManageQuestionAsync(questionId, ct);
+        await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
         AnswerOption option = new() {
             Text = request.Text,
             ImageUrl = request.ImageUrl,
@@ -87,7 +81,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
     public async Task UpdateAnswerOptionAsync(uint questionId, uint optionId, UpdateAnswerOptionRequestDto request, CancellationToken ct)
     {
-        await EnsureCanManageQuestionAsync(questionId, ct);
+        await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
         var option = await db.AnswerOptions
                          .FirstOrDefaultAsync(candidate => candidate.Id == optionId && candidate.QuestionId == questionId, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
@@ -102,9 +96,8 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
     public async Task DeleteAnswerOptionAsync(uint questionId, uint optionId, CancellationToken ct)
     {
-        await EnsureCanManageQuestionAsync(questionId, ct);
-        int deleted = await db.AnswerOptions
-            .Where(option => option.Id == optionId && option.QuestionId == questionId)
+        await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
+        int deleted = await db.AnswerOptions.Where(option => option.Id == optionId && option.QuestionId == questionId)
             .ExecuteDeleteAsync(ct);
         if (deleted == 0)
             throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
@@ -114,7 +107,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
     public async Task<uint> CreateAsync(CreateQuestionRequestDto request, CancellationToken ct)
     {
-        await EnsureCanManageQuizAsync(request.QuizId, ct);
+        await courseAuthorization.EnsureCanManageQuizAsync(request.QuizId, ct);
         if (!Enum.TryParse(request.Type, true, out QuestionType questionType) || !Enum.IsDefined(questionType))
             throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);
 
@@ -134,8 +127,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
     public async Task UpdateAsync(uint questionId, CreateQuestionRequestDto request, CancellationToken ct)
     {
-        var question = await db.Questions
-                           .Include(candidate => candidate.Quiz)
+        var question = await db.Questions.Include(candidate => candidate.Quiz)
                            .ThenInclude(quiz => quiz.Section)
                            .FirstOrDefaultAsync(candidate => candidate.Id == questionId, ct)
                        ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
@@ -165,36 +157,15 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
     public async Task DeleteAsync(uint questionId, CancellationToken ct)
     {
-        await EnsureCanManageQuestionAsync(questionId, ct);
+        await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
         if (await db.AttempterAnswers.AsNoTracking().AnyAsync(answer => answer.QuestionId == questionId, ct))
         {
             logger.QuestionDeletionBlocked(questionId, currentUser.Id);
             throw ServiceException.Conflict(Resources.ErrorQuestionHasSubmittedAnswers);
         }
 
-        await db.Questions.Where(question => question.Id == questionId).ExecuteDeleteAsync(ct);
+        await db.Questions.Where(question => question.Id == questionId)
+            .ExecuteDeleteAsync(ct);
         logger.QuestionDeleted(currentUser.Id, questionId);
-    }
-
-    private async Task EnsureCanManageQuestionAsync(uint questionId, CancellationToken ct)
-    {
-        uint courseId = await db.Questions.AsNoTracking()
-                            .Where(question => question.Id == questionId)
-                            .Select(question => (uint?)question.Quiz.Section.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
-
-        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
-    }
-
-    private async Task EnsureCanManageQuizAsync(uint quizId, CancellationToken ct)
-    {
-        uint courseId = await db.Quizzes.AsNoTracking()
-                            .Where(quiz => quiz.Id == quizId)
-                            .Select(quiz => (uint?)quiz.Section.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
-
-        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
     }
 }

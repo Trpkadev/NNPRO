@@ -21,18 +21,10 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
 
         await courseAuthorization.EnsureCanAccessAsync(quizInfo.CourseId, ct);
         var query = db.Questions.AsNoTracking().Where(question => question.QuizId == quizId);
-        query = quizInfo.RandomizeQuestions
-            ? query.OrderBy(question => question.Id * 2654435761u ^ currentUser.Id)
-            : query.OrderBy(question => question.Id);
+        query = quizInfo.RandomizeQuestions ? query.OrderBy(question => question.Id * 2654435761u ^ currentUser.Id) : query.OrderBy(question => question.Id);
 
         var (questions, metadata) = await query
-            .Select(question => new QuestionResponseDto(
-                question.Id,
-                question.Text,
-                question.ImageUrl,
-                question.Type,
-                question.Points,
-                question.QuizId))
+            .Select(question => new QuestionResponseDto(question.Id, question.Text, question.ImageUrl, question.Type, question.Points, question.QuizId))
             .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
         return (questions, new Metadata(metadata, requestQuery));
@@ -40,7 +32,7 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
 
     public async Task<uint> CreateAsync(CreateQuizRequestDto request, CancellationToken ct)
     {
-        await EnsureCanManageSectionAsync(request.SectionId, ct);
+        await courseAuthorization.EnsureCanManageSectionAsync(request.SectionId, ct);
         Quiz quiz = new() {
             Title = request.Title,
             SectionId = request.SectionId,
@@ -58,8 +50,7 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
 
     public async Task UpdateAsync(uint quizId, CreateQuizRequestDto request, CancellationToken ct)
     {
-        var quiz = await db.Quizzes
-                       .Include(candidate => candidate.Section)
+        var quiz = await db.Quizzes.Include(candidate => candidate.Section)
                        .FirstOrDefaultAsync(candidate => candidate.Id == quizId, ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
@@ -68,9 +59,7 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         if (quiz.SectionId != request.SectionId)
         {
             bool targetSectionInSameCourse = await db.Sections.AsNoTracking()
-                .AnyAsync(section =>
-                        section.Id == request.SectionId
-                        && section.CourseId == quiz.Section.CourseId,
+                .AnyAsync(section => section.Id == request.SectionId && section.CourseId == quiz.Section.CourseId,
                     ct);
             if (!targetSectionInSameCourse)
                 throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
@@ -89,7 +78,7 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
 
     public async Task DeleteAsync(uint quizId, CancellationToken ct)
     {
-        await EnsureCanManageQuizAsync(quizId, ct);
+        await courseAuthorization.EnsureCanManageQuizAsync(quizId, ct);
         await db.Quizzes.Where(quiz => quiz.Id == quizId).ExecuteDeleteAsync(ct);
         logger.QuizDeleted(currentUser.Id, quizId);
     }
@@ -99,13 +88,7 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         var result = await db.Quizzes.AsNoTracking()
                          .Where(quiz => quiz.Id == quizId)
                          .Select(quiz => new {
-                             Dto = new QuizResponseDto(
-                                 quiz.Id,
-                                 quiz.Title,
-                                 quiz.MaxAttempts,
-                                 quiz.TimeLimitSeconds,
-                                 quiz.PassingThresholdPercent,
-                                 quiz.SectionId),
+                             Dto = new QuizResponseDto(quiz.Id, quiz.Title, quiz.MaxAttempts, quiz.TimeLimitSeconds, quiz.PassingThresholdPercent, quiz.SectionId),
                              quiz.Section.CourseId
                          })
                          .FirstOrDefaultAsync(ct)
@@ -120,13 +103,7 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         var result = await db.Quizzes.AsNoTracking()
                          .Where(quiz => quiz.Id == quizId)
                          .Select(quiz => new {
-                             Dto = new QuizResponseDto(
-                                 quiz.Id,
-                                 quiz.Title,
-                                 quiz.MaxAttempts,
-                                 quiz.TimeLimitSeconds,
-                                 quiz.PassingThresholdPercent,
-                                 quiz.SectionId),
+                             Dto = new QuizResponseDto(quiz.Id, quiz.Title, quiz.MaxAttempts, quiz.TimeLimitSeconds, quiz.PassingThresholdPercent, quiz.SectionId),
                              quiz.Section.CourseId
                          })
                          .FirstOrDefaultAsync(ct)
@@ -145,26 +122,4 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
     public Task<uint> StartAttemptAsync(StartAttemptRequestDto request, CancellationToken ct) => quizAttemptService.StartAttemptAsync(request, ct);
 
     public Task<QuizAttemptResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct) => quizAttemptService.EndAttemptAsync(request, ct);
-
-    private async Task EnsureCanManageQuizAsync(uint quizId, CancellationToken ct)
-    {
-        uint courseId = await db.Quizzes.AsNoTracking()
-                            .Where(quiz => quiz.Id == quizId)
-                            .Select(quiz => (uint?)quiz.Section.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
-
-        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
-    }
-
-    private async Task EnsureCanManageSectionAsync(uint sectionId, CancellationToken ct)
-    {
-        uint courseId = await db.Sections.AsNoTracking()
-                            .Where(section => section.Id == sectionId)
-                            .Select(section => (uint?)section.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
-
-        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
-    }
 }

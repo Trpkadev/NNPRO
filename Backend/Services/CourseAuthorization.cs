@@ -17,14 +17,8 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
                 CourseExists = db.Courses.Any(course => course.Id == courseId),
                 HasCourseAccess =
                     user.Role == UserRole.Admin
-                    || user.Role == UserRole.Instructor
-                    && db.Courses.Any(course =>
-                        course.Id == courseId
-                        && course.Instructors.Any(instructor => instructor.Id == currentUser.Id))
-                    || user.Role == UserRole.Student
-                    && db.Enrollments.Any(enrollment =>
-                        enrollment.CourseId == courseId
-                        && enrollment.StudentId == currentUser.Id)
+                    || user.Role == UserRole.Instructor && db.Courses.Any(course => course.Id == courseId && course.Instructors.Any(instructor => instructor.Id == currentUser.Id))
+                    || user.Role == UserRole.Student && db.Enrollments.Any(enrollment => enrollment.CourseId == courseId && enrollment.StudentId == currentUser.Id)
             })
             .FirstOrDefaultAsync(ct);
 
@@ -42,12 +36,8 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
             .Where(user => user.Id == currentUser.Id)
             .Select(user => new {
                 CourseExists = db.Courses.Any(course => course.Id == courseId),
-                CanManage =
-                    user.Role == UserRole.Admin
-                    || user.Role == UserRole.Instructor
-                    && db.Courses.Any(course =>
-                        course.Id == courseId
-                        && course.Instructors.Any(instructor => instructor.Id == currentUser.Id))
+                CanManage = user.Role == UserRole.Admin
+                            || user.Role == UserRole.Instructor && db.Courses.Any(course => course.Id == courseId && course.Instructors.Any(instructor => instructor.Id == currentUser.Id))
             })
             .FirstOrDefaultAsync(ct);
 
@@ -103,5 +93,97 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
             default:
                 throw new ArgumentOutOfRangeException(nameof(courseId), courseId, Resources.ErrorUnexpectedCourseManagementAuthorizationResult);
         }
+    }
+
+    public Task EnsureCanAccessSectionAsync(uint sectionId, CancellationToken ct)
+    {
+        var query = db.Sections.AsNoTracking()
+            .Where(section => section.Id == sectionId)
+            .Select(section => (uint?)section.CourseId);
+        return EnsureCanAccessResourceAsync(query, Resources.ErrorSectionNotFound, ct);
+    }
+
+    public Task EnsureCanManageSectionAsync(uint sectionId, CancellationToken ct)
+    {
+        var query = db.Sections.AsNoTracking()
+            .Where(section => section.Id == sectionId)
+            .Select(section => (uint?)section.CourseId);
+        return EnsureCanManageResourceAsync(query, Resources.ErrorSectionNotFound, ct);
+    }
+
+    public Task EnsureCanAccessLessonAsync(uint lessonId, CancellationToken ct)
+    {
+        var query = db.Lessons.AsNoTracking()
+            .Where(lesson => lesson.Id == lessonId)
+            .Select(lesson => (uint?)lesson.Section.CourseId);
+        return EnsureCanAccessResourceAsync(query, Resources.ErrorLessonNotFound, ct);
+    }
+
+    public Task EnsureCanManageLessonAsync(uint lessonId, CancellationToken ct)
+    {
+        var query = db.Lessons.AsNoTracking()
+            .Where(lesson => lesson.Id == lessonId)
+            .Select(lesson => (uint?)lesson.Section.CourseId);
+        return EnsureCanManageResourceAsync(query, Resources.ErrorLessonNotFound, ct);
+    }
+
+    public Task EnsureCanManageQuizAsync(uint quizId, CancellationToken ct)
+    {
+        var query = db.Quizzes.AsNoTracking()
+            .Where(quiz => quiz.Id == quizId)
+            .Select(quiz => (uint?)quiz.Section.CourseId);
+        return EnsureCanManageResourceAsync(query, Resources.ErrorQuizNotFound, ct);
+    }
+
+    public Task EnsureCanManageQuestionAsync(uint questionId, CancellationToken ct)
+    {
+        var query = db.Questions.AsNoTracking()
+            .Where(question => question.Id == questionId)
+            .Select(question => (uint?)question.Quiz.Section.CourseId);
+        return EnsureCanManageResourceAsync(query, Resources.ErrorQuestionNotFound, ct);
+    }
+
+    private async Task EnsureCanAccessResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, CancellationToken ct) => await EnsureCanResourceAsync(courseIdQuery, notFoundMessage, false, ct);
+
+    private async Task EnsureCanManageResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, CancellationToken ct) => await EnsureCanResourceAsync(courseIdQuery, notFoundMessage, true, ct);
+
+    private async Task EnsureCanResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, bool canManage, CancellationToken ct)
+    {
+        var check = await courseIdQuery.SelectMany(courseId => db.Users.AsNoTracking()
+                    .Where(user => user.Id == currentUser.Id)
+                    .DefaultIfEmpty(),
+                (courseId, user) => new {
+                    CourseId = courseId,
+                    UserId = user == null ? (uint?)null : user.Id,
+                    Role = user == null ? (UserRole?)null : user.Role,
+                    CourseExists = courseId.HasValue && db.Courses.Any(course => course.Id == courseId.Value),
+                    IsInstructor = courseId.HasValue && db.Courses.Any(course => course.Id == courseId.Value && course.Instructors.Any(instructor => instructor.Id == currentUser.Id)),
+                    IsEnrolledStudent = courseId.HasValue && db.Enrollments.Any(enrollment => enrollment.CourseId == courseId.Value && enrollment.StudentId == currentUser.Id)
+                })
+            .FirstOrDefaultAsync(ct);
+
+        if (check is null)
+            throw ServiceException.NotFound(notFoundMessage);
+        if (check.UserId is null)
+            throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        if (!check.CourseExists || check.CourseId is null)
+            throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
+
+        bool isAdmin = check.Role == UserRole.Admin;
+        bool isManagingInstructor = check.Role == UserRole.Instructor && check.IsInstructor;
+        bool isEnrolledStudent = check.Role == UserRole.Student && check.IsEnrolledStudent;
+        bool hasPermission = isAdmin || isManagingInstructor || !canManage && isEnrolledStudent;
+
+        if (hasPermission)
+            return;
+
+        if (canManage)
+        {
+            logger.CourseManagementDenied(currentUser.Id, check.CourseId.Value);
+            throw ServiceException.Forbidden(Resources.ErrorCourseManagementForbidden);
+        }
+
+        logger.CourseAccessDenied(currentUser.Id, check.CourseId.Value);
+        throw ServiceException.Forbidden(Resources.ErrorCourseAccessDenied);
     }
 }

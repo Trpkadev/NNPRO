@@ -30,13 +30,7 @@ public class SectionService(AppDbContext db, ICurrentUser currentUser, IPaginati
 
     public async Task<(LessonResponseWrapperDto Lessons, Metadata Metadata)> GetLessonsAsync(uint sectionId, RequestQuery request, CancellationToken ct)
     {
-        uint courseId = await db.Sections.AsNoTracking()
-                            .Where(s => s.Id == sectionId)
-                            .Select(s => (uint?)s.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
-
-        await courseAuthorization.EnsureCanAccessAsync(courseId, ct);
+        await courseAuthorization.EnsureCanAccessSectionAsync(sectionId, ct);
 
         var (lessons, metadata) = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.SectionId == sectionId)
@@ -55,13 +49,7 @@ public class SectionService(AppDbContext db, ICurrentUser currentUser, IPaginati
 
     public async Task<(QuizResponseDto[] Quizzes, Metadata Metadata)> GetQuizzesAsync(uint sectionId, RequestQuery request, CancellationToken ct)
     {
-        uint courseId = await db.Sections.AsNoTracking()
-                            .Where(s => s.Id == sectionId)
-                            .Select(s => (uint?)s.CourseId)
-                            .FirstOrDefaultAsync(ct)
-                        ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
-
-        await courseAuthorization.EnsureCanAccessAsync(courseId, ct);
+        await courseAuthorization.EnsureCanAccessSectionAsync(sectionId, ct);
 
         var (quizzes, metadata) = await db.Quizzes.AsNoTracking()
             .Where(quiz => quiz.SectionId == sectionId)
