@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<QuizService> logger, IQuizAttemptService quizAttemptService, ICourseAuthorization courseAuthorization) : IQuizService {
+public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<QuizService> logger, ICourseAuthorization courseAuthorization) : IQuizService {
     public async Task<(QuestionResponseDto[] Questions, Metadata Metadata)> GetQuestionsAsync(uint quizId, RequestQuery requestQuery, CancellationToken ct)
     {
         var quizInfo = await db.Quizzes.AsNoTracking()
@@ -92,16 +92,6 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
     public Task<QuizResponseDto> GetForEditorAsync(uint quizId, CancellationToken ct) => GetAuthorizedQuizAsync(quizId, true, ct);
 
     public Task<QuizResponseDto> GetByIdAsync(uint quizId, CancellationToken ct) => GetAuthorizedQuizAsync(quizId, false, ct);
-
-    public Task<(QuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct) => quizAttemptService.GetAttemptsAsync(quizId, request, ct);
-
-    public Task<(MyQuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetMyAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct) => quizAttemptService.GetMyAttemptsAsync(quizId, request, ct);
-
-    public Task<QuizAttemptDetailResponseDto> GetAttemptByAttemptIdAsync(uint attemptId, CancellationToken ct) => quizAttemptService.GetAttemptByAttemptIdAsync(attemptId, ct);
-
-    public Task<uint> StartAttemptAsync(StartAttemptRequestDto request, CancellationToken ct) => quizAttemptService.StartAttemptAsync(request, ct);
-
-    public Task<QuizAttemptResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct) => quizAttemptService.EndAttemptAsync(request, ct);
 
     private async Task<QuizResponseDto> GetAuthorizedQuizAsync(uint quizId, bool canManage, CancellationToken ct)
     {

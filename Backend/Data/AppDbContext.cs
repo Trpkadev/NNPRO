@@ -112,6 +112,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<QuizAttempt>(entity => {
             entity.Property(qa => qa.ScorePercent).HasPrecision(5, 2);
+            entity.HasIndex(attempt => new { attempt.SubmittedAtUtc, attempt.QuizId });
             entity.HasIndex(a => new {
                 a.AttempterId, a.QuizId
             });

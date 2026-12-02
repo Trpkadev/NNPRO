@@ -200,6 +200,8 @@ public static class ServiceCollectionExtensions {
             services.TryAddSingleton(TimeProvider.System);
             services.AddHealthChecks();
 
+            services.AddHostedService<ExpiredQuizAttemptCleanupService>();
+
             services.AddScoped<ICourseService, CourseService>();
             services.AddScoped<ILessonService, LessonService>();
             services.AddScoped<IEnrollmentService, EnrollmentService>();
@@ -209,10 +211,9 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<ISectionService, SectionService>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IAuthService, AuthService>();
-            services.AddScoped<IAuthHttpContext, AuthHttpContext>();
-            services.AddScoped<IRefreshTokenService, RefreshTokenService>();
-            services.AddScoped<IAdminSessionService, AdminSessionService>();
             services.AddScoped<IAdminService, AdminService>();
+            services.AddScoped<IAdminSessionService, AdminSessionService>();
+            services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 
             services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
@@ -220,6 +221,7 @@ public static class ServiceCollectionExtensions {
             services.AddSingleton<IAnswerShuffler, AnswerShuffler>();
             services.AddSingleton<IPaginationPolicy, PaginationPolicy>();
 
+            services.AddScoped<IAuthHttpContext, AuthHttpContext>();
             services.AddScoped<ICurrentUser, CurrentUser>();
             services.AddScoped<ICourseAuthorization, CourseAuthorization>();
 

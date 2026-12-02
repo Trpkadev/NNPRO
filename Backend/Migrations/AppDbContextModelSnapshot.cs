@@ -314,6 +314,8 @@ namespace Backend.Migrations
 
                     b.HasIndex("AttempterId", "QuizId");
 
+                    b.HasIndex("SubmittedAtUtc", "QuizId");
+
                     b.ToTable("QuizAttempts");
                 });
 

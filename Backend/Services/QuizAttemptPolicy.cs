@@ -1,9 +1,12 @@
+using System.Linq.Expressions;
 using Backend.Configuration;
 using Backend.Models.Entities;
 
 namespace Backend.Services;
 
 public static class QuizAttemptPolicy {
+    public static Expression<Func<QuizAttempt, bool>> ExpiredAt(DateTime nowUtc, ushort networkDelayToleranceSeconds) => attempt => attempt.Quiz.TimeLimitSeconds.HasValue && attempt.StartedAtUtc.AddSeconds((double)attempt.Quiz.TimeLimitSeconds.Value + networkDelayToleranceSeconds) <= nowUtc;
+
     public static bool IsExpired(DateTime startedAtUtc, uint? timeLimitSeconds, DateTime nowUtc, Config config)
     {
         if (!timeLimitSeconds.HasValue)

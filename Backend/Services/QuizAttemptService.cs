@@ -127,29 +127,24 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
-        var unsubmittedAttempts = await db.QuizAttempts.Where(attempt => attempt.QuizId == quiz.Id
-                                                                         && attempt.AttempterId == currentUser.Id
-                                                                         && attempt.SubmittedAtUtc == null)
-            .ToListAsync(ct);
+        var unsubmittedAttempts = await db.QuizAttempts.AsNoTracking()
+            .Where(attempt => attempt.QuizId == quiz.Id
+                              && attempt.AttempterId == currentUser.Id
+                              && attempt.SubmittedAtUtc == null)
+            .Select(attempt => attempt.StartedAtUtc)
+            .ToArrayAsync(ct);
+        bool hasActiveAttempt = unsubmittedAttempts.Any(startedAtUtc => !QuizAttemptPolicy.IsExpired(startedAtUtc, quiz.TimeLimitSeconds, nowUtc, config.Value));
 
-        foreach (var openAttempt in unsubmittedAttempts)
+        if (hasActiveAttempt)
         {
-            if (!QuizAttemptPolicy.IsExpired(openAttempt.StartedAtUtc, quiz.TimeLimitSeconds, nowUtc, config.Value))
-            {
-                logger.ActiveAttemptConflict(currentUser.Id, quiz.Id);
-                throw ServiceException.Conflict(Resources.ErrorActiveAttempt);
-            }
-
-            QuizAttemptPolicy.CloseAsExpired(openAttempt, nowUtc);
-            logger.ExpiredAttemptAutoClosed(openAttempt.Id, currentUser.Id, quiz.Id);
+            logger.ActiveAttemptConflict(currentUser.Id, quiz.Id);
+            throw ServiceException.Conflict(Resources.ErrorActiveAttempt);
         }
 
         int attemptsCount = await db.QuizAttempts.AsNoTracking()
             .CountAsync(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id, ct);
         if (quiz.MaxAttempts.HasValue && attemptsCount >= quiz.MaxAttempts.Value)
         {
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
             logger.MaxAttemptsReached(currentUser.Id, quiz.Id, quiz.MaxAttempts.Value);
             throw ServiceException.Conflict(Resources.ErrorQuizMaxAttemptsReached);
         }
@@ -208,15 +203,39 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
             throw;
         }
 
-        AddAttemptAnswers(attempt.Id, questions, score);
+        nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        if (QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, attempt.Quiz.TimeLimitSeconds, nowUtc, config.Value))
+        {
+            QuizAttemptPolicy.CloseAsExpired(attempt, nowUtc);
+            await db.SaveChangesAsync(ct);
+            logger.AttemptTimeLimitExceeded(attempt.Id, currentUser.Id, attempt.QuizId);
+            throw ServiceException.Forbidden(Resources.ErrorAttemptTimeLimitReached);
+        }
 
-        attempt.SubmittedAtUtc = nowUtc;
-        attempt.ScorePercent = score.ScorePercent;
-        attempt.IsPassed = score.IsPassed;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        db.Entry(attempt).State = EntityState.Detached;
+        int updatedCount = await db.QuizAttempts.Where(candidate => candidate.Id == attempt.Id && candidate.AttempterId == currentUser.Id && candidate.SubmittedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(candidate => candidate.SubmittedAtUtc, nowUtc)
+                .SetProperty(candidate => candidate.ScorePercent, score.ScorePercent)
+                .SetProperty(candidate => candidate.IsPassed, score.IsPassed), ct);
+
+        if (updatedCount == 0)
+        {
+            await transaction.RollbackAsync(ct);
+            if (!QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, attempt.Quiz.TimeLimitSeconds, timeProvider.GetUtcNow().UtcDateTime, config.Value))
+                throw ServiceException.Conflict(Resources.ErrorAttemptAlreadySubmitted);
+
+            logger.AttemptTimeLimitExceeded(attempt.Id, currentUser.Id, attempt.QuizId);
+            throw ServiceException.Forbidden(Resources.ErrorAttemptTimeLimitReached);
+        }
+
+        AddAttemptAnswers(attempt.Id, questions, score);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         logger.AttemptSubmitted(currentUser.Id, attempt.Id, attempt.QuizId, score.ScorePercent, score.IsPassed);
-        return new QuizAttemptResponseDto(attempt.Id, attempt.QuizId, attempt.AttempterId, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed);
+        return new QuizAttemptResponseDto(attempt.Id, attempt.QuizId, attempt.AttempterId, attempt.StartedAtUtc, nowUtc, score.ScorePercent, score.IsPassed);
     }
 
     private ServiceException? MapSubmissionException(QuizAttempt attempt, QuizSubmissionException exception) => exception.Error switch {
