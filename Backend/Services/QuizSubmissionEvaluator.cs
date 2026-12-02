@@ -30,9 +30,8 @@ public static class QuizSubmissionEvaluator {
             var parsed = JsonSerializer.Deserialize<Dictionary<uint, uint[]>>(answersJson);
             if (parsed is null)
                 throw new QuizSubmissionException(QuizSubmissionError.JsonObjectRequired);
-            if (parsed.Any(answer => answer.Value is null))
-                throw new QuizSubmissionException(QuizSubmissionError.NullOptionArray);
-            return parsed;
+
+            return parsed.Any(answer => answer.Value is null) ? throw new QuizSubmissionException(QuizSubmissionError.NullOptionArray) : parsed;
         }
         catch (JsonException)
         {
@@ -40,10 +39,7 @@ public static class QuizSubmissionEvaluator {
         }
     }
 
-    public static QuizSubmissionScore Evaluate(
-        IReadOnlyCollection<Question> questions,
-        IReadOnlyDictionary<uint, uint[]> submittedAnswers,
-        decimal passingThresholdPercent)
+    public static QuizSubmissionScore Evaluate(IReadOnlyCollection<Question> questions, IReadOnlyDictionary<uint, uint[]> submittedAnswers, decimal passingThresholdPercent)
     {
         var questionIds = questions.Select(question => question.Id).ToHashSet();
         if (submittedAnswers.Keys.Any(questionId => !questionIds.Contains(questionId)))
@@ -63,10 +59,12 @@ public static class QuizSubmissionEvaluator {
             if (selectedIds.Any(optionId => !validOptionIds.Contains(optionId)))
                 throw new QuizSubmissionException(QuizSubmissionError.OptionFromAnotherQuestion, question.Id);
 
-            uint[] correctIds = [.. question.AnswerOptions
-                .Where(option => option.IsCorrect)
-                .Select(option => option.Id)
-                .Order()];
+            uint[] correctIds = [
+                .. question.AnswerOptions
+                    .Where(option => option.IsCorrect)
+                    .Select(option => option.Id)
+                    .Order()
+            ];
             uint[] selectedSorted = [.. selectedIds.Order()];
 
             bool isCorrect = correctIds.Length > 0 && correctIds.SequenceEqual(selectedSorted);

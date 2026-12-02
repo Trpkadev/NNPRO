@@ -14,10 +14,7 @@ public sealed class AttemptConcurrencyGate : IAttemptConcurrencyGate {
         return new Lease(_locks, key, semaphore);
     }
 
-    private sealed class Lease(
-        ConcurrentDictionary<(uint UserId, uint QuizId), SemaphoreSlim> locks,
-        (uint UserId, uint QuizId) key,
-        SemaphoreSlim semaphore) : IAsyncDisposable {
+    private sealed class Lease(ConcurrentDictionary<(uint UserId, uint QuizId), SemaphoreSlim> locks, (uint UserId, uint QuizId) key, SemaphoreSlim semaphore) : IAsyncDisposable {
         private int _released;
 
         public ValueTask DisposeAsync()

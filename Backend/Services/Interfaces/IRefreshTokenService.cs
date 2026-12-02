@@ -12,8 +12,12 @@ public interface IRefreshTokenService {
         string? deviceName);
 
     Task<AuthResponseDto?> RefreshAsync(RefreshTokenRequestDto request, string? clientIp, CancellationToken ct);
+
     Task<bool> RevokeByRefreshTokenAsync(string refreshToken, string? clientIp, CancellationToken ct);
+
     Task<bool> RevokeCurrentSessionAsync(uint userId, string jwtId, string? clientIp, CancellationToken ct);
+
     Task<bool> RevokeSessionFamilyAsync(uint userId, Guid tokenFamilyId, string? clientIp, string reason, CancellationToken ct);
+
     Task<bool> RevokeAllSessionsAsync(uint userId, string? clientIp, CancellationToken ct);
 }

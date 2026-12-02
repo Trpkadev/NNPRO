@@ -19,18 +19,13 @@ public sealed class AdminSessionService(
     ITokenBlacklistService tokenBlacklistService,
     IRefreshTokenService refreshTokenService) : IAdminSessionService {
 
-    public async Task<(AdminSessionResponseDto[] Sessions, Metadata Metadata)> GetSessionsAsync(
-        uint userId,
-        RequestQuery query,
-        CancellationToken ct)
+    public async Task<(AdminSessionResponseDto[] Sessions, Metadata Metadata)> GetSessionsAsync(uint userId, RequestQuery query, CancellationToken ct)
     {
         await EnsureUserExistsAsync(userId, ct);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         bool useDefaultSort = string.IsNullOrWhiteSpace(query.SortBy)
                               || string.Equals(query.SortBy, "Id", StringComparison.OrdinalIgnoreCase);
-        string sortBy = useDefaultSort
-            ? nameof(AdminSessionResponseDto.CreatedAtUtc)
-            : query.SortBy!;
+        string sortBy = useDefaultSort ? nameof(AdminSessionResponseDto.CreatedAtUtc) : query.SortBy!;
         bool descending = useDefaultSort || (query.Descending ?? false);
 
         Dictionary<string, string> filters = new(StringComparer.OrdinalIgnoreCase);
@@ -73,11 +68,7 @@ public sealed class AdminSessionService(
         return (response, new Metadata(pagination, query));
     }
 
-    public async Task<bool> RevokeSessionAsync(
-        uint userId,
-        Guid sessionId,
-        string? adminIp,
-        CancellationToken ct)
+    public async Task<bool> RevokeSessionAsync(uint userId, Guid sessionId, string? adminIp, CancellationToken ct)
     {
         await EnsureUserExistsAsync(userId, ct);
         return await refreshTokenService.RevokeSessionFamilyAsync(

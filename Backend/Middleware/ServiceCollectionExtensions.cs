@@ -221,6 +221,7 @@ public static class ServiceCollectionExtensions {
             services.AddSingleton<IPaginationPolicy, PaginationPolicy>();
 
             services.AddScoped<ICurrentUser, CurrentUser>();
+            services.AddScoped<ICourseAuthorization, CourseAuthorization>();
 
             services.AddSingleton<IValidationAttributeAdapterProvider, LocalizedValidationAttributeAdapterProvider>();
             services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>();

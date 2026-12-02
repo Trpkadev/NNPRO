@@ -1,8 +1,9 @@
+using Backend.Services.Interfaces;
+
 namespace Backend.Services;
 
-public sealed class BCryptPasswordHasher : Interfaces.IPasswordHasher {
-    private readonly Lazy<string> _timingEqualizationHash =
-        new(() => BCrypt.Net.BCrypt.HashPassword("dummy-password-timing-equalizer"));
+public sealed class BCryptPasswordHasher : IPasswordHasher {
+    private readonly Lazy<string> _timingEqualizationHash = new(() => BCrypt.Net.BCrypt.HashPassword("dummy-password-timing-equalizer"));
 
     public string Hash(string password) => BCrypt.Net.BCrypt.HashPassword(password);
 

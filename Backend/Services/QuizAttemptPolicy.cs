@@ -4,11 +4,7 @@ using Backend.Models.Entities;
 namespace Backend.Services;
 
 public static class QuizAttemptPolicy {
-    public static bool IsExpired(
-        DateTime startedAtUtc,
-        uint? timeLimitSeconds,
-        DateTime nowUtc,
-        Config config)
+    public static bool IsExpired(DateTime startedAtUtc, uint? timeLimitSeconds, DateTime nowUtc, Config config)
     {
         if (!timeLimitSeconds.HasValue)
             return false;

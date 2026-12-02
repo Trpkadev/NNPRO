@@ -1,12 +1,12 @@
 using Backend.Configuration;
 using Backend.Data;
-using Backend.Exceptions;
 using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
 using Backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 namespace Backend.Services;
@@ -20,11 +20,7 @@ public sealed class RefreshTokenService(
     IJwtTokenGenerator jwtTokenGenerator,
     IRefreshTokenHasher refreshTokenHasher) : IRefreshTokenService {
 
-    public (AuthResponseDto Response, RefreshToken RefreshToken) CreateTokenPair(
-        User user,
-        string? clientIp,
-        string? userAgent,
-        string? deviceName)
+    public (AuthResponseDto Response, RefreshToken RefreshToken) CreateTokenPair(User user, string? clientIp, string? userAgent, string? deviceName)
     {
         string refreshTokenValue = jwtTokenGenerator.GenerateRefreshToken();
         string tokenHash = refreshTokenHasher.Hash(refreshTokenValue);
@@ -109,8 +105,7 @@ public sealed class RefreshTokenService(
         string tokenHash = refreshTokenHasher.Hash(refreshToken);
         var storedToken = await db.RefreshTokens.AsNoTracking()
             .FirstOrDefaultAsync(token => token.TokenHash == tokenHash, ct);
-        return storedToken is not null
-            && await RevokeSessionFamilyAsync(storedToken.UserId, storedToken.TokenFamilyId, clientIp, "Session revoked", ct);
+        return storedToken is not null && await RevokeSessionFamilyAsync(storedToken.UserId, storedToken.TokenFamilyId, clientIp, "Session revoked", ct);
     }
 
     public async Task<bool> RevokeCurrentSessionAsync(uint userId, string jwtId, string? clientIp, CancellationToken ct)
@@ -174,12 +169,7 @@ public sealed class RefreshTokenService(
         return true;
     }
 
-    private async Task<AuthResponseDto?> HandleReuseAsync(
-        RefreshToken currentToken,
-        string? clientIp,
-        DateTime nowUtc,
-        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
-        CancellationToken ct)
+    private async Task<AuthResponseDto?> HandleReuseAsync(RefreshToken currentToken, string? clientIp, DateTime nowUtc, IDbContextTransaction transaction, CancellationToken ct)
     {
         var latestToken = await db.RefreshTokens.AsNoTracking()
             .FirstOrDefaultAsync(token => token.Id == currentToken.Id, ct);
@@ -194,8 +184,8 @@ public sealed class RefreshTokenService(
             .ToListAsync(ct);
         await db.RefreshTokens
             .Where(token => token.UserId == currentToken.UserId
-                           && token.TokenFamilyId == currentToken.TokenFamilyId
-                           && token.RevokedAtUtc == null)
+                            && token.TokenFamilyId == currentToken.TokenFamilyId
+                            && token.RevokedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(token => token.RevokedAtUtc, nowUtc)
                 .SetProperty(token => token.RevokedByIp, clientIp)
@@ -217,8 +207,5 @@ public sealed class RefreshTokenService(
         }
     }
 
-    private TimeSpan GetAccessTokenRemainingLifetime(RefreshToken refreshToken) =>
-        (refreshToken.AccessTokenExpiresAtUtc
-         ?? refreshToken.CreatedAtUtc.AddMinutes(jwtOptions.Value.AccessTokenExpirationMinutes))
-        - timeProvider.GetUtcNow().UtcDateTime;
+    private TimeSpan GetAccessTokenRemainingLifetime(RefreshToken refreshToken) => (refreshToken.AccessTokenExpiresAtUtc ?? refreshToken.CreatedAtUtc.AddMinutes(jwtOptions.Value.AccessTokenExpirationMinutes)) - timeProvider.GetUtcNow().UtcDateTime;
 }
