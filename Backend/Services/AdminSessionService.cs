@@ -57,38 +57,20 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
     public async Task<bool> RevokeSessionAsync(uint userId, Guid sessionId, string? adminIp, CancellationToken ct)
     {
         await EnsureUserExistsAsync(userId, ct);
-        return await refreshTokenService.RevokeSessionFamilyAsync(
-            userId,
-            sessionId,
-            adminIp,
-            "Revoked by administrator",
-            ct);
+        return await refreshTokenService.RevokeSessionFamilyAsync(userId, sessionId, adminIp, "Revoked by administrator", ct);
     }
 
-    public async Task<bool> RevokeAllSessionsAsync(uint userId, string? adminIp, CancellationToken ct)
-    {
-        await EnsureUserExistsAsync(userId, ct);
-        return await refreshTokenService.RevokeAllSessionsAsync(userId, adminIp, ct);
-    }
+    public async Task<bool> RevokeAllSessionsAsync(uint userId, string? adminIp, CancellationToken ct) => await refreshTokenService.RevokeAllSessionsAsync(userId, adminIp, ct);
 
     public async Task RevokeOnRoleChangeAsync(uint userId, DateTime nowUtc, CancellationToken ct)
     {
         var accessTokenCutoffUtc = nowUtc.AddMinutes(-jwtOptions.Value.AccessTokenExpirationMinutes);
-        var accessTokens = await db.RefreshTokens.AsNoTracking()
-            .Where(token => token.UserId == userId
-                            && (token.AccessTokenExpiresAtUtc > nowUtc
-                                || token.AccessTokenExpiresAtUtc == null && token.CreatedAtUtc > accessTokenCutoffUtc))
-            .Select(token => new { token.JwtId, token.CreatedAtUtc, token.AccessTokenExpiresAtUtc })
-            .ToListAsync(ct);
-
-        foreach (var token in accessTokens.DistinctBy(token => token.JwtId))
-        {
-            var expiresAtUtc = token.AccessTokenExpiresAtUtc
-                               ?? token.CreatedAtUtc.AddMinutes(jwtOptions.Value.AccessTokenExpirationMinutes);
-            var remainingLifetime = expiresAtUtc - timeProvider.GetUtcNow().UtcDateTime;
-            if (remainingLifetime > TimeSpan.Zero)
-                await tokenBlacklistService.BlacklistTokenAsync(token.JwtId, remainingLifetime, ct);
-        }
+        var tokens = (await db.RefreshTokens.AsNoTracking()
+                .Where(token => token.UserId == userId && (token.AccessTokenExpiresAtUtc > nowUtc || token.AccessTokenExpiresAtUtc == null && token.CreatedAtUtc > accessTokenCutoffUtc))
+                .Select(token => new { token.JwtId, token.CreatedAtUtc, token.AccessTokenExpiresAtUtc })
+                .ToListAsync(ct))
+            .Select(token => (token.JwtId, token.CreatedAtUtc, token.AccessTokenExpiresAtUtc));
+        await tokenBlacklistService.BlacklistAccessTokensAsync(tokens, timeProvider.GetUtcNow().UtcDateTime, TimeSpan.FromMinutes(jwtOptions.Value.AccessTokenExpirationMinutes), ct);
     }
 
     private async Task EnsureUserExistsAsync(uint userId, CancellationToken ct)
