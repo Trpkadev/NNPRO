@@ -16,8 +16,7 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
     {
         await EnsureUserExistsAsync(userId, ct);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        bool useDefaultSort = string.IsNullOrWhiteSpace(query.SortBy)
-                              || string.Equals(query.SortBy, "Id", StringComparison.OrdinalIgnoreCase);
+        bool useDefaultSort = string.IsNullOrWhiteSpace(query.SortBy);
         string sortBy = useDefaultSort ? nameof(AdminSessionResponseDto.CreatedAtUtc) : query.SortBy!;
         bool descending = useDefaultSort || (query.Descending ?? false);
 
@@ -41,16 +40,7 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
             .OrderByProperty(new SortingMetadata { SortBy = entitySortBy, IsDescending = descending })
             .ToPagedResultAsync(query, paginationPolicy.MaxUnpagedItems, ct);
 
-        AdminSessionResponseDto[] response = [
-            .. sessions.Select(token => new AdminSessionResponseDto(
-                token.TokenFamilyId,
-                token.DeviceName,
-                token.UserAgent,
-                token.CreatedByIp,
-                token.CreatedAtUtc,
-                token.ExpiresAtUtc))
-        ];
-
+        AdminSessionResponseDto[] response = [.. sessions.Select(token => new AdminSessionResponseDto(token.TokenFamilyId, token.DeviceName, token.UserAgent, token.CreatedByIp, token.CreatedAtUtc, token.ExpiresAtUtc))];
         return (response, new Metadata(pagination, query));
     }
 

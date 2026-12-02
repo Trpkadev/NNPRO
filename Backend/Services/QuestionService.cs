@@ -40,13 +40,20 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
         await courseAuthorization.EnsureCanAccessAsync(questionInfo.CourseId, ct);
 
-        var (options, metadata) = await db.AnswerOptions.AsNoTracking()
+        var (rawOptions, metadata) = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
-            .OrderBy(option => option.Id)
-            .Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageUrl, option.QuestionId))
+            .Select(option => new {
+                option.Id,
+                option.Text,
+                option.ImageUrl,
+                option.QuestionId
+            })
+            .Filter(requestQuery.Filters)
+            .OrderByProperty(requestQuery.Sorting)
             .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
-        if (questionInfo.RandomizeAnswers)
+        AnswerOptionResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageUrl, option.QuestionId))];
+        if (questionInfo.RandomizeAnswers && string.IsNullOrWhiteSpace(requestQuery.SortBy))
             answerShuffler.Shuffle(options);
 
         return (options, new Metadata(metadata, requestQuery));
@@ -55,11 +62,20 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task<(AnswerOptionEditorResponseDto[] Options, Metadata metadata)> GetOptionsForEditorAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
-        var (options, metadata) = await db.AnswerOptions.AsNoTracking()
+        var (rawOptions, metadata) = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
-            .OrderBy(option => option.Id)
-            .Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageUrl, option.IsCorrect, option.QuestionId))
+            .Select(option => new {
+                option.Id,
+                option.Text,
+                option.ImageUrl,
+                option.IsCorrect,
+                option.QuestionId
+            })
+            .Filter(requestQuery.Filters)
+            .OrderByProperty(requestQuery.Sorting)
             .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
+
+        AnswerOptionEditorResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageUrl, option.IsCorrect, option.QuestionId))];
         return (options, new Metadata(metadata, requestQuery));
     }
 
@@ -82,8 +98,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task UpdateAnswerOptionAsync(uint questionId, uint optionId, UpdateAnswerOptionRequestDto request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
-        var option = await db.AnswerOptions
-                         .FirstOrDefaultAsync(candidate => candidate.Id == optionId && candidate.QuestionId == questionId, ct)
+        var option = await db.AnswerOptions.FirstOrDefaultAsync(candidate => candidate.Id == optionId && candidate.QuestionId == questionId, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
 
         option.Text = request.Text;

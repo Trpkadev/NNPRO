@@ -30,18 +30,21 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
     {
         await courseAuthorization.EnsureCanAccessLessonAsync(lessonId, ct);
 
-        var (attachments, metadata) = await db.LessonAttachments.AsNoTracking()
+        var (rawAttachments, metadata) = await db.LessonAttachments.AsNoTracking()
             .Where(attachment => attachment.LessonId == lessonId)
-            .OrderBy(attachment => attachment.Id)
-            .Select(attachment => new AttachmentResponseDto(
+            .Select(attachment => new {
                 attachment.Id,
                 attachment.FileName,
                 attachment.Url,
                 attachment.ContentType,
                 attachment.SizeBytes,
-                attachment.LessonId))
+                attachment.LessonId
+            })
+            .Filter(request.Filters)
+            .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
+        AttachmentResponseDto[] attachments = [.. rawAttachments.Select(attachment => new AttachmentResponseDto(attachment.Id, attachment.FileName, attachment.Url, attachment.ContentType, attachment.SizeBytes, attachment.LessonId))];
         return (attachments, new Metadata(metadata, request));
     }
 

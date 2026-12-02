@@ -20,13 +20,25 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
                        ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
         await courseAuthorization.EnsureCanAccessAsync(quizInfo.CourseId, ct);
-        var query = db.Questions.AsNoTracking().Where(question => question.QuizId == quizId);
-        query = quizInfo.RandomizeQuestions ? query.OrderBy(question => question.Id * 2654435761u ^ currentUser.Id) : query.OrderBy(question => question.Id);
+        var query = db.Questions.AsNoTracking()
+            .Where(question => question.QuizId == quizId)
+            .Select(question => new {
+                question.Id,
+                question.Text,
+                question.ImageUrl,
+                question.Type,
+                question.Points,
+                question.QuizId
+            })
+            .Filter(requestQuery.Filters);
 
-        var (questions, metadata) = await query
-            .Select(question => new QuestionResponseDto(question.Id, question.Text, question.ImageUrl, question.Type, question.Points, question.QuizId))
-            .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
+        query = quizInfo.RandomizeQuestions && string.IsNullOrWhiteSpace(requestQuery.SortBy)
+            ? query.OrderBy(question => question.Id * 2654435761u ^ currentUser.Id)
+            : query.OrderByProperty(requestQuery.Sorting);
 
+        var (rawQuestions, metadata) = await query.ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
+
+        QuestionResponseDto[] questions = [.. rawQuestions.Select(question => new QuestionResponseDto(question.Id, question.Text, question.ImageUrl, question.Type, question.Points, question.QuizId))];
         return (questions, new Metadata(metadata, requestQuery));
     }
 
@@ -77,7 +89,6 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         logger.QuizDeleted(currentUser.Id, quizId);
     }
 
-    public async Task<QuizResponseDto> GetForEditorAsync(uint quizId, CancellationToken ct)
     public Task<QuizResponseDto> GetForEditorAsync(uint quizId, CancellationToken ct) => GetAuthorizedQuizAsync(quizId, true, ct);
 
     public Task<QuizResponseDto> GetByIdAsync(uint quizId, CancellationToken ct) => GetAuthorizedQuizAsync(quizId, false, ct);

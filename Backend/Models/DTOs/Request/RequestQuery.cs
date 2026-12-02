@@ -12,7 +12,7 @@ public record RequestQuery : IValidatableObject {
     [Range(1, 100)]
     public int? PageSize { get; init; }
 
-    public string? SortBy { get; init; } = "Id";
+    public string? SortBy { get; init; }
     public bool? Descending { get; init; }
 
     [FromQuery(Name = "Filters")]

@@ -20,7 +20,7 @@ public static class QueryableExtensions {
     private static IQueryable<T> OrderByProperty<T>(this IQueryable<T> source, string? propertyName, bool? descending)
     {
         if (string.IsNullOrWhiteSpace(propertyName))
-            return source;
+            propertyName = "Id";
 
         GetProperties(typeof(T)).TryGetValue(propertyName, out var property);
 
@@ -33,7 +33,16 @@ public static class QueryableExtensions {
 
         string methodName = descending ?? false ? nameof(Queryable.OrderByDescending) : nameof(Queryable.OrderBy);
 
-        var resultExpression = Expression.Call(typeof(Queryable), methodName, [typeof(T), property.PropertyType], source.Expression, Expression.Quote(selector));
+        Expression resultExpression = Expression.Call(typeof(Queryable), methodName, [typeof(T), property.PropertyType], source.Expression, Expression.Quote(selector));
+
+        if (string.Equals(property.Name, "Id", StringComparison.OrdinalIgnoreCase)
+            || !GetProperties(typeof(T)).TryGetValue("Id", out var idProperty)
+            || !IsSortableProperty(idProperty))
+            return source.Provider.CreateQuery<T>(resultExpression);
+
+        var idAccess = Expression.Property(parameter, idProperty);
+        var idSelector = Expression.Lambda(idAccess, parameter);
+        resultExpression = Expression.Call(typeof(Queryable), nameof(Queryable.ThenBy), [typeof(T), idProperty.PropertyType], resultExpression, Expression.Quote(idSelector));
 
         return source.Provider.CreateQuery<T>(resultExpression);
     }
@@ -59,7 +68,7 @@ public static class QueryableExtensions {
     /// <summary>
     ///     Applies dynamic sorting by property name.
     /// </summary>
-    public static IQueryable<T> OrderByProperty<T>(this IQueryable<T> source, SortingMetadata? sortingMetadata) => sortingMetadata is null ? source : source.OrderByProperty(sortingMetadata.SortBy, sortingMetadata.IsDescending);
+    public static IQueryable<T> OrderByProperty<T>(this IQueryable<T> source, SortingMetadata? sortingMetadata) => source.OrderByProperty(sortingMetadata?.SortBy, sortingMetadata?.IsDescending);
 
     /// <summary>
     ///     Applies pagination, or requires pagination when the result exceeds the configured limit.

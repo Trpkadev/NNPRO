@@ -17,24 +17,44 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
     public async Task<(QuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuizAsync(quizId, ct);
-        var (attempts, metadata) = await db.QuizAttempts.AsNoTracking()
+        var (rawAttempts, metadata) = await db.QuizAttempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId)
-            .OrderByDescending(attempt => attempt.StartedAtUtc)
-            .Select(attempt => new QuizAttemptResponseDto(attempt.Id, attempt.QuizId, attempt.AttempterId, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed))
+            .Select(attempt => new {
+                attempt.Id,
+                attempt.QuizId,
+                StudentId = attempt.AttempterId,
+                attempt.StartedAtUtc,
+                attempt.SubmittedAtUtc,
+                attempt.ScorePercent,
+                attempt.IsPassed
+            })
+            .Filter(request.Filters)
+            .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
+
+        QuizAttemptResponseDto[] attempts = [.. rawAttempts.Select(attempt => new QuizAttemptResponseDto(attempt.Id, attempt.QuizId, attempt.StudentId, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed))];
         return (attempts, new Metadata(metadata, request));
     }
 
     public async Task<(MyQuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetMyAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct)
     {
-        if (!await db.Quizzes.AsNoTracking().AnyAsync(quiz => quiz.Id == quizId, ct))
+        var (rawAttempts, metadata) = await db.QuizAttempts.AsNoTracking()
+            .Where(attempt => attempt.QuizId == quizId && attempt.AttempterId == currentUser.Id)
+            .Select(attempt => new {
+                attempt.Id,
+                attempt.StartedAtUtc,
+                attempt.SubmittedAtUtc,
+                attempt.ScorePercent,
+                attempt.IsPassed
+            })
+            .Filter(request.Filters)
+            .OrderByProperty(request.Sorting)
+            .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
+
+        MyQuizAttemptResponseDto[] attempts = [.. rawAttempts.Select(attempt => new MyQuizAttemptResponseDto(attempt.Id, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed))];
+        if (metadata.TotalItems == 0 && !await db.Quizzes.AsNoTracking().AnyAsync(quiz => quiz.Id == quizId, ct))
             throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        var (attempts, metadata) = await db.QuizAttempts.AsNoTracking()
-            .Where(attempt => attempt.QuizId == quizId && attempt.AttempterId == currentUser.Id)
-            .OrderByDescending(attempt => attempt.StartedAtUtc)
-            .Select(attempt => new MyQuizAttemptResponseDto(attempt.Id, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed))
-            .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
         return (attempts, new Metadata(metadata, request));
     }
 
@@ -153,9 +173,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
 
         await using var attemptLock = await attemptConcurrencyGate.EnterAsync(currentUser.Id, attemptMeta.QuizId, ct);
         var attempt = await db.QuizAttempts.Include(candidate => candidate.Quiz)
-                          .FirstOrDefaultAsync(candidate =>
-                                  candidate.Id == request.AttemptId && candidate.AttempterId == currentUser.Id,
-                              ct)
+                          .FirstOrDefaultAsync(candidate => candidate.Id == request.AttemptId && candidate.AttempterId == currentUser.Id, ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
         if (attempt.SubmittedAtUtc.HasValue)
@@ -198,14 +216,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         await db.SaveChangesAsync(ct);
 
         logger.AttemptSubmitted(currentUser.Id, attempt.Id, attempt.QuizId, score.ScorePercent, score.IsPassed);
-        return new QuizAttemptResponseDto(
-            attempt.Id,
-            attempt.QuizId,
-            attempt.AttempterId,
-            attempt.StartedAtUtc,
-            attempt.SubmittedAtUtc,
-            attempt.ScorePercent,
-            attempt.IsPassed);
+        return new QuizAttemptResponseDto(attempt.Id, attempt.QuizId, attempt.AttempterId, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed);
     }
 
     private ServiceException? MapSubmissionException(QuizAttempt attempt, QuizSubmissionException exception) => exception.Error switch {

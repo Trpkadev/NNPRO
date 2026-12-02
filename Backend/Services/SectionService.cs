@@ -32,18 +32,28 @@ public class SectionService(AppDbContext db, ICurrentUser currentUser, IPaginati
     {
         await courseAuthorization.EnsureCanAccessSectionAsync(sectionId, ct);
 
-        var (lessons, metadata) = await db.Lessons.AsNoTracking()
+        var (rawLessons, metadata) = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.SectionId == sectionId)
-            .OrderBy(lesson => lesson.Order)
-            .ThenBy(lesson => lesson.Id)
-            .Select(lesson => new LessonResponseDto(lesson.Id, lesson.Title, lesson.Content, lesson.VideoUrl, lesson.Order, lesson.SectionId))
+            .Select(lesson => new {
+                lesson.Id,
+                lesson.Title,
+                lesson.Content,
+                lesson.VideoUrl,
+                lesson.Order,
+                lesson.SectionId
+            })
+            .Filter(request.Filters)
+            .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
+        LessonResponseDto[] lessons = [.. rawLessons.Select(lesson => new LessonResponseDto(lesson.Id, lesson.Title, lesson.Content, lesson.VideoUrl, lesson.Order, lesson.SectionId))];
         uint completedLessons = (uint)await db.StudentLessonProgresses.AsNoTracking()
             .Where(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.SectionId == sectionId)
             .CountAsync(ct);
 
-        uint totalLessons = (uint)metadata.TotalItems;
+        uint totalLessons = (uint)await db.Lessons.AsNoTracking()
+            .Where(lesson => lesson.SectionId == sectionId)
+            .CountAsync(ct);
         return (new LessonResponseWrapperDto(lessons, totalLessons, completedLessons), new Metadata(metadata, request));
     }
 
@@ -51,12 +61,21 @@ public class SectionService(AppDbContext db, ICurrentUser currentUser, IPaginati
     {
         await courseAuthorization.EnsureCanAccessSectionAsync(sectionId, ct);
 
-        var (quizzes, metadata) = await db.Quizzes.AsNoTracking()
+        var (rawQuizzes, metadata) = await db.Quizzes.AsNoTracking()
             .Where(quiz => quiz.SectionId == sectionId)
-            .OrderBy(quiz => quiz.Id)
-            .Select(quiz => new QuizResponseDto(quiz.Id, quiz.Title, quiz.MaxAttempts, quiz.TimeLimitSeconds, quiz.PassingThresholdPercent, quiz.SectionId))
+            .Select(quiz => new {
+                quiz.Id,
+                quiz.Title,
+                quiz.MaxAttempts,
+                quiz.TimeLimitSeconds,
+                quiz.PassingThresholdPercent,
+                quiz.SectionId
+            })
+            .Filter(request.Filters)
+            .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
+        QuizResponseDto[] quizzes = [.. rawQuizzes.Select(quiz => new QuizResponseDto(quiz.Id, quiz.Title, quiz.MaxAttempts, quiz.TimeLimitSeconds, quiz.PassingThresholdPercent, quiz.SectionId))];
         return (quizzes, new Metadata(metadata, request));
     }
 

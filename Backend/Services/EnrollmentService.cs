@@ -15,16 +15,19 @@ public class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPagin
     {
         await courseAuthorization.EnsureCanManageAsync(id, ct);
 
-        var (users, metadata) = await db.Enrollments.AsNoTracking()
-            .Where(enrollment => enrollment.CourseId == id)
-            .OrderBy(enrollment => enrollment.StudentId)
-            .Select(enrollment => new UserResponseDto(
-                enrollment.Student.Id,
-                enrollment.Student.Username,
-                enrollment.Student.Email,
-                enrollment.Student.Role.ToString()))
+        var (rawUsers, metadata) = await db.Users.AsNoTracking()
+            .Where(user => user.Enrollments.Any(enrollment => enrollment.CourseId == id))
+            .Select(user => new {
+                user.Id,
+                user.Username,
+                user.Email,
+                user.Role
+            })
+            .Filter(request.Filters)
+            .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
+        UserResponseDto[] users = [.. rawUsers.Select(user => new UserResponseDto(user.Id, user.Username, user.Email, user.Role.ToString()))];
         return (users, new Metadata(metadata, request));
     }
 

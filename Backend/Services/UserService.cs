@@ -13,13 +13,18 @@ namespace Backend.Services;
 public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IRefreshTokenService refreshTokenService, IPasswordHasher passwordHasher) : IUserService {
     public async Task<(UserCourseResponseDto[] Courses, Metadata Metadata)> GetMyCoursesAsync(RequestQuery request, CancellationToken ct)
     {
-        var (courses, metadata) = await db.Enrollments.AsNoTracking()
-            .Where(enrollment => enrollment.StudentId == currentUser.Id)
+        var (rawCourses, metadata) = await db.Courses.AsNoTracking()
+            .Where(course => course.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id))
+            .Select(course => new {
+                course.Id,
+                course.Title,
+                ShortDescription = course.Description
+            })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
-            .Select(enrollment => new UserCourseResponseDto(enrollment.Course.Id, enrollment.Course.Title, enrollment.Course.Description))
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
+        UserCourseResponseDto[] courses = [.. rawCourses.Select(course => new UserCourseResponseDto(course.Id, course.Title, course.ShortDescription))];
         return (courses, new Metadata(metadata, request));
     }
 
@@ -36,30 +41,38 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         if (role == UserRole.Instructor)
             query = query.Where(user => user.Role != UserRole.Admin);
 
-        var (users, pagination) = await query
+        var (rawUsers, pagination) = await query
+            .Select(user => new {
+                user.Id,
+                user.Username,
+                user.Email,
+                user.Role
+            })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
-            .Select(user => new UserResponseDto(user.Id, user.Username, user.Email, user.Role.ToString()))
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
+        UserResponseDto[] users = [.. rawUsers.Select(user => new UserResponseDto(user.Id, user.Username, user.Email, user.Role.ToString()))];
         return (users, new Metadata(pagination, request));
     }
 
     public async Task<(UserLessonProgressResponseDto[] Progress, Metadata Metadata)> GetMyProgressAsync(RequestQuery request, CancellationToken ct)
     {
-        var (progress, metadata) = await db.StudentLessonProgresses.AsNoTracking()
+        var (rawProgress, metadata) = await db.StudentLessonProgresses.AsNoTracking()
             .Where(progress => progress.StudentId == currentUser.Id)
-            .Filter(request.Filters)
-            .OrderByProperty(request.Sorting)
-            .Select(progress => new UserLessonProgressResponseDto(
+            .Select(progress => new {
                 progress.LessonId,
-                progress.Lesson.Title,
+                LessonTitle = progress.Lesson.Title,
                 progress.Lesson.SectionId,
                 progress.Lesson.Section.CourseId,
                 progress.IsCompleted,
-                progress.CompletedAtUtc))
+                progress.CompletedAtUtc
+            })
+            .Filter(request.Filters)
+            .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
+        UserLessonProgressResponseDto[] progress = [.. rawProgress.Select(item => new UserLessonProgressResponseDto(item.LessonId, item.LessonTitle, item.SectionId, item.CourseId, item.IsCompleted, item.CompletedAtUtc))];
         return (progress, new Metadata(metadata, request));
     }
 
