@@ -10,31 +10,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class CourseService(
-    AppDbContext db,
-    ICurrentUser currentUser,
-    IPaginationPolicy paginationPolicy,
-    ILogger<CourseService> logger) : ICourseService {
+public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<CourseService> logger, ICourseAuthorization courseAuthorization) : ICourseService {
     public async Task<CourseResponseDto> GetByIdAsync(uint id, CancellationToken ct)
     {
-        var access = await CourseAuthorization.CheckAccessAsync(db, id, currentUser.Id, ct);
-        if (access == CourseAuthorization.AccessResult.CourseNotFound)
-            throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
-        if (access == CourseAuthorization.AccessResult.UserNotFound)
-            throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        var access = await courseAuthorization.CheckAccessAsync(id, ct);
+        switch (access)
+        {
+            case CourseAuthorizationResult.CourseNotFound:
+                throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
-        bool hasAccess = access == CourseAuthorization.AccessResult.Allowed;
+            case CourseAuthorizationResult.UserNotFound:
+                throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+            case CourseAuthorizationResult.Allowed:
+            case CourseAuthorizationResult.Forbidden:
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(id), id, Resources.ErrorUnexpectedCourseAccessAuthorizationResult);
+        }
+
+        bool hasAccess = access == CourseAuthorizationResult.Allowed;
         var course = await db.Courses.AsNoTracking()
             .Where(x => x.Id == id)
             .Select(x => new CourseResponseDto(x.Id, x.Title, x.Description, hasAccess))
             .FirstOrDefaultAsync(ct);
 
-        if (course is null)
-        {
-            throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
-        }
-
-        return course;
+        return course ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
     }
 
     public async Task<(CourseResponseDto[] Courses, Metadata Metadata)> GetAsync(RequestQuery requestDto, CancellationToken ct)
@@ -117,7 +119,7 @@ public class CourseService(
 
     public async Task RemoveAsync(uint id, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, id, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(id, ct);
         await db.Courses.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
 
         logger.CourseDeleted(currentUser.Id, id);
@@ -125,7 +127,7 @@ public class CourseService(
 
     public async Task UpdateInstructorsAsync(uint id, CourseUpdateInstructorsRequestDto requestDto, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, id, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(id, ct);
 
         var course = await db.Courses
                          .Include(c => c.Instructors)
@@ -155,7 +157,7 @@ public class CourseService(
 
     public async Task UpdateAsync(uint id, CourseUpdateRequestDto requestDto, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, id, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(id, ct);
         await db.Courses.Where(c => c.Id == id)
             .ExecuteUpdateAsync(setters => setters
                     .SetProperty(c => c.Title, requestDto.Title)
@@ -203,7 +205,7 @@ public class CourseService(
 
     public async Task<(SectionResponseDto[] Sections, Metadata Metadata)> GetSectionsAsync(uint id, RequestQuery request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanAccessCourseAsync(db, id, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanAccessAsync(id, ct);
 
         var (sections, metadata) = await db.Sections.AsNoTracking()
             .Where(section => section.CourseId == id)

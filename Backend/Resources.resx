@@ -302,6 +302,12 @@
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Session was not found.</value>
   </data>
+  <data name="ErrorUnexpectedCourseAccessAuthorizationResult" xml:space="preserve">
+    <value>Unexpected course access authorization result.</value>
+  </data>
+  <data name="ErrorUnexpectedCourseManagementAuthorizationResult" xml:space="preserve">
+    <value>Unexpected course management authorization result.</value>
+  </data>
   <data name="ErrorUserIdentityAlreadyInUse" xml:space="preserve">
     <value>Username or email address is already in use.</value>
   </data>

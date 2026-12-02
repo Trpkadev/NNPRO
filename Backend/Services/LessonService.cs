@@ -10,12 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class LessonService(
-    AppDbContext db,
-    ICurrentUser currentUser,
-    IPaginationPolicy paginationPolicy,
-    ILogger<LessonService> logger,
-    TimeProvider timeProvider) : ILessonService {
+public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<LessonService> logger, TimeProvider timeProvider, ICourseAuthorization courseAuthorization) : ILessonService {
     public async Task<LessonResponseDto> GetByIdAsync(uint id, CancellationToken ct)
     {
         var data = await db.Lessons.AsNoTracking()
@@ -27,7 +22,7 @@ public class LessonService(
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(db, data.CourseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanAccessAsync(data.CourseId, ct);
         return data.Dto;
     }
 
@@ -39,7 +34,7 @@ public class LessonService(
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(db, courseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanAccessAsync(courseId, ct);
 
         var (attachments, metadata) = await db.LessonAttachments.AsNoTracking()
             .Where(attachment => attachment.LessonId == lessonId)
@@ -81,7 +76,7 @@ public class LessonService(
                          .FirstOrDefaultAsync(candidate => candidate.Id == lessonId, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, lesson.Section.CourseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(lesson.Section.CourseId, ct);
 
         if (lesson.SectionId != request.SectionId)
         {
@@ -181,7 +176,7 @@ public class LessonService(
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, courseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
     }
 
     private async Task EnsureCanManageSectionAsync(uint sectionId, CancellationToken ct)
@@ -192,6 +187,6 @@ public class LessonService(
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, courseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
     }
 }

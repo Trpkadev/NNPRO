@@ -10,11 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class SectionService(
-    AppDbContext db,
-    ICurrentUser currentUser,
-    IPaginationPolicy paginationPolicy,
-    ILogger<SectionService> logger) : ISectionService {
+public class SectionService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<SectionService> logger, ICourseAuthorization courseAuthorization) : ISectionService {
     public async Task<SectionResponseDto> GetByIdAsync(uint sectionId, CancellationToken ct)
     {
         var section = await db.Sections.AsNoTracking()
@@ -28,7 +24,7 @@ public class SectionService(
                           .FirstOrDefaultAsync(ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, section.CourseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(section.CourseId, ct);
         return new SectionResponseDto(section.Id, section.Title, section.Order, section.CourseId);
     }
 
@@ -40,7 +36,7 @@ public class SectionService(
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(db, courseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanAccessAsync(courseId, ct);
 
         var (lessons, metadata) = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.SectionId == sectionId)
@@ -65,7 +61,7 @@ public class SectionService(
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(db, courseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanAccessAsync(courseId, ct);
 
         var (quizzes, metadata) = await db.Quizzes.AsNoTracking()
             .Where(quiz => quiz.SectionId == sectionId)
@@ -78,7 +74,7 @@ public class SectionService(
 
     public async Task<uint> CreateAsync(CreateSectionRequestDto request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, request.CourseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(request.CourseId, ct);
         Section section = new() {
             Title = request.Title,
             Order = request.Order,
@@ -96,9 +92,9 @@ public class SectionService(
         var section = await db.Sections.FirstOrDefaultAsync(candidate => candidate.Id == sectionId, ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, section.CourseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(section.CourseId, ct);
         if (section.CourseId != request.CourseId)
-            await CourseAuthorization.EnsureCanManageCourseAsync(db, request.CourseId, currentUser.Id, logger, ct);
+            await courseAuthorization.EnsureCanManageAsync(request.CourseId, ct);
 
         section.Title = request.Title;
         section.Order = request.Order;
@@ -116,7 +112,7 @@ public class SectionService(
                           .FirstOrDefaultAsync(ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, section.CourseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(section.CourseId, ct);
         await db.Sections.Where(candidate => candidate.Id == sectionId).ExecuteDeleteAsync(ct);
 
         logger.SectionDeleted(currentUser.Id, section.Id, section.CourseId);

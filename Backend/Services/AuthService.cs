@@ -8,11 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class AuthService(
-    AppDbContext db,
-    ILogger<AuthService> logger,
-    IPasswordHasher passwordHasher,
-    IRefreshTokenService refreshTokenService) : IAuthService {
+public class AuthService(AppDbContext db, ILogger<AuthService> logger, IPasswordHasher passwordHasher, IRefreshTokenService refreshTokenService) : IAuthService {
     private readonly string _dummyPasswordHash = passwordHasher.HashPasswordForTimingEqualization();
 
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
@@ -48,13 +44,7 @@ public class AuthService(
         return response;
     }
 
-    public async Task<AuthResponseDto?> LoginAsync(
-        LoginRequestDto request,
-        string? clientIp,
-        string? userAgent,
-        uint? currentUserId,
-        string? currentJwtId,
-        CancellationToken ct)
+    public async Task<AuthResponseDto?> LoginAsync(LoginRequestDto request, string? clientIp, string? userAgent, uint? currentUserId, string? currentJwtId, CancellationToken ct)
     {
         string? username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username;
         string? email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email;
@@ -93,36 +83,13 @@ public class AuthService(
         return response;
     }
 
-    public Task<AuthResponseDto?> RefreshTokenAsync(
-        RefreshTokenRequestDto request,
-        string? clientIp,
-        CancellationToken ct) =>
-        refreshTokenService.RefreshAsync(request, clientIp, ct);
+    public Task<AuthResponseDto?> RefreshTokenAsync(RefreshTokenRequestDto request, string? clientIp, CancellationToken ct) => refreshTokenService.RefreshAsync(request, clientIp, ct);
 
-    public Task<bool> RevokeSessionByRefreshTokenAsync(
-        string refreshToken,
-        string? clientIp,
-        CancellationToken ct) =>
-        refreshTokenService.RevokeByRefreshTokenAsync(refreshToken, clientIp, ct);
+    public Task<bool> RevokeSessionByRefreshTokenAsync(string refreshToken, string? clientIp, CancellationToken ct) => refreshTokenService.RevokeByRefreshTokenAsync(refreshToken, clientIp, ct);
 
-    public Task<bool> RevokeCurrentSessionAsync(
-        uint userId,
-        string jwtId,
-        string? clientIp,
-        CancellationToken ct) =>
-        refreshTokenService.RevokeCurrentSessionAsync(userId, jwtId, clientIp, ct);
+    public Task<bool> RevokeCurrentSessionAsync(uint userId, string jwtId, string? clientIp, CancellationToken ct) => refreshTokenService.RevokeCurrentSessionAsync(userId, jwtId, clientIp, ct);
 
-    public Task<bool> RevokeSessionFamilyAsync(
-        uint userId,
-        Guid tokenFamilyId,
-        string? clientIp,
-        string reason,
-        CancellationToken ct) =>
-        refreshTokenService.RevokeSessionFamilyAsync(userId, tokenFamilyId, clientIp, reason, ct);
+    public Task<bool> RevokeSessionFamilyAsync(uint userId, Guid tokenFamilyId, string? clientIp, string reason, CancellationToken ct) => refreshTokenService.RevokeSessionFamilyAsync(userId, tokenFamilyId, clientIp, reason, ct);
 
-    public Task<bool> RevokeAllSessionsAsync(
-        uint userId,
-        string? clientIp,
-        CancellationToken ct) =>
-        refreshTokenService.RevokeAllSessionsAsync(userId, clientIp, ct);
+    public Task<bool> RevokeAllSessionsAsync(uint userId, string? clientIp, CancellationToken ct) => refreshTokenService.RevokeAllSessionsAsync(userId, clientIp, ct);
 }

@@ -11,14 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services;
 
-public sealed class AdminSessionService(
-    AppDbContext db,
-    IPaginationPolicy paginationPolicy,
-    IOptions<JwtOptions> jwtOptions,
-    TimeProvider timeProvider,
-    ITokenBlacklistService tokenBlacklistService,
-    IRefreshTokenService refreshTokenService) : IAdminSessionService {
-
+public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy paginationPolicy, IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider, ITokenBlacklistService tokenBlacklistService, IRefreshTokenService refreshTokenService) : IAdminSessionService {
     public async Task<(AdminSessionResponseDto[] Sessions, Metadata Metadata)> GetSessionsAsync(uint userId, RequestQuery query, CancellationToken ct)
     {
         await EnsureUserExistsAsync(userId, ct);

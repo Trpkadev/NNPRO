@@ -11,15 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services;
 
-public sealed class RefreshTokenService(
-    AppDbContext db,
-    ILogger<RefreshTokenService> logger,
-    IOptions<JwtOptions> jwtOptions,
-    TimeProvider timeProvider,
-    ITokenBlacklistService tokenBlacklistService,
-    IJwtTokenGenerator jwtTokenGenerator,
-    IRefreshTokenHasher refreshTokenHasher) : IRefreshTokenService {
-
+public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenService> logger, IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider, ITokenBlacklistService tokenBlacklistService, IJwtTokenGenerator jwtTokenGenerator, IRefreshTokenHasher refreshTokenHasher) : IRefreshTokenService {
     public (AuthResponseDto Response, RefreshToken RefreshToken) CreateTokenPair(User user, string? clientIp, string? userAgent, string? deviceName)
     {
         string refreshTokenValue = jwtTokenGenerator.GenerateRefreshToken();

@@ -10,13 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class AdminService(
-    AppDbContext db,
-    ICurrentUser currentUser,
-    ILogger<AdminService> logger,
-    TimeProvider timeProvider,
-    IUserService userService,
-    IAdminSessionService adminSessionService) : IAdminService {
+public class AdminService(AppDbContext db, ICurrentUser currentUser, ILogger<AdminService> logger, TimeProvider timeProvider, IUserService userService, IAdminSessionService adminSessionService) : IAdminService {
     public async Task<AdminUserDetailsDto> GetUserAsync(uint userId, CancellationToken ct)
     {
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;

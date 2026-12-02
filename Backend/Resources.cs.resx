@@ -302,6 +302,12 @@
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Relace nebyla nalezena.</value>
   </data>
+  <data name="ErrorUnexpectedCourseAccessAuthorizationResult" xml:space="preserve">
+    <value>Neočekávaný výsledek autorizace přístupu ke kurzu.</value>
+  </data>
+  <data name="ErrorUnexpectedCourseManagementAuthorizationResult" xml:space="preserve">
+    <value>Neočekávaný výsledek autorizace správy kurzu.</value>
+  </data>
   <data name="ErrorUserIdentityAlreadyInUse" xml:space="preserve">
     <value>Uživatelské jméno nebo e-mailová adresa se již používá.</value>
   </data>

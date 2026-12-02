@@ -10,13 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class UserService(
-    AppDbContext db,
-    ICurrentUser currentUser,
-    IPaginationPolicy paginationPolicy,
-    ILogger<UserService> logger,
-    IAuthService authService,
-    IPasswordHasher passwordHasher) : IUserService {
+public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IAuthService authService, IPasswordHasher passwordHasher) : IUserService {
     public async Task<(UserCourseResponseDto[] Courses, Metadata Metadata)> GetMyCoursesAsync(RequestQuery request, CancellationToken ct)
     {
         var (courses, metadata) = await db.Enrollments.AsNoTracking()

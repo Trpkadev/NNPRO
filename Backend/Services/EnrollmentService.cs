@@ -10,15 +10,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class EnrollmentService(
-    AppDbContext db,
-    ICurrentUser currentUser,
-    IPaginationPolicy paginationPolicy,
-    ILogger<EnrollmentService> logger,
-    TimeProvider timeProvider) : IEnrollmentService {
+public class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<EnrollmentService> logger, TimeProvider timeProvider, ICourseAuthorization courseAuthorization) : IEnrollmentService {
     public async Task<(UserResponseDto[] Users, Metadata Metadata)> GetEnrolledUsersAsync(uint id, RequestQuery request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, id, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(id, ct);
 
         var (users, metadata) = await db.Enrollments.AsNoTracking()
             .Where(enrollment => enrollment.CourseId == id)
@@ -65,7 +60,7 @@ public class EnrollmentService(
 
     public async Task<uint> ForceEnrollIntoCourseAsync(ForceEnrollmentRequestDto request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, request.CourseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(request.CourseId, ct);
         await EnsureStudentAsync(request.StudentId, ct);
 
         if (await db.Enrollments.AsNoTracking().AnyAsync(enrollment => enrollment.StudentId == request.StudentId && enrollment.CourseId == request.CourseId, ct))
@@ -96,7 +91,7 @@ public class EnrollmentService(
 
     public async Task ForceUnenrollAsync(ForceEnrollmentRequestDto request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(db, request.CourseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanManageAsync(request.CourseId, ct);
 
         int deleted = await db.Enrollments
             .Where(enrollment => enrollment.StudentId == request.StudentId && enrollment.CourseId == request.CourseId)

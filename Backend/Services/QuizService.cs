@@ -10,17 +10,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class QuizService(
-    AppDbContext db,
-    ICurrentUser currentUser,
-    IPaginationPolicy paginationPolicy,
-    ILogger<QuizService> logger,
-    IQuizAttemptService quizAttemptService) : IQuizService {
-
-    public async Task<(QuestionResponseDto[] Questions, Metadata Metadata)> GetQuestionsAsync(
-        uint quizId,
-        RequestQuery requestQuery,
-        CancellationToken ct)
+public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<QuizService> logger, IQuizAttemptService quizAttemptService, ICourseAuthorization courseAuthorization) : IQuizService {
+    public async Task<(QuestionResponseDto[] Questions, Metadata Metadata)> GetQuestionsAsync(uint quizId, RequestQuery requestQuery, CancellationToken ct)
     {
         var quizInfo = await db.Quizzes.AsNoTracking()
                            .Where(quiz => quiz.Id == quizId)
@@ -28,7 +19,7 @@ public class QuizService(
                            .FirstOrDefaultAsync(ct)
                        ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(db, quizInfo.CourseId, currentUser.Id, logger, ct);
+        await courseAuthorization.EnsureCanAccessAsync(quizInfo.CourseId, ct);
         var query = db.Questions.AsNoTracking().Where(question => question.QuizId == quizId);
         query = quizInfo.RandomizeQuestions
             ? query.OrderBy(question => question.Id * 2654435761u ^ currentUser.Id)
@@ -72,12 +63,7 @@ public class QuizService(
                        .FirstOrDefaultAsync(candidate => candidate.Id == quizId, ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(
-            db,
-            quiz.Section.CourseId,
-            currentUser.Id,
-            logger,
-            ct);
+        await courseAuthorization.EnsureCanManageAsync(quiz.Section.CourseId, ct);
 
         if (quiz.SectionId != request.SectionId)
         {
@@ -125,12 +111,7 @@ public class QuizService(
                          .FirstOrDefaultAsync(ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(
-            db,
-            result.CourseId,
-            currentUser.Id,
-            logger,
-            ct);
+        await courseAuthorization.EnsureCanManageAsync(result.CourseId, ct);
         return result.Dto;
     }
 
@@ -151,41 +132,19 @@ public class QuizService(
                          .FirstOrDefaultAsync(ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(
-            db,
-            result.CourseId,
-            currentUser.Id,
-            logger,
-            ct);
+        await courseAuthorization.EnsureCanAccessAsync(result.CourseId, ct);
         return result.Dto;
     }
 
-    public Task<(QuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetAttemptsAsync(
-        uint quizId,
-        RequestQuery request,
-        CancellationToken ct) =>
-        quizAttemptService.GetAttemptsAsync(quizId, request, ct);
+    public Task<(QuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct) => quizAttemptService.GetAttemptsAsync(quizId, request, ct);
 
-    public Task<(MyQuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetMyAttemptsAsync(
-        uint quizId,
-        RequestQuery request,
-        CancellationToken ct) =>
-        quizAttemptService.GetMyAttemptsAsync(quizId, request, ct);
+    public Task<(MyQuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetMyAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct) => quizAttemptService.GetMyAttemptsAsync(quizId, request, ct);
 
-    public Task<QuizAttemptDetailResponseDto> GetAttemptByAttemptIdAsync(
-        uint attemptId,
-        CancellationToken ct) =>
-        quizAttemptService.GetAttemptByAttemptIdAsync(attemptId, ct);
+    public Task<QuizAttemptDetailResponseDto> GetAttemptByAttemptIdAsync(uint attemptId, CancellationToken ct) => quizAttemptService.GetAttemptByAttemptIdAsync(attemptId, ct);
 
-    public Task<uint> StartAttemptAsync(
-        StartAttemptRequestDto request,
-        CancellationToken ct) =>
-        quizAttemptService.StartAttemptAsync(request, ct);
+    public Task<uint> StartAttemptAsync(StartAttemptRequestDto request, CancellationToken ct) => quizAttemptService.StartAttemptAsync(request, ct);
 
-    public Task<QuizAttemptResponseDto> EndAttemptAsync(
-        EndAttemptRequestDto request,
-        CancellationToken ct) =>
-        quizAttemptService.EndAttemptAsync(request, ct);
+    public Task<QuizAttemptResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct) => quizAttemptService.EndAttemptAsync(request, ct);
 
     private async Task EnsureCanManageQuizAsync(uint quizId, CancellationToken ct)
     {
@@ -195,12 +154,7 @@ public class QuizService(
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(
-            db,
-            courseId,
-            currentUser.Id,
-            logger,
-            ct);
+        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
     }
 
     private async Task EnsureCanManageSectionAsync(uint sectionId, CancellationToken ct)
@@ -211,11 +165,6 @@ public class QuizService(
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(
-            db,
-            courseId,
-            currentUser.Id,
-            logger,
-            ct);
+        await courseAuthorization.EnsureCanManageAsync(courseId, ct);
     }
 }
