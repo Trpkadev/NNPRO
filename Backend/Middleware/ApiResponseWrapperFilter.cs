@@ -25,9 +25,8 @@ public class ApiResponseWrapperFilter(TimeProvider timeProvider) : IAsyncActionF
         var valueType = objectResult.Value.GetType();
         var wrapperType = typeof(Wrapper<>).MakeGenericType(valueType);
         var metadata = CreateMetadata(stopwatch.ElapsedMilliseconds);
-        object? wrappedValue = Activator.CreateInstance(wrapperType, objectResult.Value, metadata);
-        if (wrappedValue == null)
-            return;
+        object wrappedValue = Activator.CreateInstance(wrapperType, objectResult.Value, metadata)
+                              ?? throw new InvalidOperationException(string.Format(Resources.ErrorResponseWrapperCreationFailed, valueType));
 
         executedContext.Result = new ObjectResult(wrappedValue) {
             ContentTypes = objectResult.ContentTypes,

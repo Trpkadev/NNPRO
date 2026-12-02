@@ -70,5 +70,4 @@ public class AuthService(AppDbContext db, ILogger<AuthService> logger, IPassword
         logger.UserLoggedIn(user.Id, clientIp, refreshToken.TokenFamilyId);
         return response;
     }
-
 }

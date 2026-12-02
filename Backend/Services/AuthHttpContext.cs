@@ -1,7 +1,7 @@
+using System.Security.Claims;
 using Backend.Configuration;
 using Backend.Services.Interfaces;
 using Microsoft.Extensions.Options;
-using System.Security.Claims;
 
 namespace Backend.Services;
 
@@ -9,7 +9,7 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
     private const string RefreshCookieName = "refreshToken";
     private const string RefreshCookiePath = "/api/auth";
 
-    private HttpContext HttpContext => httpContextAccessor.HttpContext ?? throw new InvalidOperationException("No HTTP context is available.");
+    private HttpContext HttpContext => httpContextAccessor.HttpContext ?? throw new InvalidOperationException(Resources.ErrorHttpContextUnavailable);
 
     public string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
 

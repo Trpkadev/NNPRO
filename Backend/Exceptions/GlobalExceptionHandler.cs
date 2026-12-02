@@ -15,8 +15,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
             Detail = Resources.ErrorInternalServerError
         };
 
-        httpContext.Response.StatusCode = problemDetails.Status.Value;
-        await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
+        await ProblemDetailsWriter.WriteAsync(httpContext, problemDetails, cancellationToken);
 
         return true;
     }
