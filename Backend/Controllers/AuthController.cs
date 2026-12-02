@@ -10,7 +10,7 @@ namespace Backend.Controllers;
 [Route("api/auth")]
 [Tags("Authentication")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public class AuthController(IAuthService authService, IAuthHttpContext authHttpContext, ILogger<AuthController> logger) : ApiControllerBase {
+public class AuthController(IAuthService authService, IRefreshTokenService refreshTokenService, IAuthHttpContext authHttpContext, ILogger<AuthController> logger) : ApiControllerBase {
     [HttpPost("login")]
     [AllowAnonymous]
     [EndpointSummary("User login")]
@@ -33,7 +33,7 @@ public class AuthController(IAuthService authService, IAuthHttpContext authHttpC
             return Unauthorized();
 
         if (!currentSession.UserId.HasValue && authHttpContext.RefreshToken is {} oldRefreshToken)
-            await authService.RevokeSessionByRefreshTokenAsync(oldRefreshToken, authHttpContext.ClientIp, cancellationToken);
+            await refreshTokenService.RevokeByRefreshTokenAsync(oldRefreshToken, authHttpContext.ClientIp, cancellationToken);
 
         authHttpContext.SetRefreshTokenCookie(response.RefreshToken);
         return Ok(response);
@@ -82,7 +82,7 @@ public class AuthController(IAuthService authService, IAuthHttpContext authHttpC
             return Unauthorized();
 
         var refreshTokenRequest = new RefreshTokenRequestDto(refreshToken);
-        var response = await authService.RefreshTokenAsync(refreshTokenRequest, authHttpContext.ClientIp, cancellationToken);
+        var response = await refreshTokenService.RefreshAsync(refreshTokenRequest, authHttpContext.ClientIp, cancellationToken);
         if (response is null)
         {
             authHttpContext.DeleteRefreshTokenCookie();
@@ -110,13 +110,13 @@ public class AuthController(IAuthService authService, IAuthHttpContext authHttpC
 
         bool revoked = false;
         if (authHttpContext.RefreshToken is {} refreshToken)
-            revoked = await authService.RevokeSessionByRefreshTokenAsync(refreshToken, authHttpContext.ClientIp, cancellationToken);
+            revoked = await refreshTokenService.RevokeByRefreshTokenAsync(refreshToken, authHttpContext.ClientIp, cancellationToken);
 
         if (!revoked)
         {
             var currentSession = authHttpContext.CurrentSession;
             if (currentSession.UserId.HasValue && !string.IsNullOrEmpty(currentSession.JwtId))
-                await authService.RevokeCurrentSessionAsync(currentSession.UserId.Value, currentSession.JwtId, authHttpContext.ClientIp, cancellationToken);
+                await refreshTokenService.RevokeCurrentSessionAsync(currentSession.UserId.Value, currentSession.JwtId, authHttpContext.ClientIp, cancellationToken);
         }
 
         authHttpContext.DeleteRefreshTokenCookie();

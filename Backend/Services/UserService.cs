@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IAuthService authService, IPasswordHasher passwordHasher) : IUserService {
+public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IRefreshTokenService refreshTokenService, IPasswordHasher passwordHasher) : IUserService {
     public async Task<(UserCourseResponseDto[] Courses, Metadata Metadata)> GetMyCoursesAsync(RequestQuery request, CancellationToken ct)
     {
         var (courses, metadata) = await db.Enrollments.AsNoTracking()
@@ -80,7 +80,7 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         user.Email = request.Email;
         user.PasswordHash = passwordHasher.Hash(request.Password);
         await db.SaveChangesAsync(ct);
-        await authService.RevokeAllSessionsAsync(userId, null, ct);
+        await refreshTokenService.RevokeAllSessionsAsync(userId, null, ct);
 
         logger.UserUpdated(currentUser.Id, userId);
     }
@@ -93,7 +93,7 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         if (!userExists)
             throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
-        await authService.RevokeAllSessionsAsync(userId, null, ct);
+        await refreshTokenService.RevokeAllSessionsAsync(userId, null, ct);
         await db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync(ct);
 
         logger.UserDeleted(currentUser.Id, userId);

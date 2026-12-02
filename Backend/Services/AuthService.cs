@@ -31,11 +31,7 @@ public class AuthService(AppDbContext db, ILogger<AuthService> logger, IPassword
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
 
-        var (response, refreshToken) = refreshTokenService.CreateTokenPair(
-            user,
-            clientIp,
-            userAgent,
-            request.DeviceName);
+        var (response, refreshToken) = refreshTokenService.CreateTokenPair(user, clientIp, userAgent, request.DeviceName);
         db.RefreshTokens.Add(refreshToken);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -63,33 +59,16 @@ public class AuthService(AppDbContext db, ILogger<AuthService> logger, IPassword
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var (response, refreshToken) = refreshTokenService.CreateTokenPair(
-            user,
-            clientIp,
-            userAgent,
-            request.DeviceName);
+        var (response, refreshToken) = refreshTokenService.CreateTokenPair(user, clientIp, userAgent, request.DeviceName);
         db.RefreshTokens.Add(refreshToken);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
         if (currentUserId.HasValue && !string.IsNullOrEmpty(currentJwtId))
-            await refreshTokenService.RevokeCurrentSessionAsync(
-                currentUserId.Value,
-                currentJwtId,
-                clientIp,
-                ct);
+            await refreshTokenService.RevokeCurrentSessionAsync(currentUserId.Value, currentJwtId, clientIp, ct);
 
         logger.UserLoggedIn(user.Id, clientIp, refreshToken.TokenFamilyId);
         return response;
     }
 
-    public Task<AuthResponseDto?> RefreshTokenAsync(RefreshTokenRequestDto request, string? clientIp, CancellationToken ct) => refreshTokenService.RefreshAsync(request, clientIp, ct);
-
-    public Task<bool> RevokeSessionByRefreshTokenAsync(string refreshToken, string? clientIp, CancellationToken ct) => refreshTokenService.RevokeByRefreshTokenAsync(refreshToken, clientIp, ct);
-
-    public Task<bool> RevokeCurrentSessionAsync(uint userId, string jwtId, string? clientIp, CancellationToken ct) => refreshTokenService.RevokeCurrentSessionAsync(userId, jwtId, clientIp, ct);
-
-    public Task<bool> RevokeSessionFamilyAsync(uint userId, Guid tokenFamilyId, string? clientIp, string reason, CancellationToken ct) => refreshTokenService.RevokeSessionFamilyAsync(userId, tokenFamilyId, clientIp, reason, ct);
-
-    public Task<bool> RevokeAllSessionsAsync(uint userId, string? clientIp, CancellationToken ct) => refreshTokenService.RevokeAllSessionsAsync(userId, clientIp, ct);
 }
