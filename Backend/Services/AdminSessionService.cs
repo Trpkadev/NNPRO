@@ -23,12 +23,7 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
 
         Dictionary<string, string> filters = new(StringComparer.OrdinalIgnoreCase);
         foreach (var filter in query.Filters)
-        {
-            string mappedKey = string.Equals(filter.Key, nameof(AdminSessionResponseDto.SessionId), StringComparison.OrdinalIgnoreCase)
-                ? nameof(RefreshToken.TokenFamilyId)
-                : filter.Key;
-            filters[mappedKey] = filter.Value;
-        }
+            filters[MapSessionPropertyName(filter.Key)] = filter.Value;
 
         query = new RequestQuery {
             Page = query.Page,
@@ -38,9 +33,7 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
             Filters = filters
         };
 
-        string entitySortBy = string.Equals(sortBy, nameof(AdminSessionResponseDto.SessionId), StringComparison.OrdinalIgnoreCase)
-            ? nameof(RefreshToken.TokenFamilyId)
-            : sortBy;
+        string entitySortBy = MapSessionPropertyName(sortBy);
 
         var (sessions, pagination) = await db.RefreshTokens.AsNoTracking()
             .Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
@@ -103,4 +96,6 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
         if (!await db.Users.AsNoTracking().AnyAsync(user => user.Id == userId, ct))
             throw ServiceException.NotFound(Resources.ErrorUserNotFound);
     }
+
+    private static string MapSessionPropertyName(string propertyName) => string.Equals(propertyName, nameof(AdminSessionResponseDto.SessionId), StringComparison.OrdinalIgnoreCase) ? nameof(RefreshToken.TokenFamilyId) : propertyName;
 }
