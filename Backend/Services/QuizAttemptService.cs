@@ -20,14 +20,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         var (attempts, metadata) = await db.QuizAttempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId)
             .OrderByDescending(attempt => attempt.StartedAtUtc)
-            .Select(attempt => new QuizAttemptResponseDto(
-                attempt.Id,
-                attempt.QuizId,
-                attempt.AttempterId,
-                attempt.StartedAtUtc,
-                attempt.SubmittedAtUtc,
-                attempt.ScorePercent,
-                attempt.IsPassed))
+            .Select(attempt => new QuizAttemptResponseDto(attempt.Id, attempt.QuizId, attempt.AttempterId, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed))
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
         return (attempts, new Metadata(metadata, request));
     }
@@ -76,15 +69,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                 .ToListAsync(ct))
             .ToDictionary(answer => answer.QuestionId, answer => answer.SelectedOptionIds);
 
-        return new QuizAttemptDetailResponseDto(
-            attempt.Id,
-            attempt.QuizId,
-            attempt.AttempterId,
-            attempt.StartedAtUtc,
-            attempt.SubmittedAtUtc,
-            attempt.ScorePercent,
-            attempt.IsPassed,
-            answers);
+        return new QuizAttemptDetailResponseDto(attempt.Id, attempt.QuizId, attempt.AttempterId, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed, answers);
     }
 
     public async Task<uint> StartAttemptAsync(StartAttemptRequestDto request, CancellationToken ct)
@@ -127,10 +112,9 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
-        var unsubmittedAttempts = await db.QuizAttempts
-            .Where(attempt => attempt.QuizId == quiz.Id
-                              && attempt.AttempterId == currentUser.Id
-                              && attempt.SubmittedAtUtc == null)
+        var unsubmittedAttempts = await db.QuizAttempts.Where(attempt => attempt.QuizId == quiz.Id
+                                                                         && attempt.AttempterId == currentUser.Id
+                                                                         && attempt.SubmittedAtUtc == null)
             .ToListAsync(ct);
 
         foreach (var openAttempt in unsubmittedAttempts)
@@ -206,42 +190,14 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         }
         catch (QuizSubmissionException exception)
         {
-            switch (exception.Error)
-            {
-                case QuizSubmissionError.InvalidJson:
-                    throw SubmitLogAndBadRequest(attempt, "Malformed JSON payload", Resources.ErrorAnswersMustBeValidJsonObject);
+            var serviceException = MapSubmissionException(attempt, exception);
+            if (serviceException is not null)
+                throw serviceException;
 
-                case QuizSubmissionError.JsonObjectRequired:
-                    throw SubmitLogAndBadRequest(attempt, "Answers payload deserialized to null", Resources.ErrorAnswersMustBeJsonObject);
-
-                case QuizSubmissionError.NullOptionArray:
-                    throw SubmitLogAndBadRequest(attempt, "Contains null option array", Resources.ErrorAnswersContainUnknownQuestion);
-
-                case QuizSubmissionError.UnknownQuestion:
-                    throw SubmitLogAndBadRequest(attempt, "Contains unknown question ID", Resources.ErrorAnswersContainUnknownQuestion);
-
-                case QuizSubmissionError.DuplicateOption:
-                    throw QuestionLogAndBadRequest(attempt, exception.QuestionId!.Value, "Duplicate option IDs", Resources.ErrorAnswersContainDuplicateOptions);
-
-                case QuizSubmissionError.OptionFromAnotherQuestion:
-                    throw QuestionLogAndBadRequest(attempt, exception.QuestionId!.Value, "Option does not belong to question", Resources.ErrorAnswerOptionDoesNotBelongToQuestion);
-
-                default:
-                    throw;
-            }
+            throw;
         }
 
-        foreach (var question in questions)
-        {
-            var answer = score.Answers[question.Id];
-            db.AttempterAnswers.Add(new AttempterAnswer {
-                QuizAttemptId = attempt.Id,
-                QuestionId = question.Id,
-                SelectedOptionIds = answer.SelectedOptionIds,
-                IsFullyCorrect = answer.IsFullyCorrect,
-                AwardedPoints = answer.AwardedPoints
-            });
-        }
+        AddAttemptAnswers(attempt.Id, questions, score);
 
         attempt.SubmittedAtUtc = nowUtc;
         attempt.ScorePercent = score.ScorePercent;
@@ -257,6 +213,31 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
             attempt.SubmittedAtUtc,
             attempt.ScorePercent,
             attempt.IsPassed);
+    }
+
+    private ServiceException? MapSubmissionException(QuizAttempt attempt, QuizSubmissionException exception) => exception.Error switch {
+        QuizSubmissionError.InvalidJson => SubmitLogAndBadRequest(attempt, "Malformed JSON payload", Resources.ErrorAnswersMustBeValidJsonObject),
+        QuizSubmissionError.JsonObjectRequired => SubmitLogAndBadRequest(attempt, "Answers payload deserialized to null", Resources.ErrorAnswersMustBeJsonObject),
+        QuizSubmissionError.NullOptionArray => SubmitLogAndBadRequest(attempt, "Contains null option array", Resources.ErrorAnswersContainUnknownQuestion),
+        QuizSubmissionError.UnknownQuestion => SubmitLogAndBadRequest(attempt, "Contains unknown question ID", Resources.ErrorAnswersContainUnknownQuestion),
+        QuizSubmissionError.DuplicateOption when exception.QuestionId.HasValue => QuestionLogAndBadRequest(attempt, exception.QuestionId.Value, "Duplicate option IDs", Resources.ErrorAnswersContainDuplicateOptions),
+        QuizSubmissionError.OptionFromAnotherQuestion when exception.QuestionId.HasValue => QuestionLogAndBadRequest(attempt, exception.QuestionId.Value, "Option does not belong to question", Resources.ErrorAnswerOptionDoesNotBelongToQuestion),
+        _ => null
+    };
+
+    private void AddAttemptAnswers(uint attemptId, IEnumerable<Question> questions, QuizSubmissionScore score)
+    {
+        foreach (var question in questions)
+        {
+            var answer = score.Answers[question.Id];
+            db.AttempterAnswers.Add(new AttempterAnswer {
+                QuizAttemptId = attemptId,
+                QuestionId = question.Id,
+                SelectedOptionIds = answer.SelectedOptionIds,
+                IsFullyCorrect = answer.IsFullyCorrect,
+                AwardedPoints = answer.AwardedPoints
+            });
+        }
     }
 
     private ServiceException SubmitLogAndBadRequest(QuizAttempt attempt, string reason, string message)
