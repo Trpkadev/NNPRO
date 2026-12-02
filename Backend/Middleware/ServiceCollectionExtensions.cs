@@ -57,6 +57,7 @@ public static class ServiceCollectionExtensions {
 
             var serverVersion = new MariaDbServerVersion(new Version(12, 3, 0));
             services.AddDbContextFactory<AppDbContext>(options => options.UseMySql(connectionString, serverVersion));
+            services.AddDbContext<AppDbContext>(options => options.UseMySql(connectionString, serverVersion));
             services.AddStackExchangeRedisCache(options => {
                 options.Configuration = redisConnectionString;
                 options.InstanceName = "Elearning_";
@@ -205,13 +206,21 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<IEnrollmentService, EnrollmentService>();
             services.AddScoped<IQuestionService, QuestionService>();
             services.AddScoped<IQuizService, QuizService>();
+            services.AddScoped<IQuizAttemptService, QuizAttemptService>();
             services.AddScoped<ISectionService, SectionService>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+            services.AddScoped<IAdminSessionService, AdminSessionService>();
             services.AddScoped<IAdminService, AdminService>();
 
+            services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
+            services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
+            services.AddSingleton<IAttemptConcurrencyGate, AttemptConcurrencyGate>();
+            services.AddSingleton<IAnswerShuffler, AnswerShuffler>();
+            services.AddSingleton<IPaginationPolicy, PaginationPolicy>();
+
             services.AddScoped<ICurrentUser, CurrentUser>();
-            services.AddScoped(typeof(ServiceContext<>));
 
             services.AddSingleton<IValidationAttributeAdapterProvider, LocalizedValidationAttributeAdapterProvider>();
             services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>();
