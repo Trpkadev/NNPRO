@@ -408,261 +408,301 @@ public static class DbInitializer {
 
             await dbContext.SaveChangesAsync(ct);
 
-            // 4. Zápisy studentů do kurzů, postup v lekcích a pokusy o kvízy (po uložení už známe reálná DB Id)
-            var enrollments = dbContext.Set<Enrollment>();
-            var lessonProgresses = dbContext.Set<StudentLessonProgress>();
-            var quizAttempts = dbContext.Set<QuizAttempt>();
-
-            if (student1 is not null)
-            {
-                enrollments.AddRange(
-                    new Enrollment { StudentId = student1.Id, CourseId = csharpCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-7) },
-                    new Enrollment { StudentId = student1.Id, CourseId = aspNetCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-3) },
-                    new Enrollment { StudentId = student1.Id, CourseId = securityCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-1) },
-                    new Enrollment { StudentId = student1.Id, CourseId = sqlCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-12) },
-                    new Enrollment { StudentId = student1.Id, CourseId = gitCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-9) },
-                    new Enrollment { StudentId = student1.Id, CourseId = testingCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-2) }
-                );
-
-                lessonProgresses.AddRange(
-                    new StudentLessonProgress {
-                        StudentId = student1.Id,
-                        LessonId = lessonCsharp1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-6)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student1.Id,
-                        LessonId = lessonCsharp2.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-5)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student1.Id,
-                        LessonId = lessonCsharp3.Id,
-                        IsCompleted = false,
-                        CompletedAtUtc = null
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student1.Id,
-                        LessonId = lessonAsp1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-2)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student1.Id,
-                        LessonId = lessonSql1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-10)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student1.Id,
-                        LessonId = lessonSql2.Id,
-                        IsCompleted = false,
-                        CompletedAtUtc = null
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student1.Id,
-                        LessonId = lessonGit1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-7)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student1.Id,
-                        LessonId = lessonTesting1.Id,
-                        IsCompleted = false,
-                        CompletedAtUtc = null
-                    }
-                );
-
-                // Úspěšný pokus (6/6 bodů = 100 %)
-                var passedAttempt = new QuizAttempt {
-                    QuizId = csharpQuiz.Id,
-                    AttempterId = student1.Id,
-                    StartedAtUtc = DateTime.UtcNow.AddDays(-5).AddMinutes(-8),
-                    SubmittedAtUtc = DateTime.UtcNow.AddDays(-5),
-                    ScorePercent = 100m,
-                    IsPassed = true,
-                    AttempterAnswers = [
-                        new AttempterAnswer {
-                            QuestionId = q1.Id,
-                            SelectedOptionIds = [q1Opt1.Id],
-                            IsFullyCorrect = true,
-                            AwardedPoints = 2
-                        },
-                        new AttempterAnswer {
-                            QuestionId = q2.Id,
-                            SelectedOptionIds = [q2Opt1.Id, q2Opt2.Id],
-                            IsFullyCorrect = true,
-                            AwardedPoints = 3
-                        },
-                        new AttempterAnswer {
-                            QuestionId = q3.Id,
-                            SelectedOptionIds = [q3Opt1.Id],
-                            IsFullyCorrect = true,
-                            AwardedPoints = 1
-                        }
-                    ]
-                };
-
-                // Rozpracovaný (neodevzdaný) pokus
-                var inProgressAttempt = new QuizAttempt {
-                    QuizId = aspQuiz.Id,
-                    AttempterId = student1.Id,
-                    StartedAtUtc = DateTime.UtcNow.AddMinutes(-3),
-                    SubmittedAtUtc = null,
-                    ScorePercent = 0m,
-                    IsPassed = false
-                };
-
-                quizAttempts.AddRange(passedAttempt, inProgressAttempt);
-            }
-
-            if (student2 is not null)
-            {
-                enrollments.AddRange(
-                    new Enrollment { StudentId = student2.Id, CourseId = csharpCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-4) },
-                    new Enrollment { StudentId = student2.Id, CourseId = sqlCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-2) },
-                    new Enrollment { StudentId = student2.Id, CourseId = reactCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-8) },
-                    new Enrollment { StudentId = student2.Id, CourseId = gitCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-6) },
-                    new Enrollment { StudentId = student2.Id, CourseId = algoCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-5) }
-                );
-
-                lessonProgresses.AddRange(
-                    new StudentLessonProgress {
-                        StudentId = student2.Id,
-                        LessonId = lessonCsharp1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-3)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student2.Id,
-                        LessonId = lessonReact1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-6)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student2.Id,
-                        LessonId = lessonReact2.Id,
-                        IsCompleted = false,
-                        CompletedAtUtc = null
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student2.Id,
-                        LessonId = lessonGit1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-4)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student2.Id,
-                        LessonId = lessonAlgo1.Id,
-                        IsCompleted = false,
-                        CompletedAtUtc = null
-                    }
-                );
-
-                // Neúspěšný pokus (1/6 bodů = 16.67 %)
-                var failedAttempt = new QuizAttempt {
-                    QuizId = csharpQuiz.Id,
-                    AttempterId = student2.Id,
-                    StartedAtUtc = DateTime.UtcNow.AddDays(-3).AddMinutes(-5),
-                    SubmittedAtUtc = DateTime.UtcNow.AddDays(-3),
-                    ScorePercent = 16.67m,
-                    IsPassed = false,
-                    AttempterAnswers = [
-                        new AttempterAnswer {
-                            QuestionId = q1.Id,
-                            SelectedOptionIds = [q1Opt2.Id],
-                            IsFullyCorrect = false,
-                            AwardedPoints = 0
-                        },
-                        new AttempterAnswer {
-                            QuestionId = q2.Id,
-                            SelectedOptionIds = [q2Opt1.Id],
-                            IsFullyCorrect = false,
-                            AwardedPoints = 0
-                        },
-                        new AttempterAnswer {
-                            QuestionId = q3.Id,
-                            SelectedOptionIds = [q3Opt1.Id],
-                            IsFullyCorrect = true,
-                            AwardedPoints = 1
-                        }
-                    ]
-                };
-
-                quizAttempts.Add(failedAttempt);
-            }
-
-            if (student3 is not null)
-            {
-                enrollments.AddRange(
-                    new Enrollment { StudentId = student3.Id, CourseId = aspNetCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-11) },
-                    new Enrollment { StudentId = student3.Id, CourseId = testingCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-7) },
-                    new Enrollment { StudentId = student3.Id, CourseId = securityCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-5) },
-                    new Enrollment { StudentId = student3.Id, CourseId = reactCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-3) }
-                );
-
-                lessonProgresses.AddRange(
-                    new StudentLessonProgress {
-                        StudentId = student3.Id,
-                        LessonId = lessonAsp1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-9)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student3.Id,
-                        LessonId = lessonAsp2.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-8)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student3.Id,
-                        LessonId = lessonTesting1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-5)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student3.Id,
-                        LessonId = lessonTesting2.Id,
-                        IsCompleted = false,
-                        CompletedAtUtc = null
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student3.Id,
-                        LessonId = lessonSec1.Id,
-                        IsCompleted = true,
-                        CompletedAtUtc = DateTime.UtcNow.AddDays(-4)
-                    },
-                    new StudentLessonProgress {
-                        StudentId = student3.Id,
-                        LessonId = lessonReact1.Id,
-                        IsCompleted = false,
-                        CompletedAtUtc = null
-                    }
-                );
-
-                quizAttempts.Add(new QuizAttempt {
-                    QuizId = aspQuiz.Id,
-                    AttempterId = student3.Id,
-                    StartedAtUtc = DateTime.UtcNow.AddDays(-6).AddMinutes(-10),
-                    SubmittedAtUtc = DateTime.UtcNow.AddDays(-6),
-                    ScorePercent = 100m,
-                    IsPassed = true,
-                    AttempterAnswers = [
-                        new AttempterAnswer {
-                            QuestionId = qAsp1.Id,
-                            SelectedOptionIds = [qAsp1Opt1.Id],
-                            IsFullyCorrect = true,
-                            AwardedPoints = 2
-                        }
-                    ]
-                });
-            }
-
-            await dbContext.SaveChangesAsync(ct);
+            await SeedStudentActivityAsync(dbContext, student1, student2, student3,
+                new CourseSeedReferences(csharpCourse, aspNetCourse, sqlCourse, reactCourse, gitCourse, securityCourse, algoCourse, testingCourse),
+                new LessonSeedReferences(lessonCsharp1, lessonCsharp2, lessonCsharp3, lessonAsp1, lessonAsp2, lessonSec1, lessonSql1, lessonSql2, lessonReact1, lessonReact2, lessonGit1, lessonGit2, lessonAlgo1, lessonAlgo2, lessonTesting1, lessonTesting2),
+                new QuizSeedReferences(csharpQuiz, aspQuiz, q1, q2, q3, qAsp1, q1Opt1, q1Opt2, q2Opt1, q2Opt2, q3Opt1, qAsp1Opt1),
+                ct);
             await transaction.CommitAsync(ct);
         }, ct);
+    }
+
+    private async static Task SeedStudentActivityAsync(AppDbContext dbContext, User? student1, User? student2, User? student3, CourseSeedReferences courseReferences, LessonSeedReferences lessonReferences, QuizSeedReferences quizReferences, CancellationToken ct)
+    {
+        SeedStudent1Activity(dbContext, student1, courseReferences, lessonReferences, quizReferences);
+        SeedStudent2Activity(dbContext, student2, courseReferences, lessonReferences, quizReferences);
+        SeedStudent3Activity(dbContext, student3, courseReferences, lessonReferences, quizReferences);
+        await dbContext.SaveChangesAsync(ct);
+    }
+
+    private static void SeedStudent1Activity(AppDbContext dbContext, User? student1, CourseSeedReferences courseReferences, LessonSeedReferences lessonReferences, QuizSeedReferences quizReferences)
+    {
+        var (csharpCourse, aspNetCourse, sqlCourse, reactCourse, gitCourse, securityCourse, algoCourse, testingCourse) = courseReferences;
+        var (lessonCsharp1, lessonCsharp2, lessonCsharp3, lessonAsp1, lessonAsp2, lessonSec1, lessonSql1, lessonSql2, lessonReact1, lessonReact2, lessonGit1, lessonGit2, lessonAlgo1, lessonAlgo2, lessonTesting1, lessonTesting2) = lessonReferences;
+        var (csharpQuiz, aspQuiz, q1, q2, q3, qAsp1, q1Opt1, q1Opt2, q2Opt1, q2Opt2, q3Opt1, qAsp1Opt1) = quizReferences;
+
+        var enrollments = dbContext.Set<Enrollment>();
+        var lessonProgresses = dbContext.Set<StudentLessonProgress>();
+        var quizAttempts = dbContext.Set<QuizAttempt>();
+
+        if (student1 is null)
+            return;
+
+        enrollments.AddRange(
+            new Enrollment { StudentId = student1.Id, CourseId = csharpCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-7) },
+            new Enrollment { StudentId = student1.Id, CourseId = aspNetCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-3) },
+            new Enrollment { StudentId = student1.Id, CourseId = securityCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-1) },
+            new Enrollment { StudentId = student1.Id, CourseId = sqlCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-12) },
+            new Enrollment { StudentId = student1.Id, CourseId = gitCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-9) },
+            new Enrollment { StudentId = student1.Id, CourseId = testingCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-2) }
+        );
+
+        lessonProgresses.AddRange(
+            new StudentLessonProgress {
+                StudentId = student1.Id,
+                LessonId = lessonCsharp1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-6)
+            },
+            new StudentLessonProgress {
+                StudentId = student1.Id,
+                LessonId = lessonCsharp2.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-5)
+            },
+            new StudentLessonProgress {
+                StudentId = student1.Id,
+                LessonId = lessonCsharp3.Id,
+                IsCompleted = false,
+                CompletedAtUtc = null
+            },
+            new StudentLessonProgress {
+                StudentId = student1.Id,
+                LessonId = lessonAsp1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-2)
+            },
+            new StudentLessonProgress {
+                StudentId = student1.Id,
+                LessonId = lessonSql1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-10)
+            },
+            new StudentLessonProgress {
+                StudentId = student1.Id,
+                LessonId = lessonSql2.Id,
+                IsCompleted = false,
+                CompletedAtUtc = null
+            },
+            new StudentLessonProgress {
+                StudentId = student1.Id,
+                LessonId = lessonGit1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-7)
+            },
+            new StudentLessonProgress {
+                StudentId = student1.Id,
+                LessonId = lessonTesting1.Id,
+                IsCompleted = false,
+                CompletedAtUtc = null
+            }
+        );
+
+        // Úspěšný pokus (6/6 bodů = 100 %)
+        var passedAttempt = new QuizAttempt {
+            QuizId = csharpQuiz.Id,
+            AttempterId = student1.Id,
+            StartedAtUtc = DateTime.UtcNow.AddDays(-5).AddMinutes(-8),
+            SubmittedAtUtc = DateTime.UtcNow.AddDays(-5),
+            ScorePercent = 100m,
+            IsPassed = true,
+            AttempterAnswers = [
+                new AttempterAnswer {
+                    QuestionId = q1.Id,
+                    SelectedOptionIds = [q1Opt1.Id],
+                    IsFullyCorrect = true,
+                    AwardedPoints = 2
+                },
+                new AttempterAnswer {
+                    QuestionId = q2.Id,
+                    SelectedOptionIds = [q2Opt1.Id, q2Opt2.Id],
+                    IsFullyCorrect = true,
+                    AwardedPoints = 3
+                },
+                new AttempterAnswer {
+                    QuestionId = q3.Id,
+                    SelectedOptionIds = [q3Opt1.Id],
+                    IsFullyCorrect = true,
+                    AwardedPoints = 1
+                }
+            ]
+        };
+
+        // Rozpracovaný (neodevzdaný) pokus
+        var inProgressAttempt = new QuizAttempt {
+            QuizId = aspQuiz.Id,
+            AttempterId = student1.Id,
+            StartedAtUtc = DateTime.UtcNow.AddMinutes(-3),
+            SubmittedAtUtc = null,
+            ScorePercent = 0m,
+            IsPassed = false
+        };
+
+        quizAttempts.AddRange(passedAttempt, inProgressAttempt);
+    }
+
+    private static void SeedStudent2Activity(AppDbContext dbContext, User? student2, CourseSeedReferences courseReferences, LessonSeedReferences lessonReferences, QuizSeedReferences quizReferences)
+    {
+        var (csharpCourse, aspNetCourse, sqlCourse, reactCourse, gitCourse, securityCourse, algoCourse, testingCourse) = courseReferences;
+        var (lessonCsharp1, lessonCsharp2, lessonCsharp3, lessonAsp1, lessonAsp2, lessonSec1, lessonSql1, lessonSql2, lessonReact1, lessonReact2, lessonGit1, lessonGit2, lessonAlgo1, lessonAlgo2, lessonTesting1, lessonTesting2) = lessonReferences;
+        var (csharpQuiz, aspQuiz, q1, q2, q3, qAsp1, q1Opt1, q1Opt2, q2Opt1, q2Opt2, q3Opt1, qAsp1Opt1) = quizReferences;
+
+        var enrollments = dbContext.Set<Enrollment>();
+        var lessonProgresses = dbContext.Set<StudentLessonProgress>();
+        var quizAttempts = dbContext.Set<QuizAttempt>();
+
+        if (student2 is null)
+            return;
+
+        enrollments.AddRange(
+            new Enrollment { StudentId = student2.Id, CourseId = csharpCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-4) },
+            new Enrollment { StudentId = student2.Id, CourseId = sqlCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-2) },
+            new Enrollment { StudentId = student2.Id, CourseId = reactCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-8) },
+            new Enrollment { StudentId = student2.Id, CourseId = gitCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-6) },
+            new Enrollment { StudentId = student2.Id, CourseId = algoCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-5) }
+        );
+
+        lessonProgresses.AddRange(
+            new StudentLessonProgress {
+                StudentId = student2.Id,
+                LessonId = lessonCsharp1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-3)
+            },
+            new StudentLessonProgress {
+                StudentId = student2.Id,
+                LessonId = lessonReact1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-6)
+            },
+            new StudentLessonProgress {
+                StudentId = student2.Id,
+                LessonId = lessonReact2.Id,
+                IsCompleted = false,
+                CompletedAtUtc = null
+            },
+            new StudentLessonProgress {
+                StudentId = student2.Id,
+                LessonId = lessonGit1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-4)
+            },
+            new StudentLessonProgress {
+                StudentId = student2.Id,
+                LessonId = lessonAlgo1.Id,
+                IsCompleted = false,
+                CompletedAtUtc = null
+            }
+        );
+
+        // Neúspěšný pokus (1/6 bodů = 16.67 %)
+        var failedAttempt = new QuizAttempt {
+            QuizId = csharpQuiz.Id,
+            AttempterId = student2.Id,
+            StartedAtUtc = DateTime.UtcNow.AddDays(-3).AddMinutes(-5),
+            SubmittedAtUtc = DateTime.UtcNow.AddDays(-3),
+            ScorePercent = 16.67m,
+            IsPassed = false,
+            AttempterAnswers = [
+                new AttempterAnswer {
+                    QuestionId = q1.Id,
+                    SelectedOptionIds = [q1Opt2.Id],
+                    IsFullyCorrect = false,
+                    AwardedPoints = 0
+                },
+                new AttempterAnswer {
+                    QuestionId = q2.Id,
+                    SelectedOptionIds = [q2Opt1.Id],
+                    IsFullyCorrect = false,
+                    AwardedPoints = 0
+                },
+                new AttempterAnswer {
+                    QuestionId = q3.Id,
+                    SelectedOptionIds = [q3Opt1.Id],
+                    IsFullyCorrect = true,
+                    AwardedPoints = 1
+                }
+            ]
+        };
+
+        quizAttempts.Add(failedAttempt);
+    }
+
+    private static void SeedStudent3Activity(AppDbContext dbContext, User? student3, CourseSeedReferences courseReferences, LessonSeedReferences lessonReferences, QuizSeedReferences quizReferences)
+    {
+        var (csharpCourse, aspNetCourse, sqlCourse, reactCourse, gitCourse, securityCourse, algoCourse, testingCourse) = courseReferences;
+        var (lessonCsharp1, lessonCsharp2, lessonCsharp3, lessonAsp1, lessonAsp2, lessonSec1, lessonSql1, lessonSql2, lessonReact1, lessonReact2, lessonGit1, lessonGit2, lessonAlgo1, lessonAlgo2, lessonTesting1, lessonTesting2) = lessonReferences;
+        var (csharpQuiz, aspQuiz, q1, q2, q3, qAsp1, q1Opt1, q1Opt2, q2Opt1, q2Opt2, q3Opt1, qAsp1Opt1) = quizReferences;
+
+        var enrollments = dbContext.Set<Enrollment>();
+        var lessonProgresses = dbContext.Set<StudentLessonProgress>();
+        var quizAttempts = dbContext.Set<QuizAttempt>();
+
+        if (student3 is null)
+            return;
+
+        enrollments.AddRange(
+            new Enrollment { StudentId = student3.Id, CourseId = aspNetCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-11) },
+            new Enrollment { StudentId = student3.Id, CourseId = testingCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-7) },
+            new Enrollment { StudentId = student3.Id, CourseId = securityCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-5) },
+            new Enrollment { StudentId = student3.Id, CourseId = reactCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-3) }
+        );
+
+        lessonProgresses.AddRange(
+            new StudentLessonProgress {
+                StudentId = student3.Id,
+                LessonId = lessonAsp1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-9)
+            },
+            new StudentLessonProgress {
+                StudentId = student3.Id,
+                LessonId = lessonAsp2.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-8)
+            },
+            new StudentLessonProgress {
+                StudentId = student3.Id,
+                LessonId = lessonTesting1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-5)
+            },
+            new StudentLessonProgress {
+                StudentId = student3.Id,
+                LessonId = lessonTesting2.Id,
+                IsCompleted = false,
+                CompletedAtUtc = null
+            },
+            new StudentLessonProgress {
+                StudentId = student3.Id,
+                LessonId = lessonSec1.Id,
+                IsCompleted = true,
+                CompletedAtUtc = DateTime.UtcNow.AddDays(-4)
+            },
+            new StudentLessonProgress {
+                StudentId = student3.Id,
+                LessonId = lessonReact1.Id,
+                IsCompleted = false,
+                CompletedAtUtc = null
+            }
+        );
+
+        quizAttempts.Add(new QuizAttempt {
+            QuizId = aspQuiz.Id,
+            AttempterId = student3.Id,
+            StartedAtUtc = DateTime.UtcNow.AddDays(-6).AddMinutes(-10),
+            SubmittedAtUtc = DateTime.UtcNow.AddDays(-6),
+            ScorePercent = 100m,
+            IsPassed = true,
+            AttempterAnswers = [
+                new AttempterAnswer {
+                    QuestionId = qAsp1.Id,
+                    SelectedOptionIds = [qAsp1Opt1.Id],
+                    IsFullyCorrect = true,
+                    AwardedPoints = 2
+                }
+            ]
+        });
     }
 
     private async static Task ExecuteWithLockAsync(AppDbContext dbContext, string lockName, Func<Task> action, CancellationToken cancellationToken)
@@ -681,7 +721,7 @@ public static class DbInitializer {
 
                 object? result = await lockCmd.ExecuteScalarAsync(cancellationToken);
                 if (result is null or DBNull || Convert.ToInt32(result) != 1)
-                    throw new TimeoutException($"Nepodařilo se získat databázový zámek '{lockName}'.");
+                    throw new TimeoutException(string.Format(Resources.ErrorDatabaseLockAcquisitionFailed, lockName));
 
                 canUnlockDbMutex = true;
             }
@@ -703,4 +743,46 @@ public static class DbInitializer {
             }
         }
     }
+
+    private sealed record CourseSeedReferences(
+        Course CsharpCourse,
+        Course AspNetCourse,
+        Course SqlCourse,
+        Course ReactCourse,
+        Course GitCourse,
+        Course SecurityCourse,
+        Course AlgoCourse,
+        Course TestingCourse);
+
+    private sealed record LessonSeedReferences(
+        Lesson LessonCsharp1,
+        Lesson LessonCsharp2,
+        Lesson LessonCsharp3,
+        Lesson LessonAsp1,
+        Lesson LessonAsp2,
+        Lesson LessonSec1,
+        Lesson LessonSql1,
+        Lesson LessonSql2,
+        Lesson LessonReact1,
+        Lesson LessonReact2,
+        Lesson LessonGit1,
+        Lesson LessonGit2,
+        Lesson LessonAlgo1,
+        Lesson LessonAlgo2,
+        Lesson LessonTesting1,
+        Lesson LessonTesting2);
+
+    private sealed record QuizSeedReferences(
+        Quiz CsharpQuiz,
+        Quiz AspQuiz,
+        Question Q1,
+        Question Q2,
+        Question Q3,
+        Question QAsp1,
+        AnswerOption Q1Opt1,
+        AnswerOption Q1Opt2,
+        AnswerOption Q2Opt1,
+        AnswerOption Q2Opt2,
+        AnswerOption Q3Opt1,
+        AnswerOption QAsp1Opt1);
 }
