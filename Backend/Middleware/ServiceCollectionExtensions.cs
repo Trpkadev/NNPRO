@@ -210,6 +210,7 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<ISectionService, SectionService>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IAuthHttpContext, AuthHttpContext>();
             services.AddScoped<IRefreshTokenService, RefreshTokenService>();
             services.AddScoped<IAdminSessionService, AdminSessionService>();
             services.AddScoped<IAdminService, AdminService>();
