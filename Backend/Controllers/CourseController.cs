@@ -23,7 +23,6 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
 
     [HttpGet]
     [RequiresPaging]
-    [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Client, VaryByQueryKeys = ["*"])]
     [Authorize(Roles = "Admin")]
     [EndpointSummary("Get all courses")]
     [EndpointDescription("Returns a list of courses including their details and assigned instructors.")]
@@ -126,7 +125,6 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
 
     [HttpGet("thumbnails")]
     [RequiresPaging]
-    [ResponseCache(Duration = 60, Location = ResponseCacheLocation.Client, VaryByQueryKeys = ["*"])]
     [Authorize]
     [EndpointSummary("Get course thumbnails")]
     [EndpointDescription("Returns a lightweight collection of courses for catalog or card display. Supports pagination, text search, description trimming, and sorting.")]

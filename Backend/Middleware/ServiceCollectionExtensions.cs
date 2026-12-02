@@ -97,7 +97,6 @@ public static class ServiceCollectionExtensions {
                 })
                 .AddDataAnnotationsLocalization(options => options.DataAnnotationLocalizerProvider = (_, factory) => factory.Create(typeof(Resources)));
 
-            services.AddResponseCaching(); // TODO: Add [ResponseCache] to public GET endpoints
             services.AddResponseCompression(options => {
                 options.EnableForHttps = true;
                 options.Providers.Add<BrotliCompressionProvider>();

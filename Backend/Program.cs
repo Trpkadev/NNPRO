@@ -31,7 +31,6 @@ app.UseForwardedHeaders();
 app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseResponseCompression();
-app.UseResponseCaching();
 app.UseAuthentication();
 app.UseAuthorization();
 
