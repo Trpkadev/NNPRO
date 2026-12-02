@@ -16,7 +16,9 @@ public static class DbInitializer {
                 ("student", "student@example.com", "student", UserRole.Student),
                 ("instructor", "instructor@example.com", "instructor", UserRole.Instructor),
                 ("student2", "student2@example.com", "student2", UserRole.Student),
-                ("instructor2", "instructor2@example.com", "instructor2", UserRole.Instructor)
+                ("instructor2", "instructor2@example.com", "instructor2", UserRole.Instructor),
+                ("student3", "student3@example.com", "student3", UserRole.Student),
+                ("instructor3", "instructor3@example.com", "instructor3", UserRole.Instructor)
             ];
 
             string[] usernames = [.. defaultUsers.Select(u => u.Username)];
@@ -58,19 +60,21 @@ public static class DbInitializer {
             if (await dbContext.Courses.AnyAsync(ct))
                 return;
 
-            string[] seedUsernames = ["instructor", "instructor2", "student", "student2"];
+            string[] seedUsernames = ["instructor", "instructor2", "instructor3", "student", "student2", "student3"];
             var usersByUsername = await dbContext.Users
                 .Where(u => seedUsernames.AsEnumerable().Contains(u.Username))
                 .ToDictionaryAsync(u => u.Username, ct);
 
             usersByUsername.TryGetValue("instructor", out var instructor1);
             usersByUsername.TryGetValue("instructor2", out var instructor2);
+            usersByUsername.TryGetValue("instructor3", out var instructor3);
             usersByUsername.TryGetValue("student", out var student1);
             usersByUsername.TryGetValue("student2", out var student2);
+            usersByUsername.TryGetValue("student3", out var student3);
 
             List<User> primaryInstructors = instructor1 is not null ? [instructor1] : [];
             var secondaryInstructors = instructor2 is not null ? [instructor2] : primaryInstructors;
-            List<User> bothInstructors = [.. new[] { instructor1, instructor2 }.OfType<User>()];
+            List<User> bothInstructors = [.. new[] { instructor1, instructor2, instructor3 }.OfType<User>()];
 
             // 1. Příprava lekcí a příloh
             var lessonCsharp1 = new Lesson {
@@ -143,6 +147,71 @@ public static class DbInitializer {
                 Order = 1
             };
 
+            var lessonSql1 = new Lesson {
+                Title = "Tabulky, primární klíče a vztahy",
+                Content = "# Relační model\n\nNormalizace dat, primární a cizí klíče, kardinalita vztahů a integrita referencí.",
+                VideoUrl = "https://example.com/videos/sql-relational-model",
+                Order = 1
+            };
+
+            var lessonSql2 = new Lesson {
+                Title = "JOIN dotazy a agregace",
+                Content = "# SQL dotazy\n\nPorovnání INNER, LEFT a RIGHT JOIN. Praktické použití `GROUP BY`, `HAVING`, `COUNT` a `SUM`.",
+                Order = 2
+            };
+
+            var lessonReact1 = new Lesson {
+                Title = "Komponenty, props a stav",
+                Content = "# React základy\n\nFunkční komponenty, jednosměrné předávání dat a lokální stav pomocí hooku `useState`.",
+                VideoUrl = "https://example.com/videos/react-components",
+                Order = 1
+            };
+
+            var lessonReact2 = new Lesson {
+                Title = "Efekty, formuláře a validace",
+                Content = "# Interaktivní UI\n\nPoužití `useEffect`, řízené formuláře a validace vstupu s TypeScript typy.",
+                Order = 2
+            };
+
+            var lessonGit1 = new Lesson {
+                Title = "Commity, větve a merge",
+                Content = "# Git workflow\n\nVytvoření větve, atomické commity, merge a řešení běžných konfliktů.",
+                VideoUrl = "https://example.com/videos/git-workflow",
+                Order = 1
+            };
+
+            var lessonGit2 = new Lesson {
+                Title = "Pull requesty a code review",
+                Content = "# Týmová spolupráce\n\nJak připravit kvalitní pull request, reagovat na review a uchovávat čistou historii.",
+                Order = 2
+            };
+
+            var lessonAlgo1 = new Lesson {
+                Title = "Časová složitost a Big O",
+                Content = "# Analýza algoritmů\n\nRozdíl mezi časovou složitostí v průměrném a nejhorším případě.",
+                VideoUrl = "https://example.com/videos/big-o",
+                Order = 1
+            };
+
+            var lessonAlgo2 = new Lesson {
+                Title = "Stromy, grafy a rekurze",
+                Content = "# Datové struktury\n\nPrůchod stromem, depth-first search, breadth-first search a typické chyby rekurze.",
+                Order = 2
+            };
+
+            var lessonTesting1 = new Lesson {
+                Title = "Unit testy a Arrange-Act-Assert",
+                Content = "# Testování .NET\n\nNávrh malé, izolované jednotky testu podle vzoru Arrange-Act-Assert.",
+                VideoUrl = "https://example.com/videos/dotnet-unit-tests",
+                Order = 1
+            };
+
+            var lessonTesting2 = new Lesson {
+                Title = "Integrační testy a WebApplicationFactory",
+                Content = "# End-to-end testování API\n\nSpuštění API hostu, izolovaná databáze a ověření HTTP kontraktu.",
+                Order = 2
+            };
+
             // 2. Příprava kvízů, otázek a možností odpovědí
             var q1Opt1 = new AnswerOption { Text = "decimal", IsCorrect = true };
             var q1Opt2 = new AnswerOption { Text = "float", IsCorrect = false };
@@ -211,7 +280,7 @@ public static class DbInitializer {
             // 3. Kurzy se sekcemi a přiřazenými instruktory
             var csharpCourse = new Course {
                 Title = "Základy programování v C#",
-                Description = "Praktický úvod do proměnných, podmínek, cyklů, metod a objektově orientovaného programování v jazyce C#. Nakopíruju to podruhý protože potřebuju strašně dlouhý string, moc děkujeme za pochopení. Praktický úvod do proměnných, podmínek, cyklů, metod a objektově orientovaného programování v jazyce C#.",
+                Description = "Praktický úvod do proměnných, podmínek, cyklů, metod a objektově orientovaného programování v jazyce C#.",
                 Instructors = bothInstructors,
                 Sections = [
                     new Section {
@@ -250,19 +319,40 @@ public static class DbInitializer {
             var sqlCourse = new Course {
                 Title = "Databáze a SQL pro vývojáře",
                 Description = "Kurz pokrývá návrh relačních databází, SQL dotazy, vazby mezi tabulkami, indexy a základní optimalizaci.",
-                Instructors = secondaryInstructors
+                Instructors = secondaryInstructors,
+                Sections = [
+                    new Section {
+                        Title = "Relační model a SQL základy",
+                        Order = 1,
+                        Lessons = [lessonSql1, lessonSql2]
+                    }
+                ]
             };
 
             var reactCourse = new Course {
                 Title = "Frontend s Reactem a TypeScriptem",
                 Description = "Vytvořte moderní webovou aplikaci s Reactem, komponentami, stavem, routováním a typovou kontrolou v TypeScriptu.",
-                Instructors = secondaryInstructors
+                Instructors = secondaryInstructors,
+                Sections = [
+                    new Section {
+                        Title = "Komponenty a interaktivní UI",
+                        Order = 1,
+                        Lessons = [lessonReact1, lessonReact2]
+                    }
+                ]
             };
 
             var gitCourse = new Course {
                 Title = "Git a týmová spolupráce",
                 Description = "Od základních příkazů Gitu až po práci s větvemi, pull requesty, řešením konfliktů a code review.",
-                Instructors = primaryInstructors
+                Instructors = bothInstructors,
+                Sections = [
+                    new Section {
+                        Title = "Workflow pro jednotlivce i tým",
+                        Order = 1,
+                        Lessons = [lessonGit1, lessonGit2]
+                    }
+                ]
             };
 
             var securityCourse = new Course {
@@ -282,13 +372,27 @@ public static class DbInitializer {
             var algoCourse = new Course {
                 Title = "Algoritmy a datové struktury",
                 Description = "Pochopte principy třídění, vyhledávání, rekurze, stromů a grafů s důrazem na časovou a paměťovou složitost.",
-                Instructors = primaryInstructors
+                Instructors = primaryInstructors,
+                Sections = [
+                    new Section {
+                        Title = "Analýza a základní datové struktury",
+                        Order = 1,
+                        Lessons = [lessonAlgo1, lessonAlgo2]
+                    }
+                ]
             };
 
             var testingCourse = new Course {
                 Title = "Automatizované testování v .NET",
                 Description = "Praktický kurz unit testů, integračních testů, mockování závislostí a testování webových endpointů.",
-                Instructors = secondaryInstructors
+                Instructors = bothInstructors,
+                Sections = [
+                    new Section {
+                        Title = "Testovací strategie",
+                        Order = 1,
+                        Lessons = [lessonTesting1, lessonTesting2]
+                    }
+                ]
             };
 
             dbContext.Courses.AddRange(
@@ -314,7 +418,10 @@ public static class DbInitializer {
                 enrollments.AddRange(
                     new Enrollment { StudentId = student1.Id, CourseId = csharpCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-7) },
                     new Enrollment { StudentId = student1.Id, CourseId = aspNetCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-3) },
-                    new Enrollment { StudentId = student1.Id, CourseId = securityCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-1) }
+                    new Enrollment { StudentId = student1.Id, CourseId = securityCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-1) },
+                    new Enrollment { StudentId = student1.Id, CourseId = sqlCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-12) },
+                    new Enrollment { StudentId = student1.Id, CourseId = gitCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-9) },
+                    new Enrollment { StudentId = student1.Id, CourseId = testingCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-2) }
                 );
 
                 lessonProgresses.AddRange(
@@ -341,6 +448,30 @@ public static class DbInitializer {
                         LessonId = lessonAsp1.Id,
                         IsCompleted = true,
                         CompletedAtUtc = DateTime.UtcNow.AddDays(-2)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student1.Id,
+                        LessonId = lessonSql1.Id,
+                        IsCompleted = true,
+                        CompletedAtUtc = DateTime.UtcNow.AddDays(-10)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student1.Id,
+                        LessonId = lessonSql2.Id,
+                        IsCompleted = false,
+                        CompletedAtUtc = null
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student1.Id,
+                        LessonId = lessonGit1.Id,
+                        IsCompleted = true,
+                        CompletedAtUtc = DateTime.UtcNow.AddDays(-7)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student1.Id,
+                        LessonId = lessonTesting1.Id,
+                        IsCompleted = false,
+                        CompletedAtUtc = null
                     }
                 );
 
@@ -391,15 +522,42 @@ public static class DbInitializer {
             {
                 enrollments.AddRange(
                     new Enrollment { StudentId = student2.Id, CourseId = csharpCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-4) },
-                    new Enrollment { StudentId = student2.Id, CourseId = sqlCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-2) }
+                    new Enrollment { StudentId = student2.Id, CourseId = sqlCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-2) },
+                    new Enrollment { StudentId = student2.Id, CourseId = reactCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-8) },
+                    new Enrollment { StudentId = student2.Id, CourseId = gitCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-6) },
+                    new Enrollment { StudentId = student2.Id, CourseId = algoCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-5) }
                 );
 
-                lessonProgresses.Add(
+                lessonProgresses.AddRange(
                     new StudentLessonProgress {
                         StudentId = student2.Id,
                         LessonId = lessonCsharp1.Id,
                         IsCompleted = true,
                         CompletedAtUtc = DateTime.UtcNow.AddDays(-3)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student2.Id,
+                        LessonId = lessonReact1.Id,
+                        IsCompleted = true,
+                        CompletedAtUtc = DateTime.UtcNow.AddDays(-6)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student2.Id,
+                        LessonId = lessonReact2.Id,
+                        IsCompleted = false,
+                        CompletedAtUtc = null
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student2.Id,
+                        LessonId = lessonGit1.Id,
+                        IsCompleted = true,
+                        CompletedAtUtc = DateTime.UtcNow.AddDays(-4)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student2.Id,
+                        LessonId = lessonAlgo1.Id,
+                        IsCompleted = false,
+                        CompletedAtUtc = null
                     }
                 );
 
@@ -434,6 +592,72 @@ public static class DbInitializer {
                 };
 
                 quizAttempts.Add(failedAttempt);
+            }
+
+            if (student3 is not null)
+            {
+                enrollments.AddRange(
+                    new Enrollment { StudentId = student3.Id, CourseId = aspNetCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-11) },
+                    new Enrollment { StudentId = student3.Id, CourseId = testingCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-7) },
+                    new Enrollment { StudentId = student3.Id, CourseId = securityCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-5) },
+                    new Enrollment { StudentId = student3.Id, CourseId = reactCourse.Id, EnrolledAtUtc = DateTime.UtcNow.AddDays(-3) }
+                );
+
+                lessonProgresses.AddRange(
+                    new StudentLessonProgress {
+                        StudentId = student3.Id,
+                        LessonId = lessonAsp1.Id,
+                        IsCompleted = true,
+                        CompletedAtUtc = DateTime.UtcNow.AddDays(-9)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student3.Id,
+                        LessonId = lessonAsp2.Id,
+                        IsCompleted = true,
+                        CompletedAtUtc = DateTime.UtcNow.AddDays(-8)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student3.Id,
+                        LessonId = lessonTesting1.Id,
+                        IsCompleted = true,
+                        CompletedAtUtc = DateTime.UtcNow.AddDays(-5)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student3.Id,
+                        LessonId = lessonTesting2.Id,
+                        IsCompleted = false,
+                        CompletedAtUtc = null
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student3.Id,
+                        LessonId = lessonSec1.Id,
+                        IsCompleted = true,
+                        CompletedAtUtc = DateTime.UtcNow.AddDays(-4)
+                    },
+                    new StudentLessonProgress {
+                        StudentId = student3.Id,
+                        LessonId = lessonReact1.Id,
+                        IsCompleted = false,
+                        CompletedAtUtc = null
+                    }
+                );
+
+                quizAttempts.Add(new QuizAttempt {
+                    QuizId = aspQuiz.Id,
+                    AttempterId = student3.Id,
+                    StartedAtUtc = DateTime.UtcNow.AddDays(-6).AddMinutes(-10),
+                    SubmittedAtUtc = DateTime.UtcNow.AddDays(-6),
+                    ScorePercent = 100m,
+                    IsPassed = true,
+                    AttempterAnswers = [
+                        new AttempterAnswer {
+                            QuestionId = qAsp1.Id,
+                            SelectedOptionIds = [qAsp1Opt1.Id],
+                            IsFullyCorrect = true,
+                            AwardedPoints = 2
+                        }
+                    ]
+                });
             }
 
             await dbContext.SaveChangesAsync(ct);
