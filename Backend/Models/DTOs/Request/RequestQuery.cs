@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using Backend.Extensions;
 using Backend.Models.DTOs.Response;
 using Microsoft.AspNetCore.Mvc;

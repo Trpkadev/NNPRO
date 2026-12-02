@@ -1,19 +1,30 @@
-﻿CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory`
+CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory`
 (
-    `MigrationId`    varchar(150) CHARACTER SET utf8mb4 NOT NULL,
-    `ProductVersion` varchar(32) CHARACTER SET utf8mb4  NOT NULL,
-    CONSTRAINT `PK___EFMigrationsHistory` PRIMARY KEY (`MigrationId`)
-) CHARACTER SET = utf8mb4;
+    `MigrationId`
+    varchar
+(
+    150
+) CHARACTER SET utf8mb4 NOT NULL,
+    `ProductVersion` varchar
+(
+    32
+) CHARACTER SET utf8mb4 NOT NULL,
+    CONSTRAINT `PK___EFMigrationsHistory` PRIMARY KEY
+(
+    `MigrationId`
+)
+    ) CHARACTER SET = utf8mb4;
 
 START TRANSACTION;
-ALTER DATABASE CHARACTER SET utf8mb4;
+ALTER
+DATABASE CHARACTER SET utf8mb4;
 
 CREATE TABLE `Courses`
 (
     `Id`          int unsigned                        NOT NULL AUTO_INCREMENT,
     `Title`       varchar(128) CHARACTER SET utf8mb4  NOT NULL,
     `Description` varchar(1024) CHARACTER SET utf8mb4 NOT NULL,
-    `AccessKey`   varchar(128) CHARACTER SET utf8mb4  NULL,
+    `AccessKey`   varchar(128) CHARACTER SET utf8mb4 NULL,
     CONSTRAINT `PK_Courses` PRIMARY KEY (`Id`)
 ) CHARACTER SET = utf8mb4;
 
@@ -105,8 +116,8 @@ CREATE TABLE `LessonAttachments`
     `Id`          int unsigned                        NOT NULL AUTO_INCREMENT,
     `FileName`    varchar(256) CHARACTER SET utf8mb4  NOT NULL,
     `Url`         varchar(2048) CHARACTER SET utf8mb4 NOT NULL,
-    `ContentType` varchar(100) CHARACTER SET utf8mb4  NULL,
-    `SizeBytes`   bigint                              NULL,
+    `ContentType` varchar(100) CHARACTER SET utf8mb4 NULL,
+    `SizeBytes`   bigint NULL,
     `LessonId`    int unsigned                        NOT NULL,
     CONSTRAINT `PK_LessonAttachments` PRIMARY KEY (`Id`),
     CONSTRAINT `FK_LessonAttachments_Lessons_LessonId` FOREIGN KEY (`LessonId`) REFERENCES `Lessons` (`Id`) ON DELETE CASCADE
@@ -224,22 +235,22 @@ ALTER TABLE `Users`
     MODIFY COLUMN `Role` tinyint unsigned NOT NULL;
 
 ALTER TABLE `RefreshTokens`
-    MODIFY COLUMN `TokenHash` varchar(64) CHARACTER SET utf8mb4 NOT NULL;
+    MODIFY COLUMN `TokenHash` varchar (64) CHARACTER SET utf8mb4 NOT NULL;
 
 ALTER TABLE `RefreshTokens`
-    MODIFY COLUMN `RevokedByIp` varchar(45) CHARACTER SET utf8mb4 NULL;
+    MODIFY COLUMN `RevokedByIp` varchar (45) CHARACTER SET utf8mb4 NULL;
 
 ALTER TABLE `RefreshTokens`
-    MODIFY COLUMN `ReplacedByTokenHash` varchar(64) CHARACTER SET utf8mb4 NULL;
+    MODIFY COLUMN `ReplacedByTokenHash` varchar (64) CHARACTER SET utf8mb4 NULL;
 
 ALTER TABLE `RefreshTokens`
-    MODIFY COLUMN `ReasonRevoked` varchar(128) CHARACTER SET utf8mb4 NULL;
+    MODIFY COLUMN `ReasonRevoked` varchar (128) CHARACTER SET utf8mb4 NULL;
 
 ALTER TABLE `RefreshTokens`
-    MODIFY COLUMN `JwtId` varchar(32) CHARACTER SET utf8mb4 NOT NULL;
+    MODIFY COLUMN `JwtId` varchar (32) CHARACTER SET utf8mb4 NOT NULL;
 
 ALTER TABLE `RefreshTokens`
-    MODIFY COLUMN `CreatedByIp` varchar(45) CHARACTER SET utf8mb4 NULL;
+    MODIFY COLUMN `CreatedByIp` varchar (45) CHARACTER SET utf8mb4 NULL;
 
 ALTER TABLE `RefreshTokens`
     ADD `DeviceName` varchar(100) CHARACTER SET utf8mb4 NULL;
@@ -267,8 +278,8 @@ ALTER TABLE `RefreshTokens`
 UPDATE `RefreshTokens`
 SET `AccessTokenExpiresAtUtc` = `ExpiresAtUtc`
 WHERE `AccessTokenExpiresAtUtc` IS NULL
-
-INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
+    INSERT
+INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
 VALUES ('20261110223549_StoreAccessTokenExpiration', '10.0.15');
 
 COMMIT;
@@ -283,7 +294,8 @@ WHERE `SelectedOptionIdsJson` IS NOT NULL
   AND `SelectedOptionIdsJson` <> '';
 
 ALTER TABLE `StudentAnswers`
-    DROP COLUMN `SelectedOptionIdsJson`;
+DROP
+COLUMN `SelectedOptionIdsJson`;
 
 INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
 VALUES ('20261122172914_RemoveJsonFromAnswers', '10.0.15');

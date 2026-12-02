@@ -1,4 +1,4 @@
-﻿namespace Backend.Models.Entities;
+namespace Backend.Models.Entities;
 
 public class Enrollment {
     public uint Id { get; set; }

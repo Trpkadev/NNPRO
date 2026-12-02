@@ -1,4 +1,4 @@
-﻿FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine3.24 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine3.24 AS base
 WORKDIR /app
 EXPOSE 8080
 

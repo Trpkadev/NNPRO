@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -12,10 +12,7 @@ namespace Backend.Extensions;
 public static class QueryableExtensions {
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> PropertyCache = new();
 
-    private static IReadOnlyDictionary<string, PropertyInfo> GetProperties(Type type) =>
-        PropertyCache.GetOrAdd(type, static key => key
-            .GetProperties(BindingFlags.Instance | BindingFlags.Public)
-            .ToDictionary(property => property.Name, property => property, StringComparer.OrdinalIgnoreCase));
+    private static IReadOnlyDictionary<string, PropertyInfo> GetProperties(Type type) => PropertyCache.GetOrAdd(type, static key => key.GetProperties(BindingFlags.Instance | BindingFlags.Public).ToDictionary(property => property.Name, property => property, StringComparer.OrdinalIgnoreCase));
 
     private static IQueryable<T> OrderByProperty<T>(this IQueryable<T> source, string? propertyName, bool? descending)
     {

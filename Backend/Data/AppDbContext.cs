@@ -1,4 +1,4 @@
-﻿using Backend.Models.Entities;
+using Backend.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Data;

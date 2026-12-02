@@ -1,7 +1,8 @@
 using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
-using Backend.Services.Interfaces;
+using Backend.Services.Collaborators.Interfaces;
+using Backend.Services.UseCases.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
