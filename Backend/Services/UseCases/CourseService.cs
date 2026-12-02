@@ -15,25 +15,21 @@ public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginatio
     public async Task<CourseResponseDto> GetByIdAsync(uint id, CancellationToken ct)
     {
         var course = await db.Courses.AsNoTracking()
-            .Join(db.Users.AsNoTracking(), course => currentUser.Id, user => user.Id, (course, user) => new {
-                Course = course,
-                user.Role
+            .Where(candidate => candidate.Id == id)
+            .Select(candidate => new {
+                candidate.Id,
+                candidate.Title,
+                candidate.Description
             })
-            .Where(result => result.Course.Id == id)
-            .Select(result => new CourseResponseDto(result.Course.Id, result.Course.Title, result.Course.Description,
-                result.Role == UserRole.Admin
-                || result.Role == UserRole.Instructor && result.Course.Instructors.Any(instructor => instructor.Id == currentUser.Id)
-                || result.Role == UserRole.Student && db.Enrollments.Any(enrollment => enrollment.CourseId == result.Course.Id && enrollment.StudentId == currentUser.Id)))
             .FirstOrDefaultAsync(ct);
-
-        if (course is not null)
-            return course;
 
         var authorization = await courseAuthorization.CheckAccessAsync(id, ct);
         if (authorization == CourseAuthorizationResult.UserNotFound)
             throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        if (course is null || authorization == CourseAuthorizationResult.CourseNotFound)
+            throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
-        throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
+        return new CourseResponseDto(course.Id, course.Title, course.Description, authorization == CourseAuthorizationResult.Allowed);
     }
 
     public async Task<(CourseResponseDto[] Courses, Metadata Metadata)> GetAsync(RequestQuery requestDto, CancellationToken ct)

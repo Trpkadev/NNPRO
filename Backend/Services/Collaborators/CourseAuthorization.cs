@@ -9,55 +9,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.Services.Collaborators;
 
 public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUser, ILogger<CourseAuthorization> logger) : ICourseAuthorization {
-    public Task<CourseAuthorizationResult> CheckAccessAsync(uint courseId, CancellationToken ct) => CheckCourseAuthorizationAsync(courseId, true, ct);
+    public Task<CourseAuthorizationResult> CheckAccessAsync(uint courseId, CancellationToken ct) => CheckCourseAuthorizationAsync(courseId, false, ct);
 
-    public Task<CourseAuthorizationResult> CheckManageAsync(uint courseId, CancellationToken ct) => CheckCourseAuthorizationAsync(courseId, false, ct);
+    public Task<CourseAuthorizationResult> CheckManageAsync(uint courseId, CancellationToken ct) => CheckCourseAuthorizationAsync(courseId, true, ct);
 
-    public async Task EnsureCanAccessAsync(uint courseId, CancellationToken ct)
-    {
-        var result = await CheckAccessAsync(courseId, ct);
-        switch (result)
-        {
-            case CourseAuthorizationResult.UserNotFound:
-                throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+    public Task EnsureCanAccessAsync(uint courseId, CancellationToken ct) => EnsureCoursePermissionAsync(courseId, false, ct);
 
-            case CourseAuthorizationResult.CourseNotFound:
-                throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
-
-            case CourseAuthorizationResult.Forbidden:
-                logger.CourseAccessDenied(currentUser.Id, courseId);
-                throw ServiceException.Forbidden(Resources.ErrorCourseAccessDenied);
-
-            case CourseAuthorizationResult.Allowed:
-                return;
-
-            default:
-                throw new ArgumentOutOfRangeException(nameof(courseId), courseId, Resources.ErrorUnexpectedCourseAccessAuthorizationResult);
-        }
-    }
-
-    public async Task EnsureCanManageAsync(uint courseId, CancellationToken ct)
-    {
-        var result = await CheckManageAsync(courseId, ct);
-        switch (result)
-        {
-            case CourseAuthorizationResult.UserNotFound:
-                throw ServiceException.NotFound(Resources.ErrorUserNotFound);
-
-            case CourseAuthorizationResult.CourseNotFound:
-                throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
-
-            case CourseAuthorizationResult.Forbidden:
-                logger.CourseManagementDenied(currentUser.Id, courseId);
-                throw ServiceException.Forbidden(Resources.ErrorCourseManagementForbidden);
-
-            case CourseAuthorizationResult.Allowed:
-                return;
-
-            default:
-                throw new ArgumentOutOfRangeException(nameof(courseId), courseId, Resources.ErrorUnexpectedCourseManagementAuthorizationResult);
-        }
-    }
+    public Task EnsureCanManageAsync(uint courseId, CancellationToken ct) => EnsureCoursePermissionAsync(courseId, true, ct);
 
     public Task EnsureCanAccessSectionAsync(uint sectionId, CancellationToken ct)
     {
@@ -123,15 +81,15 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
             throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
     }
 
-    private async Task<CourseAuthorizationResult> CheckCourseAuthorizationAsync(uint courseId, bool allowStudentAccess, CancellationToken ct)
+    private async Task<CourseAuthorizationResult> CheckCourseAuthorizationAsync(uint courseId, bool canManage, CancellationToken ct)
     {
         var check = await db.Users.AsNoTracking()
             .Where(user => user.Id == currentUser.Id)
             .Select(user => new {
+                user.Role,
                 CourseExists = db.Courses.Any(course => course.Id == courseId),
-                HasPermission = user.Role == UserRole.Admin
-                                || user.Role == UserRole.Instructor && db.Courses.Any(course => course.Id == courseId && course.Instructors.Any(instructor => instructor.Id == currentUser.Id))
-                                || allowStudentAccess && user.Role == UserRole.Student && db.Enrollments.Any(enrollment => enrollment.CourseId == courseId && enrollment.StudentId == currentUser.Id)
+                IsInstructor = db.Courses.Any(course => course.Id == courseId && course.Instructors.Any(instructor => instructor.Id == currentUser.Id)),
+                IsEnrolledStudent = db.Enrollments.Any(enrollment => enrollment.CourseId == courseId && enrollment.StudentId == currentUser.Id)
             })
             .FirstOrDefaultAsync(ct);
 
@@ -140,7 +98,9 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
         if (!check.CourseExists)
             return CourseAuthorizationResult.CourseNotFound;
 
-        return check.HasPermission ? CourseAuthorizationResult.Allowed : CourseAuthorizationResult.Forbidden;
+        return HasPermission(check.Role, check.IsInstructor, check.IsEnrolledStudent, canManage)
+            ? CourseAuthorizationResult.Allowed
+            : CourseAuthorizationResult.Forbidden;
     }
 
     private async Task EnsureCanAccessResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, CancellationToken ct) => await EnsureCanResourceAsync(courseIdQuery, notFoundMessage, false, ct);
@@ -169,12 +129,7 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
         if (!check.CourseExists || check.CourseId is null)
             throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
-        bool isAdmin = check.Role == UserRole.Admin;
-        bool isManagingInstructor = check.Role == UserRole.Instructor && check.IsInstructor;
-        bool isEnrolledStudent = check.Role == UserRole.Student && check.IsEnrolledStudent;
-        bool hasPermission = isAdmin || isManagingInstructor || !canManage && isEnrolledStudent;
-
-        if (hasPermission)
+        if (HasPermission(check.Role, check.IsInstructor, check.IsEnrolledStudent, canManage))
             return;
 
         if (canManage)
@@ -186,4 +141,44 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
         logger.CourseAccessDenied(currentUser.Id, check.CourseId.Value);
         throw ServiceException.Forbidden(Resources.ErrorCourseAccessDenied);
     }
+
+    private async Task EnsureCoursePermissionAsync(uint courseId, bool canManage, CancellationToken ct)
+    {
+        var result = canManage
+            ? await CheckManageAsync(courseId, ct)
+            : await CheckAccessAsync(courseId, ct);
+
+        switch (result)
+        {
+            case CourseAuthorizationResult.UserNotFound:
+                throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+            case CourseAuthorizationResult.CourseNotFound:
+                throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
+
+            case CourseAuthorizationResult.Forbidden:
+                if (canManage)
+                {
+                    logger.CourseManagementDenied(currentUser.Id, courseId);
+                    throw ServiceException.Forbidden(Resources.ErrorCourseManagementForbidden);
+                }
+
+                logger.CourseAccessDenied(currentUser.Id, courseId);
+                throw ServiceException.Forbidden(Resources.ErrorCourseAccessDenied);
+
+            case CourseAuthorizationResult.Allowed:
+                return;
+
+            default:
+                string errorMessage = canManage
+                    ? Resources.ErrorUnexpectedCourseManagementAuthorizationResult
+                    : Resources.ErrorUnexpectedCourseAccessAuthorizationResult;
+                throw new ArgumentOutOfRangeException(nameof(courseId), courseId, errorMessage);
+        }
+    }
+
+    private static bool HasPermission(UserRole? role, bool isInstructor, bool isEnrolledStudent, bool canManage) =>
+        role == UserRole.Admin
+        || role == UserRole.Instructor && isInstructor
+        || !canManage && role == UserRole.Student && isEnrolledStudent;
 }
