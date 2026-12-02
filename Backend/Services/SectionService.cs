@@ -1,3 +1,4 @@
+using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
 using Backend.Logging;
@@ -9,10 +10,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class SectionService(ServiceContext<SectionService> ctx) : ISectionService {
+public class SectionService(
+    AppDbContext db,
+    ICurrentUser currentUser,
+    IPaginationPolicy paginationPolicy,
+    ILogger<SectionService> logger) : ISectionService {
     public async Task<SectionResponseDto> GetByIdAsync(uint sectionId, CancellationToken ct)
     {
-        var section = await ctx.Db.Sections.AsNoTracking()
+        var section = await db.Sections.AsNoTracking()
                           .Where(candidate => candidate.Id == sectionId)
                           .Select(candidate => new {
                               candidate.Id,
@@ -23,96 +28,97 @@ public class SectionService(ServiceContext<SectionService> ctx) : ISectionServic
                           .FirstOrDefaultAsync(ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(db, section.CourseId, currentUser.Id, logger, ct);
         return new SectionResponseDto(section.Id, section.Title, section.Order, section.CourseId);
     }
 
     public async Task<(LessonResponseWrapperDto Lessons, Metadata Metadata)> GetLessonsAsync(uint sectionId, RequestQuery request, CancellationToken ct)
     {
-        uint courseId = await ctx.Db.Sections.AsNoTracking()
+        uint courseId = await db.Sections.AsNoTracking()
                             .Where(s => s.Id == sectionId)
                             .Select(s => (uint?)s.CourseId)
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(db, courseId, currentUser.Id, logger, ct);
 
-        var (lessons, metadata) = await ctx.Db.Lessons.AsNoTracking()
+        var (lessons, metadata) = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.SectionId == sectionId)
             .OrderBy(lesson => lesson.Order)
             .ThenBy(lesson => lesson.Id)
             .Select(lesson => new LessonResponseDto(lesson.Id, lesson.Title, lesson.Content, lesson.VideoUrl, lesson.Order, lesson.SectionId))
-            .ToPagedResultAsync(request, ctx.MaxUnpagedItems, ct);
+            .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        uint completedLessons = (uint)await ctx.Db.StudentLessonProgresses.AsNoTracking()
-            .Where(progress => progress.StudentId == ctx.AuthUserId && progress.IsCompleted && progress.Lesson.SectionId == sectionId)
+        uint completedLessons = (uint)await db.StudentLessonProgresses.AsNoTracking()
+            .Where(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.SectionId == sectionId)
             .CountAsync(ct);
 
-        return (new LessonResponseWrapperDto(lessons, (uint)lessons.Length, completedLessons), new Metadata(metadata, request));
+        uint totalLessons = (uint)metadata.TotalItems;
+        return (new LessonResponseWrapperDto(lessons, totalLessons, completedLessons), new Metadata(metadata, request));
     }
 
     public async Task<(QuizResponseDto[] Quizzes, Metadata Metadata)> GetQuizzesAsync(uint sectionId, RequestQuery request, CancellationToken ct)
     {
-        uint courseId = await ctx.Db.Sections.AsNoTracking()
+        uint courseId = await db.Sections.AsNoTracking()
                             .Where(s => s.Id == sectionId)
                             .Select(s => (uint?)s.CourseId)
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(db, courseId, currentUser.Id, logger, ct);
 
-        var (quizzes, metadata) = await ctx.Db.Quizzes.AsNoTracking()
+        var (quizzes, metadata) = await db.Quizzes.AsNoTracking()
             .Where(quiz => quiz.SectionId == sectionId)
             .OrderBy(quiz => quiz.Id)
             .Select(quiz => new QuizResponseDto(quiz.Id, quiz.Title, quiz.MaxAttempts, quiz.TimeLimitSeconds, quiz.PassingThresholdPercent, quiz.SectionId))
-            .ToPagedResultAsync(request, ctx.MaxUnpagedItems, ct);
+            .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
         return (quizzes, new Metadata(metadata, request));
     }
 
     public async Task<uint> CreateAsync(CreateSectionRequestDto request, CancellationToken ct)
     {
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(db, request.CourseId, currentUser.Id, logger, ct);
         Section section = new() {
             Title = request.Title,
             Order = request.Order,
             CourseId = request.CourseId
         };
-        ctx.Db.Sections.Add(section);
-        await ctx.Db.SaveChangesAsync(ct);
+        db.Sections.Add(section);
+        await db.SaveChangesAsync(ct);
 
-        ctx.Logger.SectionCreated(ctx.AuthUserId, section.Id, section.CourseId);
+        logger.SectionCreated(currentUser.Id, section.Id, section.CourseId);
         return section.Id;
     }
 
     public async Task UpdateAsync(uint sectionId, CreateSectionRequestDto request, CancellationToken ct)
     {
-        var section = await ctx.Db.Sections.FirstOrDefaultAsync(candidate => candidate.Id == sectionId, ct)
+        var section = await db.Sections.FirstOrDefaultAsync(candidate => candidate.Id == sectionId, ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(db, section.CourseId, currentUser.Id, logger, ct);
         if (section.CourseId != request.CourseId)
-            await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, request.CourseId, ctx.AuthUserId, ctx.Logger, ct);
+            await CourseAuthorization.EnsureCanManageCourseAsync(db, request.CourseId, currentUser.Id, logger, ct);
 
         section.Title = request.Title;
         section.Order = request.Order;
         section.CourseId = request.CourseId;
-        await ctx.Db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(ct);
 
-        ctx.Logger.SectionUpdated(ctx.AuthUserId, section.Id, section.CourseId);
+        logger.SectionUpdated(currentUser.Id, section.Id, section.CourseId);
     }
 
     public async Task DeleteAsync(uint sectionId, CancellationToken ct)
     {
-        var section = await ctx.Db.Sections.AsNoTracking()
+        var section = await db.Sections.AsNoTracking()
                           .Where(candidate => candidate.Id == sectionId)
                           .Select(candidate => new { candidate.Id, candidate.CourseId })
                           .FirstOrDefaultAsync(ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, section.CourseId, ctx.AuthUserId, ctx.Logger, ct);
-        await ctx.Db.Sections.Where(candidate => candidate.Id == sectionId).ExecuteDeleteAsync(ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(db, section.CourseId, currentUser.Id, logger, ct);
+        await db.Sections.Where(candidate => candidate.Id == sectionId).ExecuteDeleteAsync(ct);
 
-        ctx.Logger.SectionDeleted(ctx.AuthUserId, section.Id, section.CourseId);
+        logger.SectionDeleted(currentUser.Id, section.Id, section.CourseId);
     }
 }

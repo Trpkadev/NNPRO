@@ -11,7 +11,7 @@ public class QuizAttempt : IValidatableObject {
     public uint AttempterId { get; set; }
     public User Attempter { get; set; } = null!;
 
-    public DateTime StartedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime StartedAtUtc { get; set; }
     public DateTime? SubmittedAtUtc { get; set; }
 
     [Range(0, 100)]

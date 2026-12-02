@@ -1,3 +1,4 @@
+using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
 using Backend.Logging;
@@ -9,10 +10,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
-public class QuestionService(ServiceContext<QuestionService> ctx) : IQuestionService {
+public class QuestionService(
+    AppDbContext db,
+    ICurrentUser currentUser,
+    IPaginationPolicy paginationPolicy,
+    ILogger<QuestionService> logger,
+    IAnswerShuffler answerShuffler) : IQuestionService {
     public async Task<QuestionResponseDto> GetByIdAsync(uint questionId, CancellationToken ct)
     {
-        var result = await ctx.Db.Questions.AsNoTracking()
+        var result = await db.Questions.AsNoTracking()
                          .Where(question => question.Id == questionId)
                          .Select(question => new {
                              Dto = new QuestionResponseDto(
@@ -27,14 +33,14 @@ public class QuestionService(ServiceContext<QuestionService> ctx) : IQuestionSer
                          .FirstOrDefaultAsync(ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, result.CourseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(db, result.CourseId, currentUser.Id, logger, ct);
 
         return result.Dto;
     }
 
     public async Task<(AnswerOptionResponseDto[] Options, Metadata metadata)> GetOptionsAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
     {
-        var questionInfo = await ctx.Db.Questions.AsNoTracking()
+        var questionInfo = await db.Questions.AsNoTracking()
                                .Where(q => q.Id == questionId)
                                .Select(q => new {
                                    q.Quiz.Section.CourseId,
@@ -43,16 +49,16 @@ public class QuestionService(ServiceContext<QuestionService> ctx) : IQuestionSer
                                .FirstOrDefaultAsync(ct)
                            ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
 
-        await CourseAuthorization.EnsureCanAccessCourseAsync(ctx.Db, questionInfo.CourseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanAccessCourseAsync(db, questionInfo.CourseId, currentUser.Id, logger, ct);
 
-        var (options, metadata) = await ctx.Db.AnswerOptions.AsNoTracking()
+        var (options, metadata) = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
             .OrderBy(option => option.Id)
             .Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageUrl, option.QuestionId))
-            .ToPagedResultAsync(requestQuery, ctx.MaxUnpagedItems, ct);
+            .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
         if (questionInfo.RandomizeAnswers)
-            Random.Shared.Shuffle(options);
+            answerShuffler.Shuffle(options);
 
         return (options, new Metadata(metadata, requestQuery));
     }
@@ -60,11 +66,11 @@ public class QuestionService(ServiceContext<QuestionService> ctx) : IQuestionSer
     public async Task<(AnswerOptionEditorResponseDto[] Options, Metadata metadata)> GetOptionsForEditorAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
     {
         await EnsureCanManageQuestionAsync(questionId, ct);
-        var (options, metadata) = await ctx.Db.AnswerOptions.AsNoTracking()
+        var (options, metadata) = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
             .OrderBy(option => option.Id)
             .Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageUrl, option.IsCorrect, option.QuestionId))
-            .ToPagedResultAsync(requestQuery, ctx.MaxUnpagedItems, ct);
+            .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
         return (options, new Metadata(metadata, requestQuery));
     }
 
@@ -77,38 +83,38 @@ public class QuestionService(ServiceContext<QuestionService> ctx) : IQuestionSer
             IsCorrect = request.IsCorrect,
             QuestionId = questionId
         };
-        ctx.Db.AnswerOptions.Add(option);
-        await ctx.Db.SaveChangesAsync(ct);
+        db.AnswerOptions.Add(option);
+        await db.SaveChangesAsync(ct);
 
-        ctx.Logger.AnswerOptionCreated(ctx.AuthUserId, option.Id, questionId);
+        logger.AnswerOptionCreated(currentUser.Id, option.Id, questionId);
         return option.Id;
     }
 
     public async Task UpdateAnswerOptionAsync(uint questionId, uint optionId, UpdateAnswerOptionRequestDto request, CancellationToken ct)
     {
         await EnsureCanManageQuestionAsync(questionId, ct);
-        var option = await ctx.Db.AnswerOptions
+        var option = await db.AnswerOptions
                          .FirstOrDefaultAsync(candidate => candidate.Id == optionId && candidate.QuestionId == questionId, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
 
         option.Text = request.Text;
         option.ImageUrl = request.ImageUrl;
         option.IsCorrect = request.IsCorrect;
-        await ctx.Db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(ct);
 
-        ctx.Logger.AnswerOptionUpdated(ctx.AuthUserId, option.Id, questionId);
+        logger.AnswerOptionUpdated(currentUser.Id, option.Id, questionId);
     }
 
     public async Task DeleteAnswerOptionAsync(uint questionId, uint optionId, CancellationToken ct)
     {
         await EnsureCanManageQuestionAsync(questionId, ct);
-        int deleted = await ctx.Db.AnswerOptions
+        int deleted = await db.AnswerOptions
             .Where(option => option.Id == optionId && option.QuestionId == questionId)
             .ExecuteDeleteAsync(ct);
         if (deleted == 0)
             throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
 
-        ctx.Logger.AnswerOptionDeleted(ctx.AuthUserId, optionId, questionId);
+        logger.AnswerOptionDeleted(currentUser.Id, optionId, questionId);
     }
 
     public async Task<uint> CreateAsync(CreateQuestionRequestDto request, CancellationToken ct)
@@ -124,26 +130,26 @@ public class QuestionService(ServiceContext<QuestionService> ctx) : IQuestionSer
             Points = request.Points,
             QuizId = request.QuizId
         };
-        ctx.Db.Questions.Add(question);
-        await ctx.Db.SaveChangesAsync(ct);
+        db.Questions.Add(question);
+        await db.SaveChangesAsync(ct);
 
-        ctx.Logger.QuestionCreated(ctx.AuthUserId, question.Id, question.QuizId);
+        logger.QuestionCreated(currentUser.Id, question.Id, question.QuizId);
         return question.Id;
     }
 
     public async Task UpdateAsync(uint questionId, CreateQuestionRequestDto request, CancellationToken ct)
     {
-        var question = await ctx.Db.Questions
+        var question = await db.Questions
                            .Include(candidate => candidate.Quiz)
                            .ThenInclude(quiz => quiz.Section)
                            .FirstOrDefaultAsync(candidate => candidate.Id == questionId, ct)
                        ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, question.Quiz.Section.CourseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(db, question.Quiz.Section.CourseId, currentUser.Id, logger, ct);
 
         if (question.QuizId != request.QuizId)
         {
-            bool targetQuizInSameCourse = await ctx.Db.Quizzes.AsNoTracking()
+            bool targetQuizInSameCourse = await db.Quizzes.AsNoTracking()
                 .AnyAsync(quiz => quiz.Id == request.QuizId && quiz.Section.CourseId == question.Quiz.Section.CourseId, ct);
             if (!targetQuizInSameCourse)
                 throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
@@ -157,43 +163,43 @@ public class QuestionService(ServiceContext<QuestionService> ctx) : IQuestionSer
         question.Type = questionType;
         question.Points = request.Points;
         question.QuizId = request.QuizId;
-        await ctx.Db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(ct);
 
-        ctx.Logger.QuestionUpdated(ctx.AuthUserId, question.Id, question.QuizId);
+        logger.QuestionUpdated(currentUser.Id, question.Id, question.QuizId);
     }
 
     public async Task DeleteAsync(uint questionId, CancellationToken ct)
     {
         await EnsureCanManageQuestionAsync(questionId, ct);
-        if (await ctx.Db.AttempterAnswers.AsNoTracking().AnyAsync(answer => answer.QuestionId == questionId, ct))
+        if (await db.AttempterAnswers.AsNoTracking().AnyAsync(answer => answer.QuestionId == questionId, ct))
         {
-            ctx.Logger.QuestionDeletionBlocked(questionId, ctx.AuthUserId);
+            logger.QuestionDeletionBlocked(questionId, currentUser.Id);
             throw ServiceException.Conflict(Resources.ErrorQuestionHasSubmittedAnswers);
         }
 
-        await ctx.Db.Questions.Where(question => question.Id == questionId).ExecuteDeleteAsync(ct);
-        ctx.Logger.QuestionDeleted(ctx.AuthUserId, questionId);
+        await db.Questions.Where(question => question.Id == questionId).ExecuteDeleteAsync(ct);
+        logger.QuestionDeleted(currentUser.Id, questionId);
     }
 
     private async Task EnsureCanManageQuestionAsync(uint questionId, CancellationToken ct)
     {
-        uint courseId = await ctx.Db.Questions.AsNoTracking()
+        uint courseId = await db.Questions.AsNoTracking()
                             .Where(question => question.Id == questionId)
                             .Select(question => (uint?)question.Quiz.Section.CourseId)
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(db, courseId, currentUser.Id, logger, ct);
     }
 
     private async Task EnsureCanManageQuizAsync(uint quizId, CancellationToken ct)
     {
-        uint courseId = await ctx.Db.Quizzes.AsNoTracking()
+        uint courseId = await db.Quizzes.AsNoTracking()
                             .Where(quiz => quiz.Id == quizId)
                             .Select(quiz => (uint?)quiz.Section.CourseId)
                             .FirstOrDefaultAsync(ct)
                         ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await CourseAuthorization.EnsureCanManageCourseAsync(ctx.Db, courseId, ctx.AuthUserId, ctx.Logger, ct);
+        await CourseAuthorization.EnsureCanManageCourseAsync(db, courseId, currentUser.Id, logger, ct);
     }
 }

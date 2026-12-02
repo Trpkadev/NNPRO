@@ -20,7 +20,7 @@ public class RefreshToken {
 
     public required DateTime ExpiresAtUtc { get; set; }
     public DateTime? AccessTokenExpiresAtUtc { get; set; }
-    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAtUtc { get; set; }
 
     [MaxLength(45)]
     public string? CreatedByIp { get; set; }
@@ -42,10 +42,9 @@ public class RefreshToken {
     [MaxLength(64)]
     public string? ReplacedByTokenHash { get; set; }
 
-    public bool IsExpired => DateTime.UtcNow >= ExpiresAtUtc;
     public bool IsRevoked => RevokedAtUtc.HasValue;
-    public bool IsActive => !IsRevoked && !IsExpired;
 
     public bool IsExpiredAt(DateTime utcNow) => utcNow >= ExpiresAtUtc;
+
     public bool IsActiveAt(DateTime utcNow) => !IsRevoked && !IsExpiredAt(utcNow);
 }

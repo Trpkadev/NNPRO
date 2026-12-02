@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+﻿using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Linq.Expressions;
 using System.Reflection;
 using Backend.Exceptions;
@@ -9,12 +10,19 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.Extensions;
 
 public static class QueryableExtensions {
+    private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> PropertyCache = new();
+
+    private static IReadOnlyDictionary<string, PropertyInfo> GetProperties(Type type) =>
+        PropertyCache.GetOrAdd(type, static key => key
+            .GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .ToDictionary(property => property.Name, property => property, StringComparer.OrdinalIgnoreCase));
+
     private static IQueryable<T> OrderByProperty<T>(this IQueryable<T> source, string? propertyName, bool? descending)
     {
         if (string.IsNullOrWhiteSpace(propertyName))
             return source;
 
-        var property = typeof(T).GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
+        GetProperties(typeof(T)).TryGetValue(propertyName, out var property);
 
         if (property is null || !IsSortableProperty(property))
             throw new InvalidSortException(propertyName);
@@ -95,7 +103,7 @@ public static class QueryableExtensions {
             if (string.IsNullOrWhiteSpace(rawValue))
                 continue;
 
-            var property = entityType.GetProperty(key, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
+            GetProperties(entityType).TryGetValue(key, out var property);
             if (property is null)
                 throw new InvalidFilterException(key);
 
