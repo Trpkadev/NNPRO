@@ -13,7 +13,7 @@ services:
       - mariadb_data:/var/lib/mysql
       - ./database/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -27,7 +27,7 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -40,7 +40,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -54,7 +54,12 @@ services:
       JwtOptions__Issuer: ${JwtOptions__Issuer:?Set JwtOptions__Issuer}
       JwtOptions__Audience: ${JwtOptions__Audience:?Set JwtOptions__Audience}
       DataProtection__KeyDirectory: /home/app/dp_keys
+      DataProtection__CertificatePath: /home/app/dppfx/dataprotection.pfx
+      DataProtection__CertificatePasswordFile: /home/app/dppfx/dataprotectionpassword
       LOG_DIR: /app/logs
+    secrets:
+      - data_protection_pfx
+      - data_protection_password
     volumes:
       - dp_keys:/home/app/dp_keys
       - logs:/app/logs

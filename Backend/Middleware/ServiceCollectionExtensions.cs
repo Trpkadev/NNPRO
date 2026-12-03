@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Claims;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -45,11 +46,56 @@ public static class ServiceCollectionExtensions {
             });
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-            string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"];
-            if (!string.IsNullOrWhiteSpace(dpKeyDirectory))
-                services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(dpKeyDirectory));
+            string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"] ?? configuration["DATA_PROTECTION_KEY_DIRECTORY"];
+            if (string.IsNullOrWhiteSpace(dpKeyDirectory))
+                throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
+
+            dpKeyDirectory = IServiceCollection.ResolveDataProtectionPath(dpKeyDirectory);
+            Directory.CreateDirectory(dpKeyDirectory);
+
+            string? certificatePath = configuration["DataProtection:CertificatePath"] ?? configuration["DATA_PROTECTION_CERT_HOSTPATH"];
+            string? certificatePasswordFile = configuration["DataProtection:CertificatePasswordFile"] ?? configuration["DATA_PROTECTION_CERT_PASSWORD_HOSTPATH"];
+
+            if (string.IsNullOrWhiteSpace(certificatePath) || string.IsNullOrWhiteSpace(certificatePasswordFile))
+                throw new InvalidOperationException("Data Protection key persistence requires a certificate path and password file.");
+
+            certificatePath = IServiceCollection.ResolveDataProtectionPath(certificatePath);
+            certificatePasswordFile = IServiceCollection.ResolveDataProtectionPath(certificatePasswordFile);
+
+            if (!File.Exists(certificatePath))
+                throw new InvalidOperationException($"The Data Protection certificate file was not found at '{certificatePath}'.");
+
+            if (!File.Exists(certificatePasswordFile))
+                throw new InvalidOperationException($"The Data Protection certificate password file was not found at '{certificatePasswordFile}'.");
+
+            string certificatePassword = File.ReadAllText(certificatePasswordFile).TrimEnd('\r', '\n');
+            if (string.IsNullOrEmpty(certificatePassword))
+                throw new InvalidOperationException("The Data Protection certificate password file is empty.");
+
+            var certificate = X509CertificateLoader.LoadPkcs12FromFile(certificatePath, certificatePassword);
+            if (!certificate.HasPrivateKey)
+            {
+                certificate.Dispose();
+                throw new InvalidOperationException("The Data Protection certificate must include its private key.");
+            }
+
+            services.AddDataProtection()
+                .PersistKeysToFileSystem(new DirectoryInfo(dpKeyDirectory))
+                .ProtectKeysWithCertificate(certificate);
 
             return services;
+        }
+
+        private static string ResolveDataProtectionPath(string path)
+        {
+            if (Path.IsPathFullyQualified(path))
+                return path;
+
+            for (var dir = new DirectoryInfo(Directory.GetCurrentDirectory()); dir is not null; dir = dir.Parent)
+                if (File.Exists(Path.Combine(dir.FullName, ".env")))
+                    return Path.GetFullPath(path, dir.FullName);
+
+            return Path.GetFullPath(path);
         }
 
         public IServiceCollection AddPersistence(IConfiguration configuration)
@@ -286,6 +332,43 @@ public static class ServiceCollectionExtensions {
             builder.SetMinimumLevel(defaultMinLevel);
             builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ELearningLoggerProvider>());
             return builder;
+        }
+    }
+
+    extension(WebApplication app) {
+        public WebApplication InitializeDataProtectionKeyRing()
+        {
+            string? dpKeyDirectory = app.Configuration["DataProtection:KeyDirectory"] ?? app.Configuration["DATA_PROTECTION_KEY_DIRECTORY"];
+            if (string.IsNullOrWhiteSpace(dpKeyDirectory))
+                throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
+
+            dpKeyDirectory = IServiceCollection.ResolveDataProtectionPath(dpKeyDirectory);
+            Directory.CreateDirectory(dpKeyDirectory);
+
+            string lockFilePath = Path.Combine(dpKeyDirectory, ".keyring-init.lock");
+            using var lockStream = WebApplication.AcquireExclusiveFileLock(lockFilePath, TimeSpan.FromSeconds(30));
+
+            app.Services.GetRequiredService<IDataProtectionProvider>()
+                .CreateProtector("NNPRO.DataProtection.KeyRingInitialization")
+                .Protect("initialized");
+
+            return app;
+        }
+
+        private static FileStream AcquireExclusiveFileLock(string lockFilePath, TimeSpan timeout)
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            while (true)
+            {
+                try
+                {
+                    return new FileStream(lockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                }
+                catch (IOException) when (DateTime.UtcNow < deadline)
+                {
+                    Thread.Sleep(100);
+                }
+            }
         }
     }
 }

@@ -32,6 +32,12 @@ networks:
   app_net:
     driver: bridge
 
+secrets:
+  data_protection_pfx:
+    file: ${DATA_PROTECTION_CERT_HOSTPATH:?Set DATA_PROTECTION_CERT_HOSTPATH in .env}
+  data_protection_password:
+    file: ${DATA_PROTECTION_CERT_PASSWORD_HOSTPATH:?Set DATA_PROTECTION_CERT_PASSWORD_HOSTPATH in .env}
+
 volumes:
   mariadb_data:
   redis_data:

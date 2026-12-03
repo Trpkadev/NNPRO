@@ -4,8 +4,8 @@ services:
       file: docker-compose.base.yaml
       service: caddy
     environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN in .env.prod}
-      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env.prod}
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -30,7 +30,7 @@ services:
       replicas: 2
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      CorsSettings__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env.prod}
+      CorsSettings__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env}
     depends_on:
       db:
         condition: service_healthy
@@ -46,11 +46,17 @@ services:
     extends:
       file: docker-compose.base.yaml
       service: redis
-    command: ["redis-server", "--appendonly", "yes"]
+    command: [ "redis-server", "--appendonly", "yes" ]
 
 networks:
   app_net:
     driver: bridge
+
+secrets:
+  data_protection_pfx:
+    file: ${DATA_PROTECTION_CERT_HOSTPATH:?Set DATA_PROTECTION_CERT_HOSTPATH in .env}
+  data_protection_password:
+    file: ${DATA_PROTECTION_CERT_PASSWORD_HOSTPATH:?Set DATA_PROTECTION_CERT_PASSWORD_HOSTPATH in .env}
 
 volumes:
   mariadb_data:

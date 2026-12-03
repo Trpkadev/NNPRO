@@ -15,17 +15,21 @@ ENV ASPNETCORE_HTTP_PORTS="8080" \
     ASPNETCORE_HTTPS_PORTS="" \
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
 
-RUN apk add --no-cache curl icu-libs icu-data-full tzdata \
-    && mkdir -p /home/app/dp_keys /app/logs \
-    && chown -R $APP_UID:$APP_UID /home/app /app/logs
+RUN apk add --no-cache curl icu-libs icu-data-full tzdata su-exec \
+    && mkdir -p /home/app/dp_keys /home/app/dppfx /app/logs \
+    && chown -R $APP_UID:$APP_UID /home/app /app/logs \
+    && chmod 700 /home/app/dppfx
 
 WORKDIR /app
 COPY --from=build /app/publish .
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-USER $APP_UID
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod 755 /usr/local/bin/docker-entrypoint.sh
 
-USER $APP_UID
-ENTRYPOINT ["dotnet", "Backend.dll"]
+USER root
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["dotnet", "Backend.dll"]
 
 FROM final AS development
 ENV ASPNETCORE_ENVIRONMENT="Development"
