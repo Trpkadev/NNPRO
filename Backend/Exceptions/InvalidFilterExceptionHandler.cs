@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.Exceptions;
@@ -15,8 +15,7 @@ public class InvalidFilterExceptionHandler : IExceptionHandler {
             Detail = string.Format(Resources.ErrorInvalidFilter, typedException.FilterParam)
         };
 
-        httpContext.Response.StatusCode = problemDetails.Status.Value;
-        await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
+        await ProblemDetailsWriter.WriteAsync(httpContext, problemDetails, cancellationToken);
 
         return true;
     }

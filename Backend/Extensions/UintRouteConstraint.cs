@@ -1,4 +1,4 @@
-﻿namespace Backend.Extensions;
+namespace Backend.Extensions;
 
 public class UintRouteConstraint : IRouteConstraint {
     public bool Match(HttpContext? httpContext, IRouter? route, string routeKey, RouteValueDictionary values, RouteDirection routeDirection)

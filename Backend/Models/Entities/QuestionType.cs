@@ -1,4 +1,4 @@
-﻿namespace Backend.Models.Entities;
+namespace Backend.Models.Entities;
 
 public enum QuestionType : byte {
     SingleChoice = 0,

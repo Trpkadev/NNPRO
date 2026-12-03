@@ -25,11 +25,11 @@ public sealed class LocalizedValidationMetadataProvider : IValidationMetadataPro
                 _ => null
             };
 
-            if (resourceName is not null)
-            {
-                attribute.ErrorMessageResourceType = typeof(Resources);
-                attribute.ErrorMessageResourceName = resourceName;
-            }
+            if (resourceName is null)
+                continue;
+
+            attribute.ErrorMessageResourceType = typeof(Resources);
+            attribute.ErrorMessageResourceName = resourceName;
         }
     }
 }

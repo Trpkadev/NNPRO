@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Claims;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -8,8 +9,10 @@ using Backend.Configuration;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
-using Backend.Services;
-using Backend.Services.Interfaces;
+using Backend.Services.Collaborators;
+using Backend.Services.Collaborators.Interfaces;
+using Backend.Services.UseCases;
+using Backend.Services.UseCases.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
@@ -43,9 +46,37 @@ public static class ServiceCollectionExtensions {
             });
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-            string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"];
-            if (!string.IsNullOrWhiteSpace(dpKeyDirectory))
-                services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(dpKeyDirectory));
+            string dpKeyDirectory = ResolveAndEnsureDataProtectionKeyDirectory(configuration);
+
+            string? certificatePath = configuration["DataProtection:CertificatePath"] ?? configuration["DATA_PROTECTION_CERT_HOSTPATH"];
+            string? certificatePasswordFile = configuration["DataProtection:CertificatePasswordFile"] ?? configuration["DATA_PROTECTION_CERT_PASSWORD_HOSTPATH"];
+
+            if (string.IsNullOrWhiteSpace(certificatePath) || string.IsNullOrWhiteSpace(certificatePasswordFile))
+                throw new InvalidOperationException("Data Protection key persistence requires a certificate path and password file.");
+
+            certificatePath = ResolveDataProtectionPath(certificatePath);
+            certificatePasswordFile = ResolveDataProtectionPath(certificatePasswordFile);
+
+            if (!File.Exists(certificatePath))
+                throw new InvalidOperationException($"The Data Protection certificate file was not found at '{certificatePath}'.");
+
+            if (!File.Exists(certificatePasswordFile))
+                throw new InvalidOperationException($"The Data Protection certificate password file was not found at '{certificatePasswordFile}'.");
+
+            string certificatePassword = File.ReadAllText(certificatePasswordFile).TrimEnd('\r', '\n');
+            if (string.IsNullOrEmpty(certificatePassword))
+                throw new InvalidOperationException("The Data Protection certificate password file is empty.");
+
+            var certificate = X509CertificateLoader.LoadPkcs12FromFile(certificatePath, certificatePassword);
+            if (!certificate.HasPrivateKey)
+            {
+                certificate.Dispose();
+                throw new InvalidOperationException("The Data Protection certificate must include its private key.");
+            }
+
+            services.AddDataProtection()
+                .PersistKeysToFileSystem(new DirectoryInfo(dpKeyDirectory))
+                .ProtectKeysWithCertificate(certificate);
 
             return services;
         }
@@ -97,7 +128,6 @@ public static class ServiceCollectionExtensions {
                 })
                 .AddDataAnnotationsLocalization(options => options.DataAnnotationLocalizerProvider = (_, factory) => factory.Create(typeof(Resources)));
 
-            services.AddResponseCaching(); // TODO: Add [ResponseCache] to public GET endpoints
             services.AddResponseCompression(options => {
                 options.EnableForHttps = true;
                 options.Providers.Add<BrotliCompressionProvider>();
@@ -197,20 +227,33 @@ public static class ServiceCollectionExtensions {
         public IServiceCollection AddApplicationServices()
         {
             services.AddHttpContextAccessor();
+            services.TryAddSingleton(TimeProvider.System);
             services.AddHealthChecks();
+
+            services.AddHostedService<ExpiredQuizAttemptCleanupService>();
 
             services.AddScoped<ICourseService, CourseService>();
             services.AddScoped<ILessonService, LessonService>();
             services.AddScoped<IEnrollmentService, EnrollmentService>();
             services.AddScoped<IQuestionService, QuestionService>();
             services.AddScoped<IQuizService, QuizService>();
+            services.AddScoped<IQuizAttemptService, QuizAttemptService>();
             services.AddScoped<ISectionService, SectionService>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IAdminService, AdminService>();
+            services.AddScoped<IAdminSessionService, AdminSessionService>();
+            services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 
+            services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+            services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
+            services.AddSingleton<IAttemptConcurrencyGate, AttemptConcurrencyGate>();
+            services.AddSingleton<IAnswerShuffler, AnswerShuffler>();
+            services.AddSingleton<IPaginationPolicy, PaginationPolicy>();
+
+            services.AddScoped<IAuthHttpContext, AuthHttpContext>();
             services.AddScoped<ICurrentUser, CurrentUser>();
-            services.AddScoped(typeof(ServiceContext<>));
+            services.AddScoped<ICourseAuthorization, CourseAuthorization>();
 
             services.AddSingleton<IValidationAttributeAdapterProvider, LocalizedValidationAttributeAdapterProvider>();
             services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>();
@@ -241,13 +284,7 @@ public static class ServiceCollectionExtensions {
             return services;
         }
 
-        private void AddValidatedOptions<TOptions>() where TOptions : class
-        {
-            services.AddOptions<TOptions>()
-                .BindConfiguration(typeof(TOptions).Name)
-                .ValidateDataAnnotations()
-                .ValidateOnStart();
-        }
+        private void AddValidatedOptions<TOptions>() where TOptions : class => services.AddOptions<TOptions>().BindConfiguration(typeof(TOptions).Name).ValidateDataAnnotations().ValidateOnStart();
     }
 
     extension(IServiceProvider services) {
@@ -259,8 +296,7 @@ public static class ServiceCollectionExtensions {
             await using var context = await factory.CreateDbContextAsync(ct);
             await context.Database.MigrateAsync(ct);
 
-            await DbInitializer.SeedUsersAsync(factory, ct);
-            await DbInitializer.SeedCoursesAsync(factory, ct);
+            await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, ct);
         }
     }
 
@@ -273,5 +309,61 @@ public static class ServiceCollectionExtensions {
             builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ELearningLoggerProvider>());
             return builder;
         }
+    }
+
+    extension(WebApplication app) {
+        public WebApplication InitializeDataProtectionKeyRing()
+        {
+            string dpKeyDirectory = ResolveAndEnsureDataProtectionKeyDirectory(app.Configuration);
+
+            string lockFilePath = Path.Combine(dpKeyDirectory, ".keyring-init.lock");
+            using var lockStream = AcquireExclusiveFileLock(lockFilePath, TimeSpan.FromSeconds(30));
+
+            app.Services.GetRequiredService<IDataProtectionProvider>()
+                .CreateProtector("NNPRO.DataProtection.KeyRingInitialization")
+                .Protect("initialized");
+
+            return app;
+        }
+    }
+
+    private static string ResolveAndEnsureDataProtectionKeyDirectory(IConfiguration configuration)
+    {
+        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"] ?? configuration["DATA_PROTECTION_KEY_DIRECTORY"];
+        if (string.IsNullOrWhiteSpace(dpKeyDirectory))
+            throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
+
+        dpKeyDirectory = ResolveDataProtectionPath(dpKeyDirectory);
+        Directory.CreateDirectory(dpKeyDirectory);
+        return dpKeyDirectory;
+    }
+
+    private static string ResolveDataProtectionPath(string path)
+    {
+        if (Path.IsPathFullyQualified(path))
+            return path;
+
+        for (var dir = new DirectoryInfo(Directory.GetCurrentDirectory()); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, ".env")))
+                return Path.GetFullPath(path, dir.FullName);
+
+        return Path.GetFullPath(path);
+    }
+
+    private static FileStream AcquireExclusiveFileLock(string lockFilePath, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (true)
+            try
+            {
+                return new FileStream(lockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException ex)
+            {
+                if (DateTime.UtcNow >= deadline)
+                    throw new TimeoutException($"Timed out after {timeout.TotalSeconds:0.#} seconds waiting to acquire the Data Protection key ring lock at '{lockFilePath}'.", ex);
+
+                Thread.Sleep(100);
+            }
     }
 }

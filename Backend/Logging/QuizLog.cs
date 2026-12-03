@@ -66,4 +66,10 @@ internal static partial class QuizLog {
         Level = LogLevel.Warning,
         Message = "Rejected invalid submission payload for attempt {AttemptId} by attempter {AttempterId} on question {QuestionId} (Reason: {Reason})")]
     public static partial void InvalidQuestionSubmission(this ILogger logger, uint attemptId, uint attempterId, uint questionId, string reason);
+
+    [LoggerMessage(
+        EventId = 2013,
+        Level = LogLevel.Warning,
+        Message = "Automatically closed {AttemptCount} expired quiz attempts")]
+    public static partial void ExpiredAttemptsSwept(this ILogger logger, int attemptCount);
 }

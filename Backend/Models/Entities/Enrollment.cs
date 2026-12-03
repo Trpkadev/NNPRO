@@ -1,4 +1,4 @@
-﻿namespace Backend.Models.Entities;
+namespace Backend.Models.Entities;
 
 public class Enrollment {
     public uint Id { get; set; }
@@ -9,5 +9,5 @@ public class Enrollment {
     public uint CourseId { get; set; }
     public Course Course { get; set; } = null!;
 
-    public DateTime EnrolledAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime EnrolledAtUtc { get; set; }
 }
