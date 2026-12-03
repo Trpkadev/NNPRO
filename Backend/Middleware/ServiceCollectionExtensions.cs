@@ -319,8 +319,7 @@ public static class ServiceCollectionExtensions {
             await using var context = await factory.CreateDbContextAsync(ct);
             await context.Database.MigrateAsync(ct);
 
-            await DbInitializer.SeedUsersAsync(factory, ct);
-            await DbInitializer.SeedCoursesAsync(factory, ct);
+            await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, ct);
         }
     }
 
