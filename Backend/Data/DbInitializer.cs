@@ -835,59 +835,19 @@ public static class DbInitializer {
                 testingCourse,
                 .. additionalCourses
             ];
-            var existingCourses = await dbContext.Courses.Include(course => course.Sections).ToListAsync(ct);
-            if (existingCourses.Count == 0)
-            {
-                dbContext.Courses.AddRange(seedCourses);
 
-                await dbContext.SaveChangesAsync(ct);
+            dbContext.Courses.AddRange(seedCourses);
 
-                await SeedStudentActivityAsync(dbContext, student1, student2, student3,
-                    new CourseSeedReferences(csharpCourse, aspNetCourse, sqlCourse, reactCourse, gitCourse, securityCourse, algoCourse, testingCourse),
-                    new LessonSeedReferences(lessonCsharp1, lessonCsharp2, lessonCsharp3, lessonAsp1, lessonAsp2, lessonSec1, lessonSql1, lessonSql2, lessonReact1, lessonReact2, lessonGit1, lessonGit2, lessonAlgo1, lessonAlgo2, lessonTesting1, lessonTesting2),
-                    new QuizSeedReferences(
-                        csharpQuiz, aspQuiz, q1, q2, q3, qAsp1, q1Opt1, q1Opt2, q2Opt1, q2Opt2,
-                        q3.AnswerOptions.Single(option => option.IsCorrect),
-                        qAsp1.AnswerOptions.Single(option => option.IsCorrect)),
-                    ct);
-            }
-            else
-            {
-                foreach (var seedCourse in seedCourses)
-                {
-                    var existingCourse = existingCourses.FirstOrDefault(course => course.Title == seedCourse.Title);
-                    if (existingCourse is null)
-                    {
-                        dbContext.Courses.Add(seedCourse);
-                        continue;
-                    }
+            await dbContext.SaveChangesAsync(ct);
 
-                    var existingSectionTitles = existingCourse.Sections
-                        .Select(section => section.Title)
-                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    int nextSectionOrder = existingCourse.Sections
-                                               .Select(section => (int)section.Order)
-                                               .DefaultIfEmpty(0)
-                                               .Max()
-                                           + 1;
-
-                    foreach (var section in seedCourse.Sections)
-                    {
-                        if (!existingSectionTitles.Add(section.Title))
-                            continue;
-
-                        if (nextSectionOrder > ushort.MaxValue)
-                            throw new InvalidOperationException($"Course '{existingCourse.Title}' has no available section order for seed data.");
-
-                        section.Course = existingCourse;
-                        section.CourseId = existingCourse.Id;
-                        section.Order = (ushort)nextSectionOrder++;
-                        existingCourse.Sections.Add(section);
-                    }
-                }
-
-                await dbContext.SaveChangesAsync(ct);
-            }
+            await SeedStudentActivityAsync(dbContext, student1, student2, student3,
+                new CourseSeedReferences(csharpCourse, aspNetCourse, sqlCourse, reactCourse, gitCourse, securityCourse, algoCourse, testingCourse),
+                new LessonSeedReferences(lessonCsharp1, lessonCsharp2, lessonCsharp3, lessonAsp1, lessonAsp2, lessonSec1, lessonSql1, lessonSql2, lessonReact1, lessonReact2, lessonGit1, lessonGit2, lessonAlgo1, lessonAlgo2, lessonTesting1, lessonTesting2),
+                new QuizSeedReferences(
+                    csharpQuiz, aspQuiz, q1, q2, q3, qAsp1, q1Opt1, q1Opt2, q2Opt1, q2Opt2,
+                    q3.AnswerOptions.Single(option => option.IsCorrect),
+                    qAsp1.AnswerOptions.Single(option => option.IsCorrect)),
+                ct);
 
             await SeedSupplementalLearningActivityAsync(
                 dbContext,
@@ -962,17 +922,17 @@ public static class DbInitializer {
                         });
                 }
 
-                if (completedLessonCount < lessons.Length)
-                {
-                    var inProgressLesson = lessons[completedLessonCount];
-                    if (existingProgress.Add((student.Id, inProgressLesson.Id)))
-                        dbContext.StudentLessonProgresses.Add(new StudentLessonProgress {
-                            StudentId = student.Id,
-                            LessonId = inProgressLesson.Id,
-                            IsCompleted = false,
-                            CompletedAtUtc = null
-                        });
-                }
+                if (completedLessonCount >= lessons.Length)
+                    continue;
+
+                var inProgressLesson = lessons[completedLessonCount];
+                if (existingProgress.Add((student.Id, inProgressLesson.Id)))
+                    dbContext.StudentLessonProgresses.Add(new StudentLessonProgress {
+                        StudentId = student.Id,
+                        LessonId = inProgressLesson.Id,
+                        IsCompleted = false,
+                        CompletedAtUtc = null
+                    });
             }
         }
 
@@ -1597,12 +1557,6 @@ public static class DbInitializer {
             });
     }
 
-    private static Section CreateSection(string title, ushort order, params Lesson[] lessons) => new() {
-        Title = title,
-        Order = order,
-        Lessons = lessons
-    };
-
     private static Course[] CreateAdditionalSeedCourses(User? instructor1, User? instructor2, User? instructor3)
     {
         string[] fieldGuideTopics = [
@@ -1748,6 +1702,12 @@ public static class DbInitializer {
                 3)
         ];
     }
+
+    private static Section CreateSection(string title, ushort order, params Lesson[] lessons) => new() {
+        Title = title,
+        Order = order,
+        Lessons = lessons
+    };
 
     private static Section CreateSection(string title, ushort order, Quiz quiz, params Lesson[] lessons) => new() {
         Title = title,
