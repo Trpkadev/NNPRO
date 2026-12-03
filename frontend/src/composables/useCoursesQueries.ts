@@ -127,3 +127,22 @@ export function useDeleteCourseMutation() {
     },
   })
 }
+
+export function useUpdateCourseInstructorsMutation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ courseId, instructorIds }: { courseId: number; instructorIds: number[] }) =>
+      coursesService.updateInstructors(courseId, { instructorIds }),
+
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.courses.detail(variables.courseId),
+      })
+
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.courses.manageable(),
+      })
+    },
+  })
+}

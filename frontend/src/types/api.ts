@@ -167,6 +167,10 @@ export interface CourseUpdateRequestDto {
   accessKey: string | null
 }
 
+export interface CourseUpdateInstructorsRequestDto {
+  instructorIds: number[]
+}
+
 export interface CourseResponseDto {
   id: number
   title: string

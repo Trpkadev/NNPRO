@@ -9,6 +9,7 @@ import type {
 const props = defineProps<{
   quiz: QuizResponseDto
   attemptId: number
+  startedAtUtc: string | null
   questions: QuestionResponseDto[]
 }>()
 
@@ -27,15 +28,70 @@ const { t } = useI18n()
 const toast = useToast()
 const endAttemptMutation = useEndQuizAttemptMutation()
 
-const selectedAnswers = reactive<Record<number, number[]>>({})
+const storageKey = computed(() => `quiz-attempt-${props.attemptId}`)
+
+function loadSavedAnswers(): Record<number, number[]> {
+  try {
+    const saved = localStorage.getItem(storageKey.value)
+    if (!saved) return {}
+
+    const parsed: unknown = JSON.parse(saved)
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {}
+    }
+
+    const result: Record<number, number[]> = {}
+    const validQuestionIds = new Set(props.questions.map((q) => q.id))
+
+    for (const [questionId, answerIds] of Object.entries(parsed)) {
+      const id = Number(questionId)
+
+      if (
+        validQuestionIds.has(id) &&
+        Array.isArray(answerIds) &&
+        answerIds.every((answerId) => Number.isSafeInteger(answerId) && answerId > 0)
+      ) {
+        result[id] = answerIds
+      }
+    }
+
+    return result
+  } catch {
+    return {}
+  }
+}
+
+const selectedAnswers = reactive<Record<number, number[]>>(loadSavedAnswers())
 const optionsByQuestion = reactive<Record<number, AnswerOptionResponseDto[]>>({})
+const errorMessage = ref<string | null>(null)
+
+watch(
+  selectedAnswers,
+  () => {
+    try {
+      localStorage.setItem(storageKey.value, JSON.stringify(selectedAnswers))
+    } catch {
+      // Ukládání v prohlížeči nemusí být dostupné.
+    }
+  },
+  { deep: true },
+)
+
 const deadlineTimestampMs = ref<number | null>(
   props.quiz.timeLimitSeconds && props.quiz.timeLimitSeconds > 0
-    ? Date.now() + props.quiz.timeLimitSeconds * 1000
+    ? (props.startedAtUtc && Number.isFinite(Date.parse(props.startedAtUtc))
+        ? Date.parse(props.startedAtUtc)
+        : Date.now()) +
+        props.quiz.timeLimitSeconds * 1000
     : null,
 )
-const remainingSeconds = ref<number | null>(props.quiz.timeLimitSeconds ?? null)
-const errorMessage = ref<string | null>(null)
+
+const remainingSeconds = ref<number | null>(
+  deadlineTimestampMs.value === null
+    ? null
+    : Math.max(0, Math.ceil((deadlineTimestampMs.value - Date.now()) / 1000)),
+)
 
 function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60)
@@ -49,9 +105,10 @@ function handleOptionsLoaded(questionId: number, options: AnswerOptionResponseDt
 
 async function submitAttempt() {
   if (endAttemptMutation.isPending.value) return
+
   errorMessage.value = null
 
-  // answer payload = { "questionId": [selectedOptionIds], "questionId": [selectedOptionIds] ... }
+  // Odpovědi ve formátu { questionId: [selectedOptionIds] }
   const answersPayload: Record<QuestionResponseDto['id'], AnswerOptionResponseDto['id'][]> =
     Object.fromEntries(props.questions.map((q) => [q.id, selectedAnswers[q.id] ?? []]))
 
@@ -60,6 +117,12 @@ async function submitAttempt() {
       attemptId: props.attemptId,
       answersJson: JSON.stringify(answersPayload),
     })
+
+    try {
+      localStorage.removeItem(storageKey.value)
+    } catch {
+      // Pokud úložiště není dostupné, pokračujeme.
+    }
 
     emit('completed', {
       attempt: result,
@@ -74,15 +137,19 @@ async function submitAttempt() {
 const { pause: pauseTimer } = useIntervalFn(
   () => {
     if (deadlineTimestampMs.value === null) return
+
     const diffSeconds = Math.max(0, Math.ceil((deadlineTimestampMs.value - Date.now()) / 1000))
     remainingSeconds.value = diffSeconds
+
     if (diffSeconds <= 0) {
       pauseTimer()
+
       toast.add({
         severity: 'warn',
         summary: t('quizzes.timeExpiredAutoSubmit'),
         life: 4000,
       })
+
       submitAttempt()
     }
   },
@@ -124,6 +191,7 @@ const { pause: pauseTimer } = useIntervalFn(
           icon="oi oi-check"
           size="small"
           :loading="endAttemptMutation.isPending.value"
+          :disabled="endAttemptMutation.isPending.value"
           @click="submitAttempt"
         />
       </div>
@@ -151,6 +219,7 @@ const { pause: pauseTimer } = useIntervalFn(
         :label="t('quizzes.submitQuiz')"
         icon="oi oi-check-circle"
         :loading="endAttemptMutation.isPending.value"
+        :disabled="endAttemptMutation.isPending.value"
         @click="submitAttempt"
       />
     </div>

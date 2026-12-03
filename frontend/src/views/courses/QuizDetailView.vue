@@ -1,4 +1,7 @@
+
 <script setup lang="ts">
+import { quizzesService } from '@/services/quizzes.service'
+
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -72,7 +75,9 @@ const canStartQuiz = computed(
 )
 
 const activeAttemptId = ref<number | null>(null)
+const activeAttemptStartedAt = ref<string | null>(null)
 const viewedAttemptId = ref<number | null>(null)
+const isResumingAttempt = ref(false)
 
 const {
   data: viewedAttempt,
@@ -136,9 +141,49 @@ async function handleStartQuiz() {
       quizId: quizId.value,
     })
 
-    activeAttemptId.value = attemptId
+    const attempt = await quizzesService.getAttemptById(attemptId)
+
+    if (attempt.quizId !== quizId.value || attempt.submittedAtUtc) {
+      startError.value = t('quizzes.resumeUnavailable')
+      return
+    }
+
+    activeAttemptStartedAt.value = attempt.startedAtUtc
+    activeAttemptId.value = attempt.id
   } catch (err) {
     startError.value = getApiErrorMessage(err)
+  }
+}
+
+async function handleResumeAttempt(attemptId: number) {
+  if (
+    !studentEnabled.value ||
+    isResumingAttempt.value ||
+    !Number.isSafeInteger(attemptId) ||
+    attemptId <= 0
+  ) {
+    return
+  }
+
+  startError.value = null
+  isResumingAttempt.value = true
+
+  try {
+    const attempt = await quizzesService.getAttemptById(attemptId)
+
+    if (attempt.quizId !== quizId.value || attempt.submittedAtUtc) {
+      startError.value = t('quizzes.resumeUnavailable')
+      return
+    }
+
+    viewedAttemptId.value = null
+    lastResult.value = null
+    activeAttemptStartedAt.value = attempt.startedAtUtc
+    activeAttemptId.value = attempt.id
+  } catch (err) {
+    startError.value = getApiErrorMessage(err)
+  } finally {
+    isResumingAttempt.value = false
   }
 }
 
@@ -148,6 +193,7 @@ function handleAttemptCompleted(payload: {
   optionsByQuestion: Record<number, AnswerOptionResponseDto[]>
 }) {
   activeAttemptId.value = null
+  activeAttemptStartedAt.value = null
   lastResult.value = payload
 }
 
@@ -205,6 +251,7 @@ function handleBackToOverview() {
         v-if="authStore.isStudent && activeAttemptId !== null"
         :quiz="quiz"
         :attempt-id="activeAttemptId"
+        :started-at-utc="activeAttemptStartedAt"
         :questions="questions"
         @completed="handleAttemptCompleted"
         @cancel="activeAttemptId = null"
@@ -342,6 +389,7 @@ function handleBackToOverview() {
             :loading="attemptsLoading"
             @update:page="attemptsPage = $event"
             @view-attempt="handleViewAttempt"
+            @resume-attempt="handleResumeAttempt"
           />
         </template>
 

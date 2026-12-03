@@ -1,3 +1,5 @@
+import type { CourseUpdateInstructorsRequestDto } from '@/types/api'
+
 export const coursesService = {
   /**
    * Seznam všech kurzů s podporou stránkování, řazení a filtrování (GET /api/courses)
@@ -53,6 +55,16 @@ export const coursesService = {
       },
     )
     return data
+  },
+
+  /**
+   * Aktualizace lektorů kurzu (PUT /api/courses/{id}/instructors)
+   */
+  async updateInstructors(
+    courseId: number,
+    payload: CourseUpdateInstructorsRequestDto,
+  ): Promise<void> {
+    await api.put(`/api/courses/${courseId}/instructors`, payload)
   },
 
   /**
