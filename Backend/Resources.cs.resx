@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!--
     Microsoft ResX Schema 
@@ -60,52 +60,6 @@
             : and then encoded with base64 encoding.
     -->
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
-    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
-    <xsd:element name="root" msdata:IsDataSet="true">
-      <xsd:complexType>
-        <xsd:choice maxOccurs="unbounded">
-          <xsd:element name="metadata">
-            <xsd:complexType>
-              <xsd:sequence>
-                <xsd:element name="value" type="xsd:string" minOccurs="0" />
-              </xsd:sequence>
-              <xsd:attribute name="name" use="required" type="xsd:string" />
-              <xsd:attribute name="type" type="xsd:string" />
-              <xsd:attribute name="mimetype" type="xsd:string" />
-              <xsd:attribute ref="xml:space" />
-            </xsd:complexType>
-          </xsd:element>
-          <xsd:element name="assembly">
-            <xsd:complexType>
-              <xsd:attribute name="alias" type="xsd:string" />
-              <xsd:attribute name="name" type="xsd:string" />
-            </xsd:complexType>
-          </xsd:element>
-          <xsd:element name="data">
-            <xsd:complexType>
-              <xsd:sequence>
-                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
-                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
-              </xsd:sequence>
-              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
-              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
-              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
-              <xsd:attribute ref="xml:space" />
-            </xsd:complexType>
-          </xsd:element>
-          <xsd:element name="resheader">
-            <xsd:complexType>
-              <xsd:sequence>
-                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
-              </xsd:sequence>
-              <xsd:attribute name="name" type="xsd:string" use="required" />
-            </xsd:complexType>
-          </xsd:element>
-        </xsd:choice>
-      </xsd:complexType>
-    </xsd:element>
-  </xsd:schema>
-  <xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" id="root" xmlns="">
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
     <xsd:element name="root" msdata:IsDataSet="true">
       <xsd:complexType>
@@ -230,11 +184,17 @@
   <data name="ErrorCreateCourseForbidden" xml:space="preserve">
     <value>Nemáte oprávnění vytvářet kurzy.</value>
   </data>
+  <data name="ErrorDatabaseLockAcquisitionFailed" xml:space="preserve">
+    <value>Nepodařilo se získat databázový zámek '{0}'.</value>
+  </data>
   <data name="ErrorDefaultConnectionStringMissing" xml:space="preserve">
     <value>Nebyl nalezen connection string 'DefaultConnection'.</value>
   </data>
   <data name="ErrorEnrollmentNotFound" xml:space="preserve">
     <value>Zápis do kurzu nebyl nalezen.</value>
+  </data>
+  <data name="ErrorHttpContextUnavailable" xml:space="preserve">
+    <value>HTTP kontext není dostupný.</value>
   </data>
   <data name="ErrorInternalServerError" xml:space="preserve">
     <value>Nastala neočekávaná chyba.</value>
@@ -272,6 +232,9 @@
   <data name="ErrorPagingPageSizeRequired" xml:space="preserve">
     <value>Pro tento endpoint je povinný parametr PageSize.</value>
   </data>
+  <data name="ErrorProblemDetailsStatusMissing" xml:space="preserve">
+    <value>ProblemDetails musí obsahovat HTTP stavový kód.</value>
+  </data>
   <data name="ErrorQuestionHasSubmittedAnswers" xml:space="preserve">
     <value>Tato otázka již má odevzdané odpovědi.</value>
   </data>
@@ -296,11 +259,20 @@
   <data name="ErrorRequiresPagingActionParameterMissing" xml:space="preserve">
     <value>Atribut {0} vyžaduje parametr akce typu {1}.</value>
   </data>
+  <data name="ErrorResponseWrapperCreationFailed" xml:space="preserve">
+    <value>Nepodařilo se vytvořit obálku odpovědi pro typ '{0}'.</value>
+  </data>
   <data name="ErrorSectionNotFound" xml:space="preserve">
     <value>Sekce nebyla nalezena.</value>
   </data>
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Relace nebyla nalezena.</value>
+  </data>
+  <data name="ErrorUnexpectedCourseAccessAuthorizationResult" xml:space="preserve">
+    <value>Neočekávaný výsledek autorizace přístupu ke kurzu.</value>
+  </data>
+  <data name="ErrorUnexpectedCourseManagementAuthorizationResult" xml:space="preserve">
+    <value>Neočekávaný výsledek autorizace správy kurzu.</value>
   </data>
   <data name="ErrorUserIdentityAlreadyInUse" xml:space="preserve">
     <value>Uživatelské jméno nebo e-mailová adresa se již používá.</value>

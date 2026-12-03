@@ -20,18 +20,18 @@ builder.Logging.ClearProviders()
     .AddELearningLogger(builder.Configuration);
 
 var app = builder.Build();
+app.InitializeDataProtectionKeyRing();
+
+// Forwarded headers must be applied to resolve the client IP.
+app.UseForwardedHeaders();
 
 app.UseRequestLocalization();
 app.UseExceptionHandler();
-
-// Forwarded headers must be applied before rate limiting to resolve the client IP.
-app.UseForwardedHeaders();
 
 // Apply CORS before rate limiting and authentication so rejected requests retain CORS headers.
 app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseResponseCompression();
-app.UseResponseCaching();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -44,6 +44,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health").DisableRateLimiting();
 
 await app.RunAsync();
