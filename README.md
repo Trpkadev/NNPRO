@@ -17,9 +17,8 @@ spustitelné konfigurace podle účelu použití:
 
 > **Poznámka k `docker-compose.base.yaml`:** Základní soubor definuje společné parametry služeb (image, healthchecky,
 > interní síť `app_net`, připojení `dp_keys` a výchozí proměnné prostředí). Nespouští se samostatně — jednotlivá
-> prostředí
-> z něj dědí a doplňují pouze své rozdíly (mapování portů, počet replik, `target` buildu, `depends_on` a deklarace
-> volumes).
+> prostředí z něj dědí a doplňují pouze své rozdíly (mapování portů, počet replik, `target` buildu, `depends_on` a
+> deklarace volumes).
 
 ### Síťová architektura a TLS
 
@@ -29,9 +28,15 @@ spustitelné konfigurace podle účelu použití:
   interní CA.
 * **Interní komunikace po HTTP:** Uvnitř privátní Docker sítě `app_net` komunikují služby čistě po HTTP (backend na
   portu `8080`); TLS certifikát pro Kestrel není potřeba. Backend v Dockeru používá samostatný PFX certifikát pro
-  šifrování Data Protection klíčů. Hostitelské cesty k PFX a souboru s heslem se nastavují v `.env` proměnnými
-  `DATA_PROTECTION_CERT_HOSTPATH` a `DATA_PROTECTION_CERT_PASSWORD_HOSTPATH`; uvnitř kontejneru jsou soubory připojené
-  na pevně dané container paths.
+  šifrování Data Protection klíčů:
+    * Ve vývojových konfiguracích (`docker-compose.yaml`, `docker-compose.dev.frontend.yaml`) je složka `.secrets` z
+      kořene
+      repozitáře připojena do `/run/dp-secrets` a chybějící PFX certifikát i heslo se při prvním spuštění automaticky
+      vygenerují.
+    * V produkci (`docker-compose.prod.yaml`) se hostitelské cesty k PFX a souboru s heslem nastavují v `.env`
+      proměnnými
+      `DATA_PROTECTION_CERT_HOSTPATH` a `DATA_PROTECTION_CERT_PASSWORD_HOSTPATH` a Compose je připojuje jako read-only
+      Docker secrets do `/run/secrets/`.
 * **Load balancing:** V `docker-compose.prod.yaml` Caddy rozkládá požadavky na `/api/*` (**round-robin**) mezi **2
   repliky backendu**, zatímco ostatní cesty (`/*`) směruje na **Nginx** kontejner s Vue.js aplikací.
 
@@ -49,16 +54,24 @@ cp .env.example .env
 > `ConnectionStrings__DefaultConnection`. Pro produkci nastav vlastní náhodný `JwtOptions__SecretKey` dlouhý alespoň 64
 > znaků; výchozí hodnoty v `.env.example` jsou pouze pro vývoj.
 
-* **Vývoj v Dockeru:** Kestrel certifikát nepotřebuje; lokální HTTPS prohlížeče zajišťuje Caddy. Každá Compose
-  konfigurace, která spouští backend, vyžaduje PFX certifikát, soubor s heslem a jejich hostitelské cesty v kořenovém
-  `.env` (`DATA_PROTECTION_CERT_HOSTPATH` a `DATA_PROTECTION_CERT_PASSWORD_HOSTPATH`; při lokálním vývoji soubory v
-  `.secrets`). Obě proměnné jsou povinné — bez nich Compose skončí chybou. Compose připojí soubory do kontejneru jako
-  secrets.
-* **Vývoj přímo na hostiteli (mimo Docker):** Také lokální backend vyžaduje konfiguraci Data Protection (adresář klíčů,
-  PFX a soubor s heslem) v kořenovém `.env`; bez ní při startu skončí chybou. Relativní cesty se vyhodnocují vůči
-  umístění `.env`, takže fungují i při spuštění z IDE s pracovním adresářem `Backend`. Frontend běží lokálně přes HTTP
-  (`http://localhost:5173`), backend z IDE na `http://localhost:8080`. Kořenový `.env` obsahuje proměnné pro Docker i
-  lokální připojení backendu k databázi a Redis na `localhost`. Pro frontend zadej:
+* **Vývoj v Dockeru:** Kestrel certifikát nepotřebuje; lokální HTTPS prohlížeče zajišťuje Caddy. Vývojové Compose
+  konfigurace (`docker-compose.yaml` a `docker-compose.dev.frontend.yaml`) připojují složku `.secrets` z kořene
+  repozitáře do `/run/dp-secrets`. Při prvním startu kontejneru `backend` startovací skript (`docker-entrypoint.sh`)
+  automaticky vygeneruje `.secrets/dataprotection.pfx`, `.secrets/dataprotectionpassword` a podsložku
+  `.secrets/dataprotectionkeys`, pokud ještě neexistují. Při dalších spuštěních už existující soubory znovu použije.
+  Není tedy nutné předem spouštět žádné skripty ani nastavovat `DATA_PROTECTION_*_HOSTPATH` v `.env` (tyto proměnné
+  vyžaduje pouze produkční `docker-compose.prod.yaml`).
+    * Startovací skript zkopíruje certifikát a heslo do `/home/app/dppfx` s právy `400` pouze pro UID `1654` a poté
+      spustí
+      backend jako neprivilegovaný uživatel. XML klíče Data Protection se ukládají do pojmenovaného volume `dp_keys` na
+      `/home/app/dp_keys` (ověření: `docker compose exec backend ls -la /home/app/dp_keys`).
+* **Vývoj přímo na hostiteli (mimo Docker):** Také lokální backend spuštěný přímo z IDE vyžaduje konfiguraci Data
+  Protection (adresář klíčů, PFX a soubor s heslem). Výchozí cesty míří do složky `.secrets` v kořeni repozitáře. Pokud
+  jsi už alespoň jednou spustil vývojový backend v Dockeru (`docker-compose.yaml` nebo
+  `docker-compose.dev.frontend.yaml`),
+  soubory ve `.secrets` už existují. Frontend běží lokálně přes
+  HTTP (`http://localhost:5173`), backend z IDE na `http://localhost:8080`. Kořenový `.env` obsahuje proměnné pro
+  Docker i lokální připojení backendu k databázi a Redis na `localhost`. Pro frontend zadej:
   ```bash
   cd frontend
   cp .env.example .env
@@ -71,73 +84,6 @@ cp .env.example .env
   není potřeba, pokud backend spouštíš přes HTTP; pro HTTPS profil Kestrelu:
   ```bash
   dotnet dev-certs https --trust
-  ```
-* **Data Protection certifikát pro Windows a vývojový Docker:** `dotnet dev-certs https --trust` řeší pouze HTTPS pro
-  Kestrel, ne ochranu Data Protection klíčů. Z kořene repozitáře spusť v PowerShellu následující příkazy pro vytvoření
-  lokálního PFX a souboru s heslem:
-  ```powershell
-  $secretDir = Join-Path $env:USERPROFILE "nnpro-secrets"
-  $composeSecretDir = Join-Path (Get-Location) ".secrets"
-  $keyDir = Join-Path $composeSecretDir "dataprotectionkeys"
-  New-Item -ItemType Directory -Force $secretDir, $composeSecretDir, $keyDir | Out-Null
-
-  $randomBytes = New-Object byte[] 48
-  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-  $rng.GetBytes($randomBytes)
-  $password = [Convert]::ToBase64String($randomBytes)
-  $rng.Dispose()
-
-  $passwordPath = Join-Path $secretDir "dataprotectionpassword"
-  Set-Content -Path $passwordPath -Value $password -NoNewline
-
-  $securePassword = ConvertTo-SecureString $password -AsPlainText -Force
-  $certificate = New-SelfSignedCertificate `
-    -Subject "CN=NNPRO Data Protection" `
-  -CertStoreLocation "Cert:\CurrentUser\My" `
-  -KeyAlgorithm RSA -KeyLength 3072 -KeyExportPolicy Exportable `
-  -NotAfter (Get-Date).AddYears(10)
-
-  $pfxPath = Join-Path $secretDir "dataprotection.pfx"
-  Export-PfxCertificate -Cert $certificate -FilePath $pfxPath -Password $securePassword | Out-Null
-
-  Copy-Item $pfxPath (Join-Path $composeSecretDir "dataprotection.pfx") -Force
-  Copy-Item $passwordPath (Join-Path $composeSecretDir "dataprotectionpassword") -Force
-  ```
-  Backend načítá `DATA_PROTECTION_KEY_DIRECTORY`, `DATA_PROTECTION_CERT_HOSTPATH` a
-  `DATA_PROTECTION_CERT_PASSWORD_HOSTPATH` z kořenového `.env`. Výchozí cesty v `.env.example` míří do `.secrets` a
-  odpovídají souborům vytvořeným výše; není potřeba nastavovat uživatelské proměnné prostředí ani upravovat
-  `appsettings.Development.json`. Ujisti se, že cílové cesty jsou soubory, ne adresáře.
-  Potom spusť příslušný stack z kořene repozitáře (`docker compose up -d --build` nebo
-  `docker compose -f docker-compose.dev.frontend.yaml up -d --build`). Proměnné `DATA_PROTECTION_*_HOSTPATH` v `.env`
-  označují cesty na hostiteli; Compose je připojí jako secrets `data_protection_pfx` a `data_protection_password` na
-  pevných cestách `/run/secrets/data_protection_pfx` a `/run/secrets/data_protection_password`. Vedle
-  `DataProtection__KeyDirectory` jsou v Compose nastavené cílové runtime cesty `DataProtection__CertificatePath` a
-  `DataProtection__CertificatePasswordFile` pod `/home/app/dppfx`. Startovací skript zkopíruje secrets do tohoto
-  adresáře, nastaví přístup pouze pro UID `1654` a poté spustí backend jako neprivilegovaný uživatel. Backend ukládá
-  klíče do volume `dp_keys` na `/home/app/dp_keys`; ověř vytvoření XML klíče příkazem
-  `docker compose exec backend ls -la /home/app/dp_keys` (nebo s `-f docker-compose.dev.frontend.yaml` pro frontendový
-  vývojový stack). Složky `.secrets` i `nnpro-secrets` obsahují privátní klíč nebo heslo — nesdílej je ani necommituj.
-
-* **Data Protection certifikát pro Linux:** Z kořene repozitáře vytvoř certifikát a heslo; v kořenovém `.env` nastav
-  jejich cesty pro Docker Compose i backend spuštěný přímo na hostiteli:
-  ```bash
-  umask 077
-  secret_dir="$HOME/.config/nnpro/secrets"
-  mkdir -p "$secret_dir" .secrets/dataprotectionkeys
-
-  openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 \
-  -keyout "$secret_dir/dataprotection-key.pem" \
-  -out "$secret_dir/dataprotection-cert.pem" \
-  -subj "/CN=NNPRO Data Protection"
-  openssl rand -base64 48 | tr -d '\n' > "$secret_dir/dataprotectionpassword"
-  openssl pkcs12 -export \
-  -out "$secret_dir/dataprotection.pfx" \
-  -inkey "$secret_dir/dataprotection-key.pem" \
-  -in "$secret_dir/dataprotection-cert.pem" \
-  -passout "file:$secret_dir/dataprotectionpassword"
-
-  cp "$secret_dir/dataprotection.pfx" .secrets/dataprotection.pfx
-  cp "$secret_dir/dataprotectionpassword" .secrets/dataprotectionpassword
   ```
 
 ## 3. Spuštění jednotlivých prostředí
@@ -279,32 +225,35 @@ flowchart LR
    ```bash
    cp .env.example .env
    ```
-2. Vytvoř samostatný dlouhodobý certifikát pro šifrování Data Protection klíčů. Nepoužívej TLS certifikát Caddy; tento
-   certifikát musí být trvale dostupný backendu a jeho privátní klíč musí jít zálohovat. Příklad na Linuxu:
+2. Vytvoř samostatný dlouhodobý certifikát pro šifrování Data Protection klíčů mimo adresář repozitáře (aby se při
+   aktualizaci kódu omylem nesmazal). Nepoužívej TLS certifikát Caddy; tento certifikát musí být trvale dostupný
+   backendu a jeho privátní klíč musí jít zálohovat. Příklad na Linuxu:
    ```bash
    sudo install -d -m 700 /etc/nnpro/secrets
-   sudo openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 \
-     -keyout /etc/nnpro/secrets/data-protection-key.pem \
-     -out /etc/nnpro/secrets/data-protection-cert.pem \
-     -subj "/CN=NNPRO Data Protection"
-   openssl rand -base64 48 | tr -d '\n' | sudo tee /etc/nnpro/secrets/data-protection-password >/dev/null
-   sudo chmod 600 /etc/nnpro/secrets/data-protection-password
+   sudo openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 \
+     -keyout /etc/nnpro/secrets/dataprotection-key.pem \
+     -out /etc/nnpro/secrets/dataprotection-cert.pem \
+     -subj "/CN=NNPRO Production Data Protection"
+   openssl rand -base64 48 | tr -d '\r\n' | sudo tee /etc/nnpro/secrets/dataprotectionpassword >/dev/null
+   sudo chmod 600 /etc/nnpro/secrets/dataprotectionpassword
    sudo openssl pkcs12 -export \
-     -out /etc/nnpro/secrets/data-protection.pfx \
-     -inkey /etc/nnpro/secrets/data-protection-key.pem \
-     -in /etc/nnpro/secrets/data-protection-cert.pem \
-     -passout file:/etc/nnpro/secrets/data-protection-password
+     -out /etc/nnpro/secrets/dataprotection.pfx \
+     -inkey /etc/nnpro/secrets/dataprotection-key.pem \
+     -in /etc/nnpro/secrets/dataprotection-cert.pem \
+     -passout file:/etc/nnpro/secrets/dataprotectionpassword
    sudo chmod 700 /etc/nnpro/secrets
-   sudo chmod 400 /etc/nnpro/secrets/data-protection-password /etc/nnpro/secrets/data-protection.pfx
+   sudo chmod 400 /etc/nnpro/secrets/dataprotectionpassword /etc/nnpro/secrets/dataprotection.pfx
    ```
-   Uložení klíče PEM si ponech bezpečně jako zálohu. V produkčním `.env` nastav
-   `DATA_PROTECTION_CERT_HOSTPATH=/etc/nnpro/secrets/data-protection.pfx` a
-   `DATA_PROTECTION_CERT_PASSWORD_HOSTPATH=/etc/nnpro/secrets/data-protection-password`. Tyto hostitelské cesty se liší
-   od container paths `/run/secrets/data_protection_pfx` a `/run/secrets/data_protection_password`, na které Compose
-   připojí read-only secrets. Startovací skript je přečte jako root, zkopíruje do `/home/app/dppfx` s přístupem pouze
-   pro UID `1654` a pak spustí backend jako tento neprivilegovaný uživatel; heslo se nepředává v proměnné prostředí. Již
-   existující XML klíče v `dp_keys` se automaticky nepřepíšou; nemaž je ani volume, protože mohou být potřeba k
-   dešifrování dříve chráněných dat.
+   Uložení klíče `dataprotection-key.pem` si ponech bezpečně jako zálohu. V produkčním `.env` nastav:
+   ```env
+   DATA_PROTECTION_CERT_HOSTPATH=/etc/nnpro/secrets/dataprotection.pfx
+   DATA_PROTECTION_CERT_PASSWORD_HOSTPATH=/etc/nnpro/secrets/dataprotectionpassword
+   ```
+   Tyto hostitelské cesty se liší od container paths `/run/secrets/data_protection_pfx` a
+   `/run/secrets/data_protection_password`, na které Compose připojí read-only secrets. Startovací skript je přečte
+   jako root, zkopíruje do `/home/app/dppfx` s přístupem pouze pro UID `1654` a pak spustí backend jako tento
+   neprivilegovaný uživatel; heslo se nepředává v proměnné prostředí. Již existující XML klíče v `dp_keys` se
+   automaticky nepřepíšou; nemaž je ani volume, protože mohou být potřeba k dešifrování dříve chráněných dat.
 3. Ověř, že ve firewallu / Azure Network Security Group jsou otevřené příchozí porty **`80/tcp`**, **`443/tcp`** a **
    `443/udp`** a DNS záznam `DOMAIN` směřuje na IP adresu serveru.
 4. Spusť produkční stack (Docker Compose načte soubor `.env` automaticky):
@@ -446,5 +395,5 @@ a ukázkové kurzy. Tento seed se v produkčním prostředí nespouští.
 * **Lokální self-signed certifikát v prohlížeči:** Při lokálním spuštění přes Caddy (`docker-compose.yaml` na
   `https://localhost`) prohlížeč zobrazí varování před lokálním certifikátem vygenerovaným Caddy — stačí potvrdit
   pokračování na stránku (případně lze v Chrome/Edge zapnout `chrome://flags/#allow-insecure-localhost`).
-* **Git:** Soubor `.env` obsahuje citlivé údaje (hesla k databázi, podpisový JWT klíč) a nesmí být součástí Git
-  repozitáře.
+* **Git:** Soubor `.env` i složka `.secrets/` obsahují citlivé údaje (hesla k databázi, podpisový JWT klíč, privátní
+  Data Protection certifikát) a nesmí být součástí Git repozitáře.

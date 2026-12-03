@@ -15,7 +15,7 @@ ENV ASPNETCORE_HTTP_PORTS="8080" \
     ASPNETCORE_HTTPS_PORTS="" \
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
 
-RUN apk add --no-cache curl icu-libs icu-data-full tzdata su-exec \
+RUN apk add --no-cache curl icu-libs icu-data-full tzdata su-exec openssl \
     && mkdir -p /home/app/dp_keys /home/app/dppfx /app/logs \
     && chown -R $APP_UID:$APP_UID /home/app /app/logs \
     && chmod 700 /home/app/dppfx
