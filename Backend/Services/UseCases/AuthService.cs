@@ -44,20 +44,23 @@ public class AuthService(AppDbContext db, ILogger<AuthService> logger, IPassword
         string? username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username;
         string? email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email;
         var user = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(candidate =>
-                    username != null && candidate.Username == username
-                    || email != null && candidate.Email == email,
-                ct);
+            .FirstOrDefaultAsync(candidate => username != null && candidate.Username == username || email != null && candidate.Email == email, ct);
 
         string passwordHash = user?.PasswordHash ?? passwordHasher.HashPasswordForTimingEqualization();
-        bool passwordValid = passwordHasher.Verify(request.Password, passwordHash);
-        if (user is null || !passwordValid)
+        var passwordValid = passwordHasher.Verify(request.Password, passwordHash);
+        if (user is null || passwordValid == PasswordCheckResult.Failed)
         {
             logger.LoginFailed(clientIp);
             return null;
         }
 
+        string? rehashedPassword = passwordValid == PasswordCheckResult.SuccessRehashNeeded ? passwordHasher.Hash(request.Password) : null;
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        if (rehashedPassword is not null)
+            await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(setters => setters.SetProperty(u => u.PasswordHash, rehashedPassword), ct);
+
         var (response, refreshToken) = refreshTokenService.CreateTokenPair(user, clientIp, userAgent, request.DeviceName);
         db.RefreshTokens.Add(refreshToken);
         await db.SaveChangesAsync(ct);

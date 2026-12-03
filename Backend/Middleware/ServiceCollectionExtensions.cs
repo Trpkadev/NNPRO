@@ -245,7 +245,7 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<IAdminSessionService, AdminSessionService>();
             services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 
-            services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
+            services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
             services.AddSingleton<IAttemptConcurrencyGate, AttemptConcurrencyGate>();
             services.AddSingleton<IAnswerShuffler, AnswerShuffler>();

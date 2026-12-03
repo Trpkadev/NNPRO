@@ -128,10 +128,10 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         await db.RefreshTokens
             .Where(token => token.UserId == userId && token.TokenFamilyId == tokenFamilyId && token.RevokedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters
-                .SetProperty(token => token.RevokedAtUtc, nowUtc)
-                .SetProperty(token => token.RevokedByIp, clientIp)
-                .SetProperty(token => token.ReasonRevoked, reason),
-            ct);
+                    .SetProperty(token => token.RevokedAtUtc, nowUtc)
+                    .SetProperty(token => token.RevokedByIp, clientIp)
+                    .SetProperty(token => token.ReasonRevoked, reason),
+                ct);
         await transaction.CommitAsync(ct);
 
         await BlacklistAccessTokensAsync(familyTokens, ct);
@@ -152,10 +152,10 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         int revokedCount = await db.RefreshTokens
             .Where(token => token.UserId == userId && token.RevokedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters
-                .SetProperty(token => token.RevokedAtUtc, nowUtc)
-                .SetProperty(token => token.RevokedByIp, clientIp)
-                .SetProperty(token => token.ReasonRevoked, reason),
-            ct);
+                    .SetProperty(token => token.RevokedAtUtc, nowUtc)
+                    .SetProperty(token => token.RevokedByIp, clientIp)
+                    .SetProperty(token => token.ReasonRevoked, reason),
+                ct);
         await transaction.CommitAsync(ct);
 
         await BlacklistAccessTokensAsync(userTokens, ct);
@@ -181,10 +181,10 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
                             && token.TokenFamilyId == currentToken.TokenFamilyId
                             && token.RevokedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters
-                .SetProperty(token => token.RevokedAtUtc, nowUtc)
-                .SetProperty(token => token.RevokedByIp, clientIp)
-                .SetProperty(token => token.ReasonRevoked, "Refresh token reuse detected"),
-            ct);
+                    .SetProperty(token => token.RevokedAtUtc, nowUtc)
+                    .SetProperty(token => token.RevokedByIp, clientIp)
+                    .SetProperty(token => token.ReasonRevoked, "Refresh token reuse detected"),
+                ct);
         await transaction.CommitAsync(ct);
         await BlacklistAccessTokensAsync(familyTokens, ct);
 

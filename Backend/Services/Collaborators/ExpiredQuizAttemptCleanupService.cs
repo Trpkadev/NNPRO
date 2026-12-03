@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Backend.Services.Collaborators;
 
 public sealed class ExpiredQuizAttemptCleanupService(IDbContextFactory<AppDbContext> dbContextFactory, IOptions<Config> config, TimeProvider timeProvider, ILogger<ExpiredQuizAttemptCleanupService> logger) : BackgroundService {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected async override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using PeriodicTimer timer = new(TimeSpan.FromSeconds(config.Value.QuizAttemptCleanupIntervalSeconds), timeProvider);
 
