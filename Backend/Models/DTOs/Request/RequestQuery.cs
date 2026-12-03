@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using Backend.Extensions;
 using Backend.Models.DTOs.Response;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +12,7 @@ public record RequestQuery : IValidatableObject {
     [Range(1, 100)]
     public int? PageSize { get; init; }
 
-    public string? SortBy { get; init; } = "Id";
+    public string? SortBy { get; init; }
     public bool? Descending { get; init; }
 
     [FromQuery(Name = "Filters")]

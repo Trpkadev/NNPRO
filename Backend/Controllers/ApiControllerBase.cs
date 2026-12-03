@@ -1,4 +1,4 @@
-﻿using Backend.Exceptions;
+using Backend.Exceptions;
 using Backend.Models.DTOs.Response;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;

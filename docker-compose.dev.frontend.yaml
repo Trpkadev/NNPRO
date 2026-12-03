@@ -17,9 +17,13 @@ services:
       target: development
     container_name: backend
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      CorsSettings__AllowedOrigins__0: http://localhost:5173
+      CorsSettings__AllowedOrigins__1: https://localhost:5173
+    volumes:
+      - ./.secrets:/run/dp-secrets
     depends_on:
       db:
         condition: service_healthy

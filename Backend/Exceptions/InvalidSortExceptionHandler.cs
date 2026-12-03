@@ -16,8 +16,7 @@ public class InvalidSortExceptionHandler : IExceptionHandler {
             Detail = title
         };
 
-        httpContext.Response.StatusCode = problemDetails.Status.Value;
-        await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
+        await ProblemDetailsWriter.WriteAsync(httpContext, problemDetails, cancellationToken);
 
         return true;
     }

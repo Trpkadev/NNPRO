@@ -22,9 +22,7 @@ const deleteOptionMutation = useDeleteAnswerOptionMutation()
 const options = computed(() => optionsResponse.value?.data ?? [])
 
 const isSingleChoice = computed(() => props.question.type === QuestionTypes.SingleChoice)
-
 const isMultipleChoice = computed(() => props.question.type === QuestionTypes.MultipleChoice)
-
 const isTrueFalse = computed(() => props.question.type === QuestionTypes.TrueFalse)
 
 const newText = ref('')
@@ -43,8 +41,8 @@ const isBusy = computed(
     deleteOptionMutation.isPending.value,
 )
 
-// Pevné odpovědi pro typ Ano/Ne
-const trueFalseAnswers = ['Ano', 'Ne']
+// Pevné hodnoty pro typ True/False
+const trueFalseAnswers = ['TRUE', 'FALSE']
 
 const hasUnexpectedOptions = computed(() => {
   if (!isTrueFalse.value) return false
@@ -64,12 +62,14 @@ const isTrueFalseReady = computed(
 )
 
 function optionLabel(option: AnswerOptionEditorResponseDto) {
-  if (isTrueFalse.value && option.text === 'Ano') {
-    return t('common.yes')
-  }
+  if (isTrueFalse.value) {
+    if (option.text === 'TRUE') {
+      return t('common.yes')
+    }
 
-  if (isTrueFalse.value && option.text === 'Ne') {
-    return t('common.no')
+    if (option.text === 'FALSE') {
+      return t('common.no')
+    }
   }
 
   return option.text
@@ -155,7 +155,7 @@ async function handleAddOption() {
   }
 }
 
-// Vytvoření pevné dvojice Ano/Ne
+// Vytvoření pevné dvojice TRUE/FALSE
 async function handlePrepareTrueFalse() {
   if (isBusy.value || !isTrueFalse.value || hasUnexpectedOptions.value) return
 
@@ -222,7 +222,7 @@ async function handleDeleteOption(optionId: number) {
     </div>
 
     <template v-else-if="!isError">
-      <!-- Nastavení pevné dvojice Ano/Ne -->
+      <!-- Nastavení pevné dvojice TRUE/FALSE -->
       <div v-if="isTrueFalse && !isTrueFalseReady" class="space-y-2">
         <Message v-if="hasUnexpectedOptions" severity="warn" :closable="false">
           {{ t('instructor.trueFalseInvalidOptions') }}
@@ -281,7 +281,7 @@ async function handleDeleteOption(optionId: number) {
             </span>
           </div>
 
-          <!-- U správně nastaveného Ano/Ne se odpovědi nemažou -->
+          <!-- U správně nastaveného True/False se odpovědi nemažou -->
           <Button
             v-if="!isTrueFalse || !isTrueFalseReady"
             icon="oi oi-trash"

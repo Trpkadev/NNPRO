@@ -1,0 +1,91 @@
+using Backend.Data;
+using Backend.Exceptions;
+using Backend.Extensions;
+using Backend.Logging;
+using Backend.Models.DTOs.Request;
+using Backend.Models.DTOs.Response;
+using Backend.Models.Entities;
+using Backend.Services.Collaborators.Interfaces;
+using Backend.Services.UseCases.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace Backend.Services.UseCases;
+
+public class AdminService(AppDbContext db, ICurrentUser currentUser, ILogger<AdminService> logger, TimeProvider timeProvider, IUserService userService, IAdminSessionService adminSessionService) : IAdminService {
+    public async Task<AdminUserDetailsDto> GetUserAsync(uint userId, CancellationToken ct)
+    {
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var user = await db.Users.AsNoTracking()
+            .Where(candidate => candidate.Id == userId)
+            .Select(candidate => new AdminUserDetailsDto(
+                candidate.Id,
+                candidate.Username,
+                candidate.Email,
+                candidate.Role.ToString(),
+                candidate.Enrollments.Count,
+                candidate.LessonProgresses.Count(progress => progress.IsCompleted),
+                candidate.QuizAttempts.Count,
+                candidate.RefreshTokens.Count(token => token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)))
+            .FirstOrDefaultAsync(ct);
+
+        return user ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+    }
+
+    public async Task UpdateUserRoleAsync(uint userId, UserRole role, string? adminIp, CancellationToken ct)
+    {
+        if (!Enum.IsDefined(role))
+            throw ServiceException.BadRequest(Resources.ErrorInvalidUserRole);
+
+        var user = await db.Users.FirstOrDefaultAsync(candidate => candidate.Id == userId, ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        if (user.Role == role)
+            return;
+
+        var oldRole = user.Role;
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        user.Role = role;
+        await db.RefreshTokens
+            .Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
+            .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(token => token.RevokedAtUtc, nowUtc)
+                    .SetProperty(token => token.RevokedByIp, adminIp)
+                    .SetProperty(token => token.ReasonRevoked, "User role changed"),
+                ct);
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        await adminSessionService.BlacklistAccessTokensOnRoleChangeAsync(userId, nowUtc, ct);
+        logger.UserRoleUpdated(currentUser.Id, userId, oldRole, role);
+    }
+
+    public Task<(AdminSessionResponseDto[] Sessions, Metadata Metadata)> GetSessionsAsync(
+        uint userId,
+        RequestQuery query,
+        CancellationToken ct) =>
+        adminSessionService.GetSessionsAsync(userId, query, ct);
+
+    public async Task RevokeSessionAsync(uint userId, Guid sessionId, string? adminIp, CancellationToken ct)
+    {
+        bool revoked = await adminSessionService.RevokeSessionAsync(userId, sessionId, adminIp, ct);
+        if (!revoked)
+            throw ServiceException.NotFound(Resources.ErrorSessionNotFound);
+
+        logger.UserSessionRevoked(currentUser.Id, userId, sessionId, adminIp);
+    }
+
+    public async Task RevokeAllSessionsAsync(uint userId, string? adminIp, CancellationToken ct)
+    {
+        if (!await adminSessionService.RevokeAllSessionsAsync(userId, adminIp, ct))
+            throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        logger.AllUserSessionsRevoked(currentUser.Id, userId, adminIp);
+    }
+
+    public Task UpdateAsync(uint userId, UpdateUserRequestDto request, CancellationToken ct) => userService.UpdateAsync(userId, request, ct);
+
+    public Task DeleteAsync(uint userId, CancellationToken ct) => userService.DeleteAsync(userId, ct);
+}

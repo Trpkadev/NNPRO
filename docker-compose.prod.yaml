@@ -4,8 +4,8 @@ services:
       file: docker-compose.base.yaml
       service: caddy
     environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN in .env.prod}
-      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env.prod}
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -13,7 +13,7 @@ services:
       backend:
         condition: service_healthy
       frontend:
-        condition: service_started
+        condition: service_healthy
 
   frontend:
     extends:
@@ -28,9 +28,12 @@ services:
       target: production
     deploy:
       replicas: 2
+    healthcheck:
+      start_period: 45s
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      CorsSettings__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env.prod}
+      CorsSettings__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env}
+      DOTNET_gcServer: "0"
     depends_on:
       db:
         condition: service_healthy
@@ -41,16 +44,35 @@ services:
     extends:
       file: docker-compose.base.yaml
       service: db
+    command:
+      - --innodb-buffer-pool-size=512M
+      - --innodb-log-file-size=128M
+      - --max-connections=100
+    healthcheck:
+      start_period: 45s
 
   redis:
     extends:
       file: docker-compose.base.yaml
       service: redis
-    command: ["redis-server", "--appendonly", "yes"]
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - volatile-lru
 
 networks:
   app_net:
     driver: bridge
+
+secrets:
+  data_protection_pfx:
+    file: ${DATA_PROTECTION_CERT_HOSTPATH:?Set DATA_PROTECTION_CERT_HOSTPATH in .env}
+  data_protection_password:
+    file: ${DATA_PROTECTION_CERT_PASSWORD_HOSTPATH:?Set DATA_PROTECTION_CERT_PASSWORD_HOSTPATH in .env}
 
 volumes:
   mariadb_data:

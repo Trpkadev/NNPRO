@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace Backend.Middleware;
 
-public class ApiResponseWrapperFilter : IAsyncActionFilter {
+public class ApiResponseWrapperFilter(TimeProvider timeProvider) : IAsyncActionFilter {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var stopwatch = Stopwatch.StartNew();
@@ -18,16 +18,15 @@ public class ApiResponseWrapperFilter : IAsyncActionFilter {
         if (objectResult.Value is IApiResponseWrapper existingWrapper)
         {
             existingWrapper.Metadata ??= new Metadata();
-            existingWrapper.Metadata.ServerInfo = new ServerMetadata { Timestamp = DateTime.UtcNow, ExecutionTimeMs = stopwatch.ElapsedMilliseconds };
+            existingWrapper.Metadata.ServerInfo = new ServerMetadata { Timestamp = timeProvider.GetUtcNow().UtcDateTime, ExecutionTimeMs = stopwatch.ElapsedMilliseconds };
             return;
         }
 
         var valueType = objectResult.Value.GetType();
         var wrapperType = typeof(Wrapper<>).MakeGenericType(valueType);
         var metadata = CreateMetadata(stopwatch.ElapsedMilliseconds);
-        object? wrappedValue = Activator.CreateInstance(wrapperType, objectResult.Value, metadata);
-        if (wrappedValue == null)
-            return;
+        object wrappedValue = Activator.CreateInstance(wrapperType, objectResult.Value, metadata)
+                              ?? throw new InvalidOperationException(string.Format(Resources.ErrorResponseWrapperCreationFailed, valueType));
 
         executedContext.Result = new ObjectResult(wrappedValue) {
             ContentTypes = objectResult.ContentTypes,
