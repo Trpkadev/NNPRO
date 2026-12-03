@@ -14,7 +14,9 @@ services:
       - ./database/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
-      interval: 10s
+      start_period: 30s
+      start_interval: 2s
+      interval: 15s
       timeout: 5s
       retries: 5
     networks:
@@ -28,7 +30,9 @@ services:
       - redis_data:/data
     healthcheck:
       test: [ "CMD", "redis-cli", "ping" ]
-      interval: 5s
+      start_period: 5s
+      start_interval: 1s
+      interval: 15s
       timeout: 3s
       retries: 5
     networks:
@@ -40,11 +44,12 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
-      interval: 10s
+      test: [ "CMD", "curl", "-fsS", "http://127.0.0.1:8080/health" ]
+      start_period: 30s
+      start_interval: 2s
+      interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 20s
     environment:
       ASPNETCORE_HTTP_PORTS: "8080"
       ASPNETCORE_HTTPS_PORTS: ""
@@ -73,6 +78,13 @@ services:
       target: runner
     container_name: frontend
     restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/" ]
+      start_period: 5s
+      start_interval: 1s
+      interval: 30s
+      timeout: 3s
+      retries: 3
     networks:
       - app_net
 
@@ -86,5 +98,12 @@ services:
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "nc -z 127.0.0.1 80 && nc -z 127.0.0.1 443" ]
+      start_period: 10s
+      start_interval: 2s
+      interval: 30s
+      timeout: 3s
+      retries: 3
     networks:
       - app_net
