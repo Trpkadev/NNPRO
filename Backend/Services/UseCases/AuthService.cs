@@ -10,8 +10,6 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.Services.UseCases;
 
 public class AuthService(AppDbContext db, ILogger<AuthService> logger, IPasswordHasher passwordHasher, IRefreshTokenService refreshTokenService) : IAuthService {
-    private readonly string _dummyPasswordHash = passwordHasher.HashPasswordForTimingEqualization();
-
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
     {
         bool userExists = await db.Users.AsNoTracking()
@@ -51,7 +49,7 @@ public class AuthService(AppDbContext db, ILogger<AuthService> logger, IPassword
                     || email != null && candidate.Email == email,
                 ct);
 
-        string passwordHash = user?.PasswordHash ?? _dummyPasswordHash;
+        string passwordHash = user?.PasswordHash ?? passwordHasher.HashPasswordForTimingEqualization();
         bool passwordValid = passwordHasher.Verify(request.Password, passwordHash);
         if (user is null || !passwordValid)
         {

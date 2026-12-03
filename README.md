@@ -66,7 +66,7 @@ cp .env.example .env
   npm run dev
   ```
   Výchozí `VITE_API_URL` v `frontend/.env.example` míří na `http://localhost:8080/api`; backend spusť z IDE nebo přes
-  `docker-compose.dev.frontend.yaml`. Potřebuješ Node.js 24.12+ nebo 22.18+ a npm. Vývojový profil backendu povoluje
+  `docker-compose.dev.frontend.yaml`. Potřebuješ Node.js 26 a npm. Vývojový profil backendu povoluje
   CORS pro Vite (`http://localhost:5173`, `https://localhost:5173`) i lokální Caddy (`https://localhost`). Certifikát
   není potřeba, pokud backend spouštíš přes HTTP; pro HTTPS profil Kestrelu:
   ```bash

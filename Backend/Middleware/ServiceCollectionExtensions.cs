@@ -46,12 +46,7 @@ public static class ServiceCollectionExtensions {
             });
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-            string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"] ?? configuration["DATA_PROTECTION_KEY_DIRECTORY"];
-            if (string.IsNullOrWhiteSpace(dpKeyDirectory))
-                throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
-
-            dpKeyDirectory = IServiceCollection.ResolveDataProtectionPath(dpKeyDirectory);
-            Directory.CreateDirectory(dpKeyDirectory);
+            string dpKeyDirectory = ResolveAndEnsureDataProtectionKeyDirectory(configuration);
 
             string? certificatePath = configuration["DataProtection:CertificatePath"] ?? configuration["DATA_PROTECTION_CERT_HOSTPATH"];
             string? certificatePasswordFile = configuration["DataProtection:CertificatePasswordFile"] ?? configuration["DATA_PROTECTION_CERT_PASSWORD_HOSTPATH"];
@@ -59,8 +54,8 @@ public static class ServiceCollectionExtensions {
             if (string.IsNullOrWhiteSpace(certificatePath) || string.IsNullOrWhiteSpace(certificatePasswordFile))
                 throw new InvalidOperationException("Data Protection key persistence requires a certificate path and password file.");
 
-            certificatePath = IServiceCollection.ResolveDataProtectionPath(certificatePath);
-            certificatePasswordFile = IServiceCollection.ResolveDataProtectionPath(certificatePasswordFile);
+            certificatePath = ResolveDataProtectionPath(certificatePath);
+            certificatePasswordFile = ResolveDataProtectionPath(certificatePasswordFile);
 
             if (!File.Exists(certificatePath))
                 throw new InvalidOperationException($"The Data Protection certificate file was not found at '{certificatePath}'.");
@@ -84,18 +79,6 @@ public static class ServiceCollectionExtensions {
                 .ProtectKeysWithCertificate(certificate);
 
             return services;
-        }
-
-        private static string ResolveDataProtectionPath(string path)
-        {
-            if (Path.IsPathFullyQualified(path))
-                return path;
-
-            for (var dir = new DirectoryInfo(Directory.GetCurrentDirectory()); dir is not null; dir = dir.Parent)
-                if (File.Exists(Path.Combine(dir.FullName, ".env")))
-                    return Path.GetFullPath(path, dir.FullName);
-
-            return Path.GetFullPath(path);
         }
 
         public IServiceCollection AddPersistence(IConfiguration configuration)
@@ -301,13 +284,7 @@ public static class ServiceCollectionExtensions {
             return services;
         }
 
-        private void AddValidatedOptions<TOptions>() where TOptions : class
-        {
-            services.AddOptions<TOptions>()
-                .BindConfiguration(typeof(TOptions).Name)
-                .ValidateDataAnnotations()
-                .ValidateOnStart();
-        }
+        private void AddValidatedOptions<TOptions>() where TOptions : class => services.AddOptions<TOptions>().BindConfiguration(typeof(TOptions).Name).ValidateDataAnnotations().ValidateOnStart();
     }
 
     extension(IServiceProvider services) {
@@ -337,15 +314,10 @@ public static class ServiceCollectionExtensions {
     extension(WebApplication app) {
         public WebApplication InitializeDataProtectionKeyRing()
         {
-            string? dpKeyDirectory = app.Configuration["DataProtection:KeyDirectory"] ?? app.Configuration["DATA_PROTECTION_KEY_DIRECTORY"];
-            if (string.IsNullOrWhiteSpace(dpKeyDirectory))
-                throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
-
-            dpKeyDirectory = IServiceCollection.ResolveDataProtectionPath(dpKeyDirectory);
-            Directory.CreateDirectory(dpKeyDirectory);
+            string dpKeyDirectory = ResolveAndEnsureDataProtectionKeyDirectory(app.Configuration);
 
             string lockFilePath = Path.Combine(dpKeyDirectory, ".keyring-init.lock");
-            using var lockStream = WebApplication.AcquireExclusiveFileLock(lockFilePath, TimeSpan.FromSeconds(30));
+            using var lockStream = AcquireExclusiveFileLock(lockFilePath, TimeSpan.FromSeconds(30));
 
             app.Services.GetRequiredService<IDataProtectionProvider>()
                 .CreateProtector("NNPRO.DataProtection.KeyRingInitialization")
@@ -353,21 +325,45 @@ public static class ServiceCollectionExtensions {
 
             return app;
         }
+    }
 
-        private static FileStream AcquireExclusiveFileLock(string lockFilePath, TimeSpan timeout)
-        {
-            var deadline = DateTime.UtcNow + timeout;
-            while (true)
+    private static string ResolveAndEnsureDataProtectionKeyDirectory(IConfiguration configuration)
+    {
+        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"] ?? configuration["DATA_PROTECTION_KEY_DIRECTORY"];
+        if (string.IsNullOrWhiteSpace(dpKeyDirectory))
+            throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
+
+        dpKeyDirectory = ResolveDataProtectionPath(dpKeyDirectory);
+        Directory.CreateDirectory(dpKeyDirectory);
+        return dpKeyDirectory;
+    }
+
+    private static string ResolveDataProtectionPath(string path)
+    {
+        if (Path.IsPathFullyQualified(path))
+            return path;
+
+        for (var dir = new DirectoryInfo(Directory.GetCurrentDirectory()); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, ".env")))
+                return Path.GetFullPath(path, dir.FullName);
+
+        return Path.GetFullPath(path);
+    }
+
+    private static FileStream AcquireExclusiveFileLock(string lockFilePath, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (true)
+            try
             {
-                try
-                {
-                    return new FileStream(lockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                }
-                catch (IOException) when (DateTime.UtcNow < deadline)
-                {
-                    Thread.Sleep(100);
-                }
+                return new FileStream(lockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
-        }
+            catch (IOException ex)
+            {
+                if (DateTime.UtcNow >= deadline)
+                    throw new TimeoutException($"Timed out after {timeout.TotalSeconds:0.#} seconds waiting to acquire the Data Protection key ring lock at '{lockFilePath}'.", ex);
+
+                Thread.Sleep(100);
+            }
     }
 }

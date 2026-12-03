@@ -58,7 +58,7 @@ public class AdminService(AppDbContext db, ICurrentUser currentUser, ILogger<Adm
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
-        await adminSessionService.RevokeOnRoleChangeAsync(userId, nowUtc, ct);
+        await adminSessionService.BlacklistAccessTokensOnRoleChangeAsync(userId, nowUtc, ct);
         logger.UserRoleUpdated(currentUser.Id, userId, oldRole, role);
     }
 

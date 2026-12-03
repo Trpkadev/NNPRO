@@ -51,9 +51,9 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
         return await refreshTokenService.RevokeSessionFamilyAsync(userId, sessionId, adminIp, "Revoked by administrator", ct);
     }
 
-    public async Task<bool> RevokeAllSessionsAsync(uint userId, string? adminIp, CancellationToken ct) => await refreshTokenService.RevokeAllSessionsAsync(userId, adminIp, ct);
+    public async Task<bool> RevokeAllSessionsAsync(uint userId, string? adminIp, CancellationToken ct) => await refreshTokenService.RevokeAllSessionsAsync(userId, adminIp, "Revoked by administrator", ct);
 
-    public async Task RevokeOnRoleChangeAsync(uint userId, DateTime nowUtc, CancellationToken ct)
+    public async Task BlacklistAccessTokensOnRoleChangeAsync(uint userId, DateTime nowUtc, CancellationToken ct)
     {
         var accessTokenCutoffUtc = nowUtc.AddMinutes(-jwtOptions.Value.AccessTokenExpirationMinutes);
         var tokens = (await db.RefreshTokens.AsNoTracking()

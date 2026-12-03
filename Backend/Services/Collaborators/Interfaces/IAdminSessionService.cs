@@ -10,5 +10,5 @@ public interface IAdminSessionService {
 
     Task<bool> RevokeAllSessionsAsync(uint userId, string? adminIp, CancellationToken ct);
 
-    Task RevokeOnRoleChangeAsync(uint userId, DateTime nowUtc, CancellationToken ct);
+    Task BlacklistAccessTokensOnRoleChangeAsync(uint userId, DateTime nowUtc, CancellationToken ct);
 }

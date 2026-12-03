@@ -7,12 +7,11 @@ using Microsoft.Extensions.Options;
 namespace Backend.Services.Collaborators;
 
 public sealed class ExpiredQuizAttemptCleanupService(IDbContextFactory<AppDbContext> dbContextFactory, IOptions<Config> config, TimeProvider timeProvider, ILogger<ExpiredQuizAttemptCleanupService> logger) : BackgroundService {
-    protected async override Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using PeriodicTimer timer = new(TimeSpan.FromSeconds(config.Value.QuizAttemptCleanupIntervalSeconds), timeProvider);
 
         while (await timer.WaitForNextTickAsync(stoppingToken))
-        {
             try
             {
                 int expiredCount = await CloseExpiredAttemptsAsync(stoppingToken);
@@ -27,7 +26,6 @@ public sealed class ExpiredQuizAttemptCleanupService(IDbContextFactory<AppDbCont
             {
                 logger.LogError(exception, "Failed to close expired quiz attempts");
             }
-        }
     }
 
     private async Task<int> CloseExpiredAttemptsAsync(CancellationToken ct)
@@ -52,9 +50,10 @@ public sealed class ExpiredQuizAttemptCleanupService(IDbContextFactory<AppDbCont
 
             closedCount += await db.QuizAttempts.Where(attempt => expiredIds.AsEnumerable().Contains(attempt.Id) && attempt.SubmittedAtUtc == null)
                 .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(attempt => attempt.SubmittedAtUtc, nowUtc)
-                    .SetProperty(attempt => attempt.ScorePercent, 0m)
-                    .SetProperty(attempt => attempt.IsPassed, false), ct);
+                        .SetProperty(attempt => attempt.SubmittedAtUtc, nowUtc)
+                        .SetProperty(attempt => attempt.ScorePercent, 0m)
+                        .SetProperty(attempt => attempt.IsPassed, false),
+                    ct);
         }
 
         return closedCount;

@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IRefreshTokenService refreshTokenService, IPasswordHasher passwordHasher) : IUserService {
+public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IRefreshTokenService refreshTokenService, IPasswordHasher passwordHasher, IAuthHttpContext authCtx) : IUserService {
     public async Task<(UserCourseResponseDto[] Courses, Metadata Metadata)> GetMyCoursesAsync(RequestQuery request, CancellationToken ct)
     {
         var (rawCourses, metadata) = await db.Courses.AsNoTracking()
@@ -95,7 +95,7 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         user.Email = request.Email;
         user.PasswordHash = passwordHasher.Hash(request.Password);
         await db.SaveChangesAsync(ct);
-        await refreshTokenService.RevokeAllSessionsAsync(userId, null, ct);
+        await refreshTokenService.RevokeAllSessionsAsync(userId, authCtx.ClientIp, "User profile updated", ct);
 
         logger.UserUpdated(currentUser.Id, userId);
     }
@@ -108,7 +108,7 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         if (!userExists)
             throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
-        await refreshTokenService.RevokeAllSessionsAsync(userId, null, ct);
+        await refreshTokenService.RevokeAllSessionsAsync(userId, authCtx.ClientIp, "User account deleted", ct);
         await db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync(ct);
 
         logger.UserDeleted(currentUser.Id, userId);
