@@ -62,6 +62,7 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         var (rawProgress, metadata) = await db.StudentLessonProgresses.AsNoTracking()
             .Where(progress => progress.StudentId == currentUser.Id)
             .Select(progress => new {
+                progress.Id,
                 progress.LessonId,
                 LessonTitle = progress.Lesson.Title,
                 progress.Lesson.SectionId,
