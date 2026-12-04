@@ -78,14 +78,29 @@ watch(
   { deep: true },
 )
 
-const deadlineTimestampMs = ref<number | null>(
-  props.quiz.timeLimitSeconds && props.quiz.timeLimitSeconds > 0
-    ? (props.startedAtUtc && Number.isFinite(Date.parse(props.startedAtUtc))
-        ? Date.parse(props.startedAtUtc)
-        : Date.now()) +
-        props.quiz.timeLimitSeconds * 1000
-    : null,
-)
+// Backend vrací čas zahájení v UTC.
+// Pokud datum neobsahuje časovou zónu, doplníme Z.
+function parseStartedAtUtc(value: string | null): number | null {
+  if (!value) return null
+
+  const normalized = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`
+
+  const timestamp = Date.parse(normalized)
+
+  return Number.isFinite(timestamp) ? timestamp : null
+}
+
+const deadlineTimestampMs = computed<number | null>(() => {
+  const limit = props.quiz.timeLimitSeconds
+
+  if (!limit || limit <= 0) return null
+
+  const startedAt = parseStartedAtUtc(props.startedAtUtc)
+
+  if (startedAt === null) return null
+
+  return startedAt + limit * 1000
+})
 
 const remainingSeconds = ref<number | null>(
   deadlineTimestampMs.value === null
@@ -134,11 +149,16 @@ async function submitAttempt() {
   }
 }
 
-const { pause: pauseTimer } = useIntervalFn(
+const { pause: pauseTimer, resume: resumeTimer } = useIntervalFn(
   () => {
-    if (deadlineTimestampMs.value === null) return
+    const deadline = deadlineTimestampMs.value
 
-    const diffSeconds = Math.max(0, Math.ceil((deadlineTimestampMs.value - Date.now()) / 1000))
+    if (deadline === null) {
+      remainingSeconds.value = null
+      return
+    }
+
+    const diffSeconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
     remainingSeconds.value = diffSeconds
 
     if (diffSeconds <= 0) {
@@ -150,11 +170,28 @@ const { pause: pauseTimer } = useIntervalFn(
         life: 4000,
       })
 
-      submitAttempt()
+      void submitAttempt()
     }
   },
   250,
-  { immediate: deadlineTimestampMs.value !== null },
+  { immediate: false },
+)
+
+// Časovač se aktivuje až po získání platného času zahájení.
+watch(
+  deadlineTimestampMs,
+  (deadline) => {
+    pauseTimer()
+
+    if (deadline === null) {
+      remainingSeconds.value = null
+      return
+    }
+
+    remainingSeconds.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+    resumeTimer()
+  },
+  { immediate: true },
 )
 </script>
 

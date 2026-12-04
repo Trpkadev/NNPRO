@@ -1,6 +1,6 @@
-
 <script setup lang="ts">
 import { quizzesService } from '@/services/quizzes.service'
+import type { AnswerOptionResponseDto, QuizAttemptResponseDto } from '@/types/api'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -11,8 +11,11 @@ const courseId = computed(() => parsePositiveId(route.params.courseId))
 const quizId = computed(() => parsePositiveId(route.params.quizId))
 const validIds = computed(() => courseId.value > 0 && quizId.value > 0)
 
-// Studentská data načítáme jen pro studenta.
-const studentEnabled = computed(() => validIds.value && authStore.isStudent)
+// Kvíz mohou spustit studenti, lektoři i administrátoři.
+// Oprávnění ke konkrétnímu kurzu kontroluje backend.
+const attemptEnabled = computed(
+  () => validIds.value && (authStore.isStudent || authStore.isInstructor || authStore.isAdmin),
+)
 
 const {
   data: quiz,
@@ -26,7 +29,7 @@ const {
   isLoading: questionsLoading,
   isError: questionsError,
   error: questionsErrorObj,
-} = useQuizQuestionsQuery(quizId, { Page: 1, PageSize: 100 }, studentEnabled)
+} = useQuizQuestionsQuery(quizId, { Page: 1, PageSize: 100 }, attemptEnabled)
 
 const attemptsPage = ref(1)
 
@@ -41,13 +44,14 @@ const {
     Page: attemptsPage.value,
     PageSize: 10,
   })),
-  studentEnabled,
+  attemptEnabled,
 )
 
 const startAttemptMutation = useStartQuizAttemptMutation()
 
 const questions = computed(() => questionsResponse.value?.data ?? [])
 const myAttempts = computed(() => myAttemptsResponse.value?.data ?? [])
+
 const attemptsPagination = computed(() => myAttemptsResponse.value?.metadata?.pagination ?? null)
 
 const totalMyAttempts = computed(
@@ -55,13 +59,14 @@ const totalMyAttempts = computed(
 )
 
 const hasReachedMaxAttempts = computed(() => {
-  if (!authStore.isStudent || !quiz.value?.maxAttempts) return false
+  if (!attemptEnabled.value || !quiz.value?.maxAttempts) return false
+
   return totalMyAttempts.value >= quiz.value.maxAttempts
 })
 
 const canStartQuiz = computed(
   () =>
-    studentEnabled.value &&
+    attemptEnabled.value &&
     !!quiz.value &&
     !quizLoading.value &&
     !quizError.value &&
@@ -76,6 +81,7 @@ const canStartQuiz = computed(
 
 const activeAttemptId = ref<number | null>(null)
 const activeAttemptStartedAt = ref<string | null>(null)
+
 const viewedAttemptId = ref<number | null>(null)
 const isResumingAttempt = ref(false)
 
@@ -86,7 +92,7 @@ const {
   error: viewedAttemptErrorObj,
 } = useQuizAttemptDetailQuery(
   computed(() => viewedAttemptId.value ?? 0),
-  computed(() => studentEnabled.value && viewedAttemptId.value !== null),
+  computed(() => attemptEnabled.value && viewedAttemptId.value !== null),
 )
 
 // Texty odpovědí historického pokusu.
@@ -102,7 +108,7 @@ const {
   questionIds,
   computed(
     () =>
-      studentEnabled.value &&
+      attemptEnabled.value &&
       viewedAttemptId.value !== null &&
       viewedAttempt.value?.quizId === quizId.value &&
       !!viewedAttempt.value?.submittedAtUtc,
@@ -157,7 +163,7 @@ async function handleStartQuiz() {
 
 async function handleResumeAttempt(attemptId: number) {
   if (
-    !studentEnabled.value ||
+    !attemptEnabled.value ||
     isResumingAttempt.value ||
     !Number.isSafeInteger(attemptId) ||
     attemptId <= 0
@@ -178,6 +184,7 @@ async function handleResumeAttempt(attemptId: number) {
 
     viewedAttemptId.value = null
     lastResult.value = null
+
     activeAttemptStartedAt.value = attempt.startedAtUtc
     activeAttemptId.value = attempt.id
   } catch (err) {
@@ -198,7 +205,9 @@ function handleAttemptCompleted(payload: {
 }
 
 function handleViewAttempt(attemptId: number) {
-  if (!authStore.isStudent || !Number.isSafeInteger(attemptId) || attemptId <= 0) return
+  if (!attemptEnabled.value || !Number.isSafeInteger(attemptId) || attemptId <= 0) {
+    return
+  }
 
   lastResult.value = null
   viewedAttemptId.value = attemptId
@@ -220,7 +229,12 @@ function handleBackToOverview() {
         text
         size="small"
         :disabled="courseId === 0"
-        @click="router.push({ name: 'course-detail', params: { id: courseId } })"
+        @click="
+          router.push({
+            name: 'course-detail',
+            params: { id: courseId },
+          })
+        "
       />
     </div>
 
@@ -232,7 +246,7 @@ function handleBackToOverview() {
       {{ t('quizzes.quizNotFound') }}
     </Message>
 
-    <div v-else-if="quizLoading || (authStore.isStudent && questionsLoading)" class="space-y-4">
+    <div v-else-if="quizLoading || (attemptEnabled && questionsLoading)" class="space-y-4">
       <Skeleton height="8rem" class="rounded-2xl" />
       <Skeleton height="14rem" class="rounded-2xl" />
     </div>
@@ -241,14 +255,14 @@ function handleBackToOverview() {
       {{ getApiErrorMessage(quizErrorObj) }}
     </Message>
 
-    <Message v-else-if="authStore.isStudent && questionsError" severity="error" :closable="false">
+    <Message v-else-if="attemptEnabled && questionsError" severity="error" :closable="false">
       {{ getApiErrorMessage(questionsErrorObj) }}
     </Message>
 
     <template v-else-if="quiz">
-      <!-- Aktivní pokus studenta -->
+      <!-- Aktivní pokus uživatele -->
       <QuizPlayer
-        v-if="authStore.isStudent && activeAttemptId !== null"
+        v-if="attemptEnabled && activeAttemptId !== null"
         :quiz="quiz"
         :attempt-id="activeAttemptId"
         :started-at-utc="activeAttemptStartedAt"
@@ -259,7 +273,7 @@ function handleBackToOverview() {
 
       <!-- Výsledek právě dokončeného pokusu -->
       <QuizResultSummary
-        v-else-if="authStore.isStudent && lastResult"
+        v-else-if="attemptEnabled && lastResult"
         :quiz="quiz"
         :attempt="lastResult.attempt"
         :questions="questions"
@@ -268,8 +282,8 @@ function handleBackToOverview() {
         @back="handleBackToOverview"
       />
 
-      <!-- Detail historického pokusu studenta -->
-      <div v-else-if="authStore.isStudent && viewedAttemptId !== null" class="space-y-4">
+      <!-- Detail historického pokusu -->
+      <div v-else-if="attemptEnabled && viewedAttemptId !== null" class="space-y-4">
         <div
           v-if="viewedAttemptLoading || (viewedAttempt?.submittedAtUtc && historicalOptionsLoading)"
           class="space-y-3"
@@ -332,14 +346,20 @@ function handleBackToOverview() {
           <div class="space-y-2">
             <div class="flex flex-wrap items-center gap-2">
               <Tag
-                :value="t('quizzes.passingThreshold', { percent: quiz.passingThresholdPercent })"
+                :value="
+                  t('quizzes.passingThreshold', {
+                    percent: quiz.passingThresholdPercent,
+                  })
+                "
                 severity="warn"
               />
 
               <Tag
                 :value="
                   quiz.maxAttempts
-                    ? t('quizzes.maxAttempts', { count: quiz.maxAttempts })
+                    ? t('quizzes.maxAttempts', {
+                        count: quiz.maxAttempts,
+                      })
                     : t('quizzes.unlimitedAttempts')
                 "
                 severity="secondary"
@@ -348,17 +368,22 @@ function handleBackToOverview() {
               <Tag
                 :value="
                   quiz.timeLimitSeconds
-                    ? t('quizzes.timeLimit', { seconds: quiz.timeLimitSeconds })
+                    ? t('quizzes.timeLimit', {
+                        seconds: quiz.timeLimitSeconds,
+                      })
                     : t('quizzes.noTimeLimit')
                 "
                 severity="info"
               />
             </div>
 
-            <h1 class="text-2xl font-bold">{{ quiz.title }}</h1>
+            <h1 class="text-2xl font-bold">
+              {{ quiz.title }}
+            </h1>
           </div>
 
-          <div v-if="authStore.isStudent" class="shrink-0">
+          <!-- Spuštění kvízu pro povolené role -->
+          <div v-if="attemptEnabled" class="shrink-0">
             <Button
               :label="t('quizzes.startQuiz')"
               icon="oi oi-play"
@@ -369,8 +394,8 @@ function handleBackToOverview() {
           </div>
         </div>
 
-        <!-- Studentská část -->
-        <template v-if="authStore.isStudent">
+        <!-- Pokusy přihlášeného uživatele -->
+        <template v-if="attemptEnabled">
           <Message v-if="hasReachedMaxAttempts" severity="warn" :closable="false">
             {{ t('quizzes.maxAttemptsReached') }}
           </Message>
@@ -393,9 +418,9 @@ function handleBackToOverview() {
           />
         </template>
 
-        <!-- Nestudentská část -->
+        <!-- Odkaz na správu kvízů pro lektory a adminy -->
         <div
-          v-else
+          v-if="authStore.isInstructor || authStore.isAdmin"
           class="p-5 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 space-y-3"
         >
           <p class="text-sm text-surface-500">
@@ -407,7 +432,11 @@ function handleBackToOverview() {
             icon="oi oi-arrow-right"
             severity="secondary"
             outlined
-            @click="router.push({ name: 'instructor-dashboard' })"
+            @click="
+              router.push({
+                name: 'instructor-dashboard',
+              })
+            "
           />
         </div>
       </template>
