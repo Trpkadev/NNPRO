@@ -7,7 +7,7 @@ import skipFormatting from 'eslint-config-prettier/flat'
 import vueI18n from '@intlify/eslint-plugin-vue-i18n'
 
 import fs from 'node:fs'
-import { Linter } from 'eslint'
+import type { Linter } from 'eslint'
 
 const autoImportPath = new URL('./.eslintrc-auto-import.json', import.meta.url)
 const autoImportGlobals = fs.existsSync(autoImportPath)

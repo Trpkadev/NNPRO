@@ -1,5 +1,3 @@
-import type { CourseUpdateInstructorsRequestDto } from '@/types/api'
-
 export const coursesService = {
   /**
    * Seznam všech kurzů s podporou stránkování, řazení a filtrování (GET /api/courses)

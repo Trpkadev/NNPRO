@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { quizzesService } from '@/services/quizzes.service'
-import type { AnswerOptionResponseDto, QuizAttemptResponseDto } from '@/types/api'
-
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -84,6 +81,7 @@ const activeAttemptStartedAt = ref<string | null>(null)
 
 const viewedAttemptId = ref<number | null>(null)
 const isResumingAttempt = ref(false)
+const isStartingAttempt = ref(false)
 
 const {
   data: viewedAttempt,
@@ -136,11 +134,18 @@ const lastResult = ref<{
 const startError = ref<string | null>(null)
 
 async function handleStartQuiz() {
-  if (!canStartQuiz.value || startAttemptMutation.isPending.value) return
+  if (
+    !canStartQuiz.value ||
+    isStartingAttempt.value ||
+    isResumingAttempt.value ||
+    startAttemptMutation.isPending.value
+  )
+    return
 
   startError.value = null
   lastResult.value = null
   viewedAttemptId.value = null
+  isStartingAttempt.value = true
 
   try {
     const attemptId = await startAttemptMutation.mutateAsync({
@@ -158,6 +163,8 @@ async function handleStartQuiz() {
     activeAttemptId.value = attempt.id
   } catch (err) {
     startError.value = getApiErrorMessage(err)
+  } finally {
+    isStartingAttempt.value = false
   }
 }
 
@@ -267,8 +274,12 @@ function handleBackToOverview() {
         :attempt-id="activeAttemptId"
         :started-at-utc="activeAttemptStartedAt"
         :questions="questions"
+        :key="activeAttemptId"
         @completed="handleAttemptCompleted"
-        @cancel="activeAttemptId = null"
+        @cancel="
+          activeAttemptId = null;
+          activeAttemptStartedAt = null
+        "
       />
 
       <!-- Výsledek právě dokončeného pokusu -->
@@ -387,7 +398,7 @@ function handleBackToOverview() {
             <Button
               :label="t('quizzes.startQuiz')"
               icon="oi oi-play"
-              :disabled="!canStartQuiz"
+              :disabled="!canStartQuiz || isStartingAttempt || isResumingAttempt"
               :loading="startAttemptMutation.isPending.value || attemptsLoading"
               @click="handleStartQuiz"
             />

@@ -208,6 +208,7 @@
     "courseDescLabel": "Popis kurzu",
     "prepareTrueFalse": "Vytvořit odpovědi Ano / Ne",
     "trueFalseInvalidOptions": "Tato otázka obsahuje jiné nebo duplicitní odpovědi. Nejprve je odstraňte, potom vytvořte dvojici Ano / Ne.",
+    "tabStudents": "Studenti",
     "courseAccessKeyLabel": "Přístupový klíč (ponechte prázdné pro veřejný kurz)",
     "courseSaved": "Kurz byl úspěšně uložen",
     "courseDeleted": "Kurz byl smazán",
