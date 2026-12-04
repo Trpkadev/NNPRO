@@ -56,6 +56,16 @@ export const coursesService = {
   },
 
   /**
+   * Aktualizace lektorů kurzu (PUT /api/courses/{id}/instructors)
+   */
+  async updateInstructors(
+    courseId: number,
+    payload: CourseUpdateInstructorsRequestDto,
+  ): Promise<void> {
+    await api.put(`/api/courses/${courseId}/instructors`, payload)
+  },
+
+  /**
    * Seznam sekcí kurzu (GET /api/courses/{courseId}/sections)
    */
   async getSections(

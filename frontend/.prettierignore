@@ -1,0 +1,9 @@
+build/
+dist/
+coverage/
+
+android/
+ios/
+
+src/auto-imports.d.ts
+src/components.d.ts

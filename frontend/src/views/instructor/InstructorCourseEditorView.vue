@@ -5,7 +5,7 @@ const router = useRouter()
 const confirm = useConfirm()
 const toast = useToast()
 
-const courseId = computed(() => Number(route.params.id))
+const courseId = computed(() => parsePositiveId(route.params.id))
 
 const {
   data: course,
@@ -27,7 +27,7 @@ const sections = computed(() =>
   [...(sectionsResponse.value?.data ?? [])].sort((a, b) => a.order - b.order),
 )
 
-const activeTab = ref<'curriculum' | 'students'>('curriculum')
+const activeTab = ref<'curriculum' | 'students' | 'instructors'>('curriculum')
 const editCourseDialogVisible = ref(false)
 const sectionDialogVisible = ref(false)
 const editingSection = ref<SectionResponseDto | null>(null)
@@ -62,7 +62,7 @@ function confirmDeleteSection(section: SectionResponseDto) {
 
 <template>
   <div class="space-y-6">
-    <!-- Horní lišta s návratem na přehled lektora -->
+    <!-- Horní lišta -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <Button
         :label="t('common.back')"
@@ -82,6 +82,7 @@ function confirmDeleteSection(section: SectionResponseDto) {
           size="small"
           @click="router.push({ name: 'course-detail', params: { id: courseId } })"
         />
+
         <Button
           :label="t('instructor.editCourse')"
           icon="oi oi-pencil"
@@ -103,7 +104,7 @@ function confirmDeleteSection(section: SectionResponseDto) {
     </Message>
 
     <template v-else-if="course">
-      <!-- Záhlaví kurzu a přepínač záložek (Struktura obsahu vs. Zapsaní studenti) -->
+      <!-- Záhlaví kurzu -->
       <div
         class="p-6 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 space-y-4"
       >
@@ -114,10 +115,11 @@ function confirmDeleteSection(section: SectionResponseDto) {
           </p>
         </div>
 
+        <!-- Záložky -->
         <div
           class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-surface-100 dark:border-surface-800"
         >
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <Button
               :label="t('instructor.tabCurriculum')"
               icon="oi oi-list"
@@ -126,6 +128,7 @@ function confirmDeleteSection(section: SectionResponseDto) {
               :outlined="activeTab !== 'curriculum'"
               @click="activeTab = 'curriculum'"
             />
+
             <Button
               :label="t('instructor.tabStudents')"
               icon="oi oi-users"
@@ -133,6 +136,15 @@ function confirmDeleteSection(section: SectionResponseDto) {
               :severity="activeTab === 'students' ? 'primary' : 'secondary'"
               :outlined="activeTab !== 'students'"
               @click="activeTab = 'students'"
+            />
+
+            <Button
+              :label="t('instructor.tabInstructors')"
+              icon="oi oi-briefcase"
+              size="small"
+              :severity="activeTab === 'instructors' ? 'primary' : 'secondary'"
+              :outlined="activeTab !== 'instructors'"
+              @click="activeTab = 'instructors'"
             />
           </div>
 
@@ -146,7 +158,7 @@ function confirmDeleteSection(section: SectionResponseDto) {
         </div>
       </div>
 
-      <!-- Záložka 1: Struktura a obsah kurzu -->
+      <!-- Záložka 1: Struktura kurzu -->
       <div v-if="activeTab === 'curriculum'" class="space-y-4">
         <div v-if="sectionsLoading" class="space-y-3">
           <Skeleton v-for="n in 2" :key="n" height="8rem" class="rounded-2xl" />
@@ -176,8 +188,11 @@ function confirmDeleteSection(section: SectionResponseDto) {
         </div>
       </div>
 
-      <!-- Záložka 2: Správa zapsaných studentů -->
-      <CourseStudentsManager v-else :course-id="courseId" />
+      <!-- Záložka 2: Studenti -->
+      <CourseStudentsManager v-else-if="activeTab === 'students'" :course-id="courseId" />
+
+      <!-- Záložka 3: Lektoři -->
+      <CourseInstructorsManager v-else :course-id="courseId" />
 
       <CourseFormDialog v-model:visible="editCourseDialogVisible" :course="course" />
 

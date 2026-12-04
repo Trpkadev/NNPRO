@@ -8,6 +8,7 @@ defineProps<{
 const emit = defineEmits<{
   'update:page': [page: number]
   'view-attempt': [attemptId: number]
+  'resume-attempt': [attemptId: number]
 }>()
 
 const { t } = useI18n()
@@ -69,6 +70,17 @@ const { t } = useI18n()
               outlined
               size="small"
               @click="emit('view-attempt', data.id)"
+            />
+
+            <Button
+              v-else
+              type="button"
+              :label="t('quizzes.resumeAttempt')"
+              icon="oi oi-play"
+              severity="secondary"
+              outlined
+              size="small"
+              @click="emit('resume-attempt', data.id)"
             />
           </div>
         </template>

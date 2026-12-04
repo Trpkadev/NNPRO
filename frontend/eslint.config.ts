@@ -4,8 +4,10 @@ import pluginVue from 'eslint-plugin-vue'
 import pluginVitest from '@vitest/eslint-plugin'
 import pluginOxlint from 'eslint-plugin-oxlint'
 import skipFormatting from 'eslint-config-prettier/flat'
+import vueI18n from '@intlify/eslint-plugin-vue-i18n'
 
 import fs from 'node:fs'
+import type { Linter } from 'eslint'
 
 const autoImportPath = new URL('./.eslintrc-auto-import.json', import.meta.url)
 const autoImportGlobals = fs.existsSync(autoImportPath)
@@ -23,21 +25,15 @@ export default defineConfigWithVueTs(
     files: ['**/*.{vue,ts,mts,tsx}'],
   },
 
-  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**']),
-
-  {
-    name: 'app/files-to-ignore',
-    // Ignoruj samotné vygenerované .d.ts soubory a složky Capacitoru
-    ignores: [
-      '**/dist/**',
-      '**/dist-ssr/**',
-      '**/coverage/**',
-      '**/android/**',
-      '**/ios/**',
-      'src/auto-imports.d.ts',
-      'src/components.d.ts',
-    ],
-  },
+  globalIgnores([
+    '**/dist/**',
+    '**/dist-ssr/**',
+    '**/coverage/**',
+    '**/android/**',
+    '**/ios/**',
+    'src/auto-imports.d.ts',
+    'src/components.d.ts',
+  ]),
 
   {
     name: 'app/auto-imports',
@@ -54,6 +50,44 @@ export default defineConfigWithVueTs(
   {
     ...pluginVitest.configs.recommended,
     files: ['src/**/__tests__/*'],
+  },
+
+  ...(vueI18n.configs.recommended as Linter.Config[]),
+  {
+    settings: {
+      'vue-i18n': {
+        localeDir: './src/i18n/locales/*.json',
+        messageSyntaxVersion: '^11.4.16',
+      },
+    },
+    rules: {
+      '@intlify/vue-i18n/no-raw-text': [
+        'warn',
+        {
+          ignorePattern: '^[-/:()&*+—×%#•.,!0-9\\s]+$',
+        },
+      ],
+      '@intlify/vue-i18n/no-unused-keys': [
+        'warn',
+        {
+          extensions: ['.js', '.ts', '.vue'],
+        },
+      ],
+      '@intlify/vue-i18n/no-missing-keys-in-other-locales': 'error',
+      '@intlify/vue-i18n/no-missing-keys': 'error',
+    },
+  },
+
+  {
+    name: 'app/custom-rules',
+    rules: {
+      '@typescript-eslint/no-unused-vars': 'warn',
+      '@typescript-eslint/no-explicit-any': 'warn',
+      'vue/no-unused-components': 'warn',
+      'vue/no-unused-vars': 'warn',
+      'no-console': 'warn',
+      'no-debugger': 'warn',
+    },
   },
 
   ...pluginOxlint.buildFromOxlintConfigFile('.oxlintrc.json'),

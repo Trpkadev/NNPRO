@@ -19,6 +19,7 @@ declare module 'vue' {
     ConfirmDialog: typeof import('openvue/confirmdialog')['default']
     CourseCatalogSection: typeof import('./components/courses/catalog/CourseCatalogSection.vue')['default']
     CourseFormDialog: typeof import('./components/instructor/courses/CourseFormDialog.vue')['default']
+    CourseInstructorsManager: typeof import('./components/instructor/courses/CourseInstructorsManager.vue')['default']
     CourseOverviewCard: typeof import('./components/courses/detail/CourseOverviewCard.vue')['default']
     CourseSectionItem: typeof import('./components/courses/detail/CourseSectionItem.vue')['default']
     CourseStudentsManager: typeof import('./components/instructor/courses/CourseStudentsManager.vue')['default']
