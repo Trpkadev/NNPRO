@@ -73,6 +73,8 @@ export default defineConfigWithVueTs(
           extensions: ['.js', '.ts', '.vue'],
         },
       ],
+      '@intlify/vue-i18n/no-missing-keys-in-other-locales': 'error',
+      '@intlify/vue-i18n/no-missing-keys': 'error',
     },
   },
 
