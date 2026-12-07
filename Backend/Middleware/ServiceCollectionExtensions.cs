@@ -33,6 +33,7 @@ public static class ServiceCollectionExtensions {
     extension(IServiceCollection services) {
         public IServiceCollection AddAppConfiguration(IConfiguration configuration)
         {
+            services.AddValidatedOptions<FileStorageOptions>();
             services.AddValidatedOptions<DatabaseLimitsOptions>();
             services.AddValidatedOptions<Config>();
             services.AddValidatedOptions<JwtOptions>();
@@ -240,6 +241,7 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<IQuizAttemptService, QuizAttemptService>();
             services.AddScoped<ISectionService, SectionService>();
             services.AddScoped<IUserService, UserService>();
+            services.AddScoped<IFileService, FileService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IAdminService, AdminService>();
             services.AddScoped<IAdminSessionService, AdminSessionService>();
