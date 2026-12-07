@@ -78,6 +78,26 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         return (progress, new Metadata(metadata, request));
     }
 
+    public async Task<(FileResponseDto[] Files, Metadata Metadata)> GetMyFilesAsync(RequestQuery request, CancellationToken ct)
+    {
+        var (rawFiles, metadata) = await db.StoredFiles.AsNoTracking()
+            .Where(file => file.OwnerId == currentUser.Id && file.DeletedAtUtc == null)
+            .Select(file => new {
+                file.Id,
+                file.FileName,
+                file.ContentType,
+                file.SizeBytes,
+                file.CreatedAtUtc,
+                file.OwnerId
+            })
+            .Filter(request.Filters)
+            .OrderByProperty(request.Sorting)
+            .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
+
+        FileResponseDto[] files = [.. rawFiles.Select(file => new FileResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, file.CreatedAtUtc, file.OwnerId))];
+        return (files, new Metadata(metadata, request));
+    }
+
     public async Task UpdateAsync(uint userId, UpdateUserRequestDto request, CancellationToken ct)
     {
         var state = await db.Users.AsNoTracking()
