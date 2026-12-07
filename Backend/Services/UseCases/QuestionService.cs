@@ -84,8 +84,8 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
 
-        if (request.ImageId is {} imageId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == imageId, ct))
-            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        if (request.ImageId is {} imageId)
+            await EnsureValidImageFileAsync(imageId, Resources.ErrorAnswerOptionImageInvalidType, ct);
 
         AnswerOption option = new() {
             Text = request.Text,
@@ -106,8 +106,8 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         var option = await db.AnswerOptions.FirstOrDefaultAsync(candidate => candidate.Id == optionId && candidate.QuestionId == questionId, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
 
-        if (request.ImageId is {} imageId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == imageId, ct))
-            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        if (request.ImageId is {} imageId && request.ImageId != option.ImageId)
+            await EnsureValidImageFileAsync(imageId, Resources.ErrorAnswerOptionImageInvalidType, ct);
 
         option.Text = request.Text;
         option.ImageId = request.ImageId;
@@ -134,8 +134,8 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         if (!Enum.TryParse(request.Type, true, out QuestionType questionType) || !Enum.IsDefined(questionType))
             throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);
 
-        if (request.ImageId is {} imageId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == imageId, ct))
-            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        if (request.ImageId is {} imageId)
+            await EnsureValidImageFileAsync(imageId, Resources.ErrorQuestionImageInvalidType, ct);
 
         Question question = new() {
             Text = request.Text,
@@ -154,9 +154,11 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
     public async Task UpdateAsync(uint questionId, CreateQuestionRequestDto request, CancellationToken ct)
     {
-        var data = await db.Questions.Where(candidate => candidate.Id == questionId)
+        var data = await db.Questions.AsSplitQuery()
+                       .Where(candidate => candidate.Id == questionId)
                        .Select(candidate => new {
                            Question = candidate,
+                           candidate.AnswerOptions,
                            candidate.Quiz.Section.CourseId
                        })
                        .FirstOrDefaultAsync(ct)
@@ -170,8 +172,8 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         if (!Enum.TryParse(request.Type, true, out QuestionType questionType) || !Enum.IsDefined(questionType))
             throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);
 
-        if (request.ImageId is {} imageId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == imageId, ct))
-            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        if (request.ImageId is {} imageId && request.ImageId != data.Question.ImageId)
+            await EnsureValidImageFileAsync(imageId, Resources.ErrorQuestionImageInvalidType, ct);
 
         data.Question.Text = request.Text;
         data.Question.ImageId = request.ImageId;
@@ -195,5 +197,17 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         await db.Questions.Where(question => question.Id == questionId)
             .ExecuteDeleteAsync(ct);
         logger.QuestionDeleted(currentUser.Id, questionId);
+    }
+
+    private async Task EnsureValidImageFileAsync(uint fileId, string invalidTypeError, CancellationToken ct)
+    {
+        var file = await db.StoredFiles.AsNoTracking()
+                       .Where(candidate => candidate.Id == fileId)
+                       .Select(candidate => new { candidate.ContentType })
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+
+        if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            throw ServiceException.BadRequest(invalidTypeError);
     }
 }

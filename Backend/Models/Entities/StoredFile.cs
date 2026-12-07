@@ -20,7 +20,7 @@ public sealed class StoredFile : IValidatableObject {
     [Range(1, long.MaxValue)]
     public long SizeBytes { get; init; }
 
-    public DateTime CreatedAtUtc { get; init; } = DateTime.UtcNow;
+    public DateTime CreatedAtUtc { get; init; }
     public DateTime? DeletedAtUtc { get; set; }
 
     [Range(1, uint.MaxValue)]

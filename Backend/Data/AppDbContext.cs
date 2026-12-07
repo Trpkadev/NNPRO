@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options) {
+public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider timeProvider) : DbContext(options) {
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
@@ -44,6 +44,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(f => f.StoragePath).IsUnique();
             entity.HasIndex(f => f.OwnerId);
             entity.HasIndex(f => f.DeletedAtUtc);
+            entity.HasQueryFilter(f => f.DeletedAtUtc == null);
             entity.HasOne(f => f.Owner)
                 .WithMany()
                 .HasForeignKey(f => f.OwnerId)
@@ -165,14 +166,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public override int SaveChanges()
     {
+        ApplyAuditTimestamps();
         ValidateEntities();
         return base.SaveChanges();
     }
 
     public async override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        ApplyAuditTimestamps();
         ValidateEntities();
         return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    private void ApplyAuditTimestamps()
+    {
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        foreach (var entry in ChangeTracker.Entries<StoredFile>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.CreatedAtUtc == default)
+                entry.Property(f => f.CreatedAtUtc).CurrentValue = nowUtc;
+        }
     }
 
     private void ValidateEntities()

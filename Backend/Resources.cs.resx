@@ -338,8 +338,8 @@
     <value>Relace nebyla nalezena.</value>
   </data>
   <data name="ErrorStoredFileNotFound" xml:space="preserve">
-    <value>Stored file not found.</value>
-  </data>
+  <value>Uložený soubor nebyl nalezen.</value>
+</data>
   <data name="ErrorUnexpectedCourseAccessAuthorizationResult" xml:space="preserve">
     <value>Neočekávaný výsledek autorizace přístupu ke kurzu.</value>
   </data>

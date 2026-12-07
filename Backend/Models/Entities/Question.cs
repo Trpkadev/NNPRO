@@ -38,8 +38,16 @@ public class Question : IValidatableObject {
                 yield return new ValidationResult(Resources.ErrorQuestionImageInvalidType, [nameof(ImageId), nameof(Image)]);
         }
 
-        if (AnswerOptions.Count > MaxAnswerOptionsCount)
-            yield return new ValidationResult(Resources.ErrorQuestionMaxOptionsExceeded, [nameof(AnswerOptions)]);
+        switch (AnswerOptions.Count)
+        {
+            case 0:
+                yield break;
+
+            case > MaxAnswerOptionsCount:
+                yield return new ValidationResult(Resources.ErrorQuestionMaxOptionsExceeded, [nameof(AnswerOptions)]);
+
+                break;
+        }
 
         bool hasDuplicates = AnswerOptions.Select(x => x.Text.Trim()).Distinct(StringComparer.Ordinal).Count() != AnswerOptions.Count;
         if (hasDuplicates)

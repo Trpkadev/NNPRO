@@ -32,7 +32,7 @@ public class AttempterAnswer : IValidatableObject {
                 yield return new ValidationResult(Resources.ErrorAttempterAnswerDuplicateOptions, [nameof(SelectedOptionIds)]);
         }
 
-        if (QuizAttempt.QuizId > 0 && Question.QuizId > 0 && QuizAttempt.QuizId != Question.QuizId)
+        if (QuizAttempt?.QuizId > 0 && Question?.QuizId > 0 && QuizAttempt.QuizId != Question.QuizId)
             yield return new ValidationResult(Resources.ErrorAttempterAnswerQuestionMismatchQuiz, [nameof(QuizAttemptId), nameof(QuestionId)]);
 
         if (AwardedPoints > Question?.Points)

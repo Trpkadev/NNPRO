@@ -54,8 +54,8 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
     {
         await courseAuthorization.EnsureCanManageSectionAsync(request.SectionId, ct);
 
-        if (request.VideoId is {} videoId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == videoId, ct))
-            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        if (request.VideoId is {} videoId)
+            await EnsureValidVideoFileAsync(videoId, ct);
 
         Lesson lesson = new() {
             Title = request.Title,
@@ -86,8 +86,8 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
         if (data.Lesson.SectionId != request.SectionId)
             await courseAuthorization.EnsureSectionBelongsToCourseAsync(request.SectionId, data.CourseId, ct);
 
-        if (request.VideoId is {} videoId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == videoId, ct))
-            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        if (request.VideoId is {} videoId && request.VideoId != data.Lesson.VideoId)
+            await EnsureValidVideoFileAsync(videoId, ct);
 
         data.Lesson.Title = request.Title;
         data.Lesson.Content = request.Content;
@@ -147,7 +147,8 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
                         .Where(candidate => candidate.Id == request.LessonId)
                         .Select(candidate => new {
                             FileExists = db.StoredFiles.Any(file => file.Id == request.FileId),
-                            AlreadyAttached = candidate.Attachments.Any(file => file.Id == request.FileId)
+                            AlreadyAttached = candidate.Attachments.Select(file => file.Id).Contains(request.FileId),
+                            AttachmentsCount = candidate.Attachments.Count
                         })
                         .FirstOrDefaultAsync(ct)
                     ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
@@ -157,6 +158,9 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
 
         if (!state.AlreadyAttached)
         {
+            if (state.AttachmentsCount >= Lesson.MaxAttachmentsCount)
+                throw ServiceException.BadRequest(Resources.ErrorLessonMaxAttachmentsExceeded);
+
             var lesson = db.Lessons.Local.FirstOrDefault(candidate => candidate.Id == request.LessonId);
             if (lesson is null)
             {
@@ -193,5 +197,17 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
         await db.SaveChangesAsync(ct);
 
         logger.AttachmentDeleted(currentUser.Id, attachmentId, lessonId);
+    }
+
+    private async Task EnsureValidVideoFileAsync(uint fileId, CancellationToken ct)
+    {
+        var file = await db.StoredFiles.AsNoTracking()
+                       .Where(candidate => candidate.Id == fileId)
+                       .Select(candidate => new { candidate.ContentType })
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+
+        if (!file.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+            throw ServiceException.BadRequest(Resources.ErrorLessonVideoInvalidType);
     }
 }
