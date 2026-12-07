@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using Backend.Exceptions;
 using Backend.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,11 +8,11 @@ namespace Backend.Data;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options) {
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<Section> Sections => Set<Section>();
     public DbSet<Lesson> Lessons => Set<Lesson>();
-    public DbSet<LessonAttachment> LessonAttachments => Set<LessonAttachment>();
     public DbSet<StudentLessonProgress> StudentLessonProgresses => Set<StudentLessonProgress>();
     public DbSet<Quiz> Quizzes => Set<Quiz>();
     public DbSet<Question> Questions => Set<Question>();
@@ -38,6 +40,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<StoredFile>(entity => {
+            entity.HasIndex(f => f.StoragePath).IsUnique();
+            entity.HasIndex(f => f.OwnerId);
+            entity.HasIndex(f => f.DeletedAtUtc);
+            entity.HasOne(f => f.Owner)
+                .WithMany()
+                .HasForeignKey(f => f.OwnerId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<Course>()
             .HasMany(c => c.Instructors)
             .WithMany(u => u.TeachingCourses)
@@ -57,13 +69,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(s => s.Lessons)
                 .HasForeignKey(l => l.SectionId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(l => l.Video)
+                .WithMany()
+                .HasForeignKey(l => l.VideoId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasMany(l => l.Attachments)
+                .WithMany()
+                .UsingEntity("LessonAttachments");
         });
-
-        modelBuilder.Entity<LessonAttachment>()
-            .HasOne(a => a.Lesson)
-            .WithMany(l => l.Attachments)
-            .HasForeignKey(a => a.LessonId)
-            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<Quiz>(entity => {
             entity.Property(q => q.PassingThresholdPercent).HasPrecision(5, 2);
@@ -78,13 +91,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(qz => qz.Questions)
                 .HasForeignKey(q => q.QuizId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(q => q.Image)
+                .WithMany()
+                .HasForeignKey(q => q.ImageId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
-        modelBuilder.Entity<AnswerOption>()
-            .HasOne(a => a.Question)
-            .WithMany(q => q.AnswerOptions)
-            .HasForeignKey(a => a.QuestionId)
-            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AnswerOption>(entity => {
+            entity.HasOne(a => a.Question)
+                .WithMany(q => q.AnswerOptions)
+                .HasForeignKey(a => a.QuestionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(a => a.Image)
+                .WithMany()
+                .HasForeignKey(a => a.ImageId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
 
         modelBuilder.Entity<Enrollment>(entity => {
             entity.HasIndex(e => new { e.StudentId, e.CourseId }).IsUnique();
@@ -139,5 +161,42 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(a => a.QuestionId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+    }
+
+    public override int SaveChanges()
+    {
+        ValidateEntities();
+        return base.SaveChanges();
+    }
+
+    public async override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        ValidateEntities();
+        return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    private void ValidateEntities()
+    {
+        ChangeTracker.DetectChanges();
+
+        List<string> errors = [];
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+                continue;
+
+            HashSet<string> pendingPrincipalFkNames = [];
+            foreach (var fk in entry.Metadata.GetForeignKeys())
+                if (fk.Properties.Count == 1 && fk.DependentToPrincipal is not null && entry.Reference(fk.DependentToPrincipal.Name).TargetEntry?.State == EntityState.Added)
+                    pendingPrincipalFkNames.Add(fk.Properties[0].Name);
+
+            ValidationContext context = new(entry.Entity);
+            List<ValidationResult> results = [];
+            if (!Validator.TryValidateObject(entry.Entity, context, results, true))
+                errors.AddRange(from result in results where !result.MemberNames.Any() || !result.MemberNames.All(pendingPrincipalFkNames.Contains) where !string.IsNullOrWhiteSpace(result.ErrorMessage) select result.ErrorMessage);
+        }
+
+        if (errors.Count > 0)
+            throw ServiceException.BadRequest(string.Join(" ", errors));
     }
 }

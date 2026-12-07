@@ -136,6 +136,12 @@
   <data name="ErrorAnswerOptionDoesNotBelongToQuestion" xml:space="preserve">
     <value>Možnost odpovědi nepatří k dané otázce.</value>
   </data>
+  <data name="ErrorAnswerOptionImageDeleted" xml:space="preserve">
+    <value>Obrázek možnosti odpovědi byl odstraněn.</value>
+  </data>
+  <data name="ErrorAnswerOptionImageInvalidType" xml:space="preserve">
+    <value>Příloha možnosti odpovědi musí být obrázek.</value>
+  </data>
   <data name="ErrorAnswerOptionNotFound" xml:space="preserve">
     <value>Možnost odpovědi nebyla nalezena.</value>
   </data>
@@ -153,6 +159,24 @@
   </data>
   <data name="ErrorAttemptAlreadySubmitted" xml:space="preserve">
     <value>Tento pokus kvízu již byl odevzdán.</value>
+  </data>
+  <data name="ErrorAttempterAnswerAwardedPointsInvalid" xml:space="preserve">
+    <value>Udělený počet bodů za odpověď je neplatný.</value>
+  </data>
+  <data name="ErrorAttempterAnswerDuplicateOptions" xml:space="preserve">
+    <value>Odpověď nesmí obsahovat duplicitní možnosti.</value>
+  </data>
+  <data name="ErrorAttempterAnswerInvalidOptionForQuestion" xml:space="preserve">
+    <value>Vybraná možnost odpovědi nepatří k této otázce.</value>
+  </data>
+  <data name="ErrorAttempterAnswerQuestionMismatchQuiz" xml:space="preserve">
+    <value>Otázka nepatří ke kvízu tohoto pokusu.</value>
+  </data>
+  <data name="ErrorAttempterAnswerSingleChoiceMaxOneOption" xml:space="preserve">
+    <value>U této otázky lze vybrat nejvýše jednu možnost odpovědi.</value>
+  </data>
+  <data name="ErrorAttempterAnswerTooManyOptions" xml:space="preserve">
+    <value>Počet vybraných možností překračuje povolený limit.</value>
   </data>
   <data name="ErrorAttemptTimeLimitReached" xml:space="preserve">
     <value>Limit na odevzdání testu vypršel.</value>
@@ -211,11 +235,26 @@
   <data name="ErrorJwtSigningKeyTooShort" xml:space="preserve">
     <value>Podpisový klíč JWT musí mít alespoň 32 bajtů.</value>
   </data>
+  <data name="ErrorLessonAttachmentDeleted" xml:space="preserve">
+    <value>Příloha lekce byla odstraněna.</value>
+  </data>
   <data name="ErrorLessonAttachmentNotFound" xml:space="preserve">
     <value>Příloha lekce nebyla nalezena.</value>
   </data>
+  <data name="ErrorLessonDuplicateAttachments" xml:space="preserve">
+    <value>Lekce nesmí obsahovat duplicitní přílohy.</value>
+  </data>
+  <data name="ErrorLessonMaxAttachmentsExceeded" xml:space="preserve">
+    <value>Lekce může mít maximálně 20 příloh.</value>
+  </data>
   <data name="ErrorLessonNotFound" xml:space="preserve">
     <value>Lekce nebyla nalezena.</value>
+  </data>
+  <data name="ErrorLessonVideoDeleted" xml:space="preserve">
+    <value>Video lekce bylo odstraněno.</value>
+  </data>
+  <data name="ErrorLessonVideoInvalidType" xml:space="preserve">
+    <value>Video lekce musí být video soubor.</value>
   </data>
   <data name="ErrorOnlyStudentsCanEnroll" xml:space="preserve">
     <value>Do kurzu se mohou zapsat pouze studenti.</value>
@@ -235,11 +274,41 @@
   <data name="ErrorProblemDetailsStatusMissing" xml:space="preserve">
     <value>ProblemDetails musí obsahovat HTTP stavový kód.</value>
   </data>
+  <data name="ErrorQuestionDuplicateAnswerOptions" xml:space="preserve">
+    <value>Otázka nesmí obsahovat duplicitní možnosti odpovědí.</value>
+  </data>
   <data name="ErrorQuestionHasSubmittedAnswers" xml:space="preserve">
     <value>Tato otázka již má odevzdané odpovědi.</value>
   </data>
+  <data name="ErrorQuestionImageDeleted" xml:space="preserve">
+    <value>Obrázek otázky byl odstraněn.</value>
+  </data>
+  <data name="ErrorQuestionImageInvalidType" xml:space="preserve">
+    <value>Příloha otázky musí být obrázek.</value>
+  </data>
+  <data name="ErrorQuestionMaxOptionsExceeded" xml:space="preserve">
+    <value>Otázka může mít maximálně 20 možností odpovědi.</value>
+  </data>
+  <data name="ErrorQuestionMultipleChoiceMinCorrectAnswers" xml:space="preserve">
+    <value>Otázka s výběrem více odpovědí musí mít alespoň 1 správnou odpověď.</value>
+  </data>
+  <data name="ErrorQuestionMultipleChoiceMinOptions" xml:space="preserve">
+    <value>Otázka s výběrem více odpovědí musí mít alespoň 2 možnosti odpovědi.</value>
+  </data>
   <data name="ErrorQuestionNotFound" xml:space="preserve">
     <value>Otázka nebyla nalezena.</value>
+  </data>
+  <data name="ErrorQuestionSingleChoiceExactOneCorrectAnswer" xml:space="preserve">
+    <value>Otázka s výběrem jedné odpovědi musí mít právě 1 správnou odpověď.</value>
+  </data>
+  <data name="ErrorQuestionSingleChoiceMinOptions" xml:space="preserve">
+    <value>Otázka s výběrem jedné odpovědi musí mít alespoň 2 možnosti odpovědi.</value>
+  </data>
+  <data name="ErrorQuestionTrueFalseExactOneCorrectAnswer" xml:space="preserve">
+    <value>Otázka typu Pravda/Nepravda musí mít právě 1 správnou odpověď.</value>
+  </data>
+  <data name="ErrorQuestionTrueFalseOptionsInvalid" xml:space="preserve">
+    <value>Otázka typu Pravda/Nepravda musí obsahovat právě dvě možnosti: 'TRUE' a 'FALSE'.</value>
   </data>
   <data name="ErrorQuestionTypeInvalid" xml:space="preserve">
     <value>Typ otázky je neplatný.</value>
@@ -267,6 +336,9 @@
   </data>
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Relace nebyla nalezena.</value>
+  </data>
+  <data name="ErrorStoredFileNotFound" xml:space="preserve">
+    <value>Stored file not found.</value>
   </data>
   <data name="ErrorUnexpectedCourseAccessAuthorizationResult" xml:space="preserve">
     <value>Neočekávaný výsledek autorizace přístupu ke kurzu.</value>
@@ -331,11 +403,23 @@
   <data name="ValidationCompare" xml:space="preserve">
     <value>Pole {0} a {1} se neshodují.</value>
   </data>
+  <data name="ValidationCourseAccessKeyWhitespace" xml:space="preserve">
+    <value>Přístupový klíč kurzu nesmí obsahovat pouze mezery.</value>
+  </data>
+  <data name="ValidationCourseDuplicateInstructors" xml:space="preserve">
+    <value>Kurz nesmí obsahovat duplicitní instruktory.</value>
+  </data>
   <data name="ValidationCourseSortPropertyInvalid" xml:space="preserve">
     <value>Vlastnost řazení {0} je neplatná.</value>
   </data>
   <data name="ValidationEmailAddress" xml:space="preserve">
     <value>Pole {0} není platná e-mailová adresa.</value>
+  </data>
+  <data name="ValidationEnrollmentEnrolledAtRequired" xml:space="preserve">
+    <value>Datum a čas zápisu do kurzu musí být vyplněny.</value>
+  </data>
+  <data name="ValidationEnrollmentInstructorCannotEnroll" xml:space="preserve">
+    <value>Instruktor kurzu se nemůže zapsat jako jeho student.</value>
   </data>
   <data name="ValidationLoginIdentifierRequired" xml:space="preserve">
     <value>Pro přihlášení zadejte uživatelské jméno nebo e-mailovou adresu.</value>
@@ -346,17 +430,62 @@
   <data name="ValidationMinLength" xml:space="preserve">
     <value>Pole {0} musí mít alespoň {1} položek nebo znaků.</value>
   </data>
+  <data name="ValidationQuizAttemptAnswerQuestionMismatchQuiz" xml:space="preserve">
+    <value>Odpověď v pokusu odkazuje na otázku, která nepatří k tomuto kvízu.</value>
+  </data>
+  <data name="ValidationQuizAttemptDuplicateQuestionAnswers" xml:space="preserve">
+    <value>Pokus nesmí obsahovat více odpovědí na stejnou otázku.</value>
+  </data>
+  <data name="ValidationQuizAttemptIsPassedMismatch" xml:space="preserve">
+    <value>Stav splnění kvízu neodpovídá dosaženému procentuálnímu skóre.</value>
+  </data>
+  <data name="ValidationQuizAttemptStartedAtRequired" xml:space="preserve">
+    <value>Datum a čas zahájení pokusu musí být vyplněny.</value>
+  </data>
   <data name="ValidationQuizAttemptSubmissionBeforeStart" xml:space="preserve">
     <value>Čas odevzdání nesmí předcházet času zahájení pokusu.</value>
   </data>
   <data name="ValidationRange" xml:space="preserve">
     <value>Pole {0} musí být v rozsahu od {1} do {2}.</value>
   </data>
+  <data name="ValidationRefreshTokenAccessTokenExpiresBeforeCreated" xml:space="preserve">
+    <value>Expirace přístupového tokenu musí být pozdější než čas vytvoření.</value>
+  </data>
+  <data name="ValidationRefreshTokenCreatedAtRequired" xml:space="preserve">
+    <value>Datum a čas vytvoření obnovovacího tokenu musí být vyplněny.</value>
+  </data>
+  <data name="ValidationRefreshTokenExpiresAtRequired" xml:space="preserve">
+    <value>Datum a čas expirace obnovovacího tokenu musí být vyplněny.</value>
+  </data>
+  <data name="ValidationRefreshTokenExpiresBeforeCreated" xml:space="preserve">
+    <value>Expirace obnovovacího tokenu musí být pozdější než čas jeho vytvoření.</value>
+  </data>
+  <data name="ValidationRefreshTokenFamilyIdRequired" xml:space="preserve">
+    <value>Identifikátor rodiny obnovovacího tokenu nesmí být prázdný.</value>
+  </data>
+  <data name="ValidationRefreshTokenReplacedByHashInvalid" xml:space="preserve">
+    <value>Hash nahrazujícího obnovovacího tokenu nesmí být prázdný.</value>
+  </data>
+  <data name="ValidationRefreshTokenReplacedBySelf" xml:space="preserve">
+    <value>Obnovovací token nemůže být nahrazen sám sebou.</value>
+  </data>
+  <data name="ValidationRefreshTokenReplacedMustBeRevoked" xml:space="preserve">
+    <value>Obnovovací token nahrazený novým tokenem musí být zároveň zneplatněn.</value>
+  </data>
+  <data name="ValidationRefreshTokenRevokedBeforeCreated" xml:space="preserve">
+    <value>Čas zneplatnění obnovovacího tokenu nemůže předcházet jeho vytvoření.</value>
+  </data>
   <data name="ValidationRegularExpression" xml:space="preserve">
     <value>Pole {0} nemá platný formát.</value>
   </data>
   <data name="ValidationRequired" xml:space="preserve">
     <value>Pole {0} je povinné.</value>
+  </data>
+  <data name="ValidationStoredFileCreatedAtRequired" xml:space="preserve">
+    <value>Datum a čas nahrání souboru musí být vyplněny.</value>
+  </data>
+  <data name="ValidationStoredFileDeletedBeforeCreated" xml:space="preserve">
+    <value>Datum a čas smazání souboru nemůže předcházet jeho vytvoření.</value>
   </data>
   <data name="ValidationStringLength" xml:space="preserve">
     <value>Pole {0} může mít maximálně {1} znaků.</value>
@@ -372,5 +501,8 @@
   </data>
   <data name="ValidationUrl" xml:space="preserve">
     <value>Pole {0} není platná URL adresa.</value>
+  </data>
+  <data name="ValidationUserStudentCannotTeachCourses" xml:space="preserve">
+    <value>Uživatel s rolí studenta nemůže vyučovat kurzy.</value>
   </data>
 </root>

@@ -15,7 +15,7 @@ public sealed record LoginRequestDto(
 }
 
 public sealed record RegisterRequestDto(
-    [Required] [MinLength(3)] [MaxLength(32)] string Username,
+    [Required] [MinLength(3)] [MaxLength(32)] [RegularExpression(@"^[a-zA-Z0-9._-]+$")] string Username,
     [Required] [EmailAddress] [MaxLength(128)] string Email,
     [Required] [MinLength(8)] [MaxLength(256)] string Password,
     [MaxLength(100)] string? DeviceName = null);

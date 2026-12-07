@@ -2,12 +2,13 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Backend.Models.Entities;
 
-public class User {
+public class User : IValidatableObject {
     public uint Id { get; set; }
 
     [Required]
     [MinLength(3)]
     [MaxLength(32)]
+    [RegularExpression(@"^[a-zA-Z0-9._-]+$")]
     public string Username { get; set; } = string.Empty;
 
     [Required]
@@ -27,4 +28,10 @@ public class User {
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
     public ICollection<StudentLessonProgress> LessonProgresses { get; set; } = [];
     public ICollection<QuizAttempt> QuizAttempts { get; set; } = [];
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Role == UserRole.Student && TeachingCourses.Count > 0)
+            yield return new ValidationResult(Resources.ValidationUserStudentCannotTeachCourses, [nameof(Role), nameof(TeachingCourses)]);
+    }
 }

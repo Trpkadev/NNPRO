@@ -17,7 +17,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         var result = await db.Questions.AsNoTracking()
                          .Where(question => question.Id == questionId)
                          .Select(question => new {
-                             Dto = new QuestionResponseDto(question.Id, question.Text, question.ImageUrl, question.Type, question.Points, question.QuizId),
+                             Dto = new QuestionResponseDto(question.Id, question.Text, question.ImageId, question.Type, question.Points, question.QuizId),
                              question.Quiz.Section.CourseId
                          })
                          .FirstOrDefaultAsync(ct)
@@ -46,14 +46,14 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
             .Select(option => new {
                 option.Id,
                 option.Text,
-                option.ImageUrl,
+                option.ImageId,
                 option.QuestionId
             })
             .Filter(requestQuery.Filters)
             .OrderByProperty(requestQuery.Sorting)
             .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
-        AnswerOptionResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageUrl, option.QuestionId))];
+        AnswerOptionResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))];
         if (questionInfo.RandomizeAnswers && string.IsNullOrWhiteSpace(requestQuery.SortBy))
             answerShuffler.Shuffle(options);
 
@@ -68,7 +68,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
             .Select(option => new {
                 option.Id,
                 option.Text,
-                option.ImageUrl,
+                option.ImageId,
                 option.IsCorrect,
                 option.QuestionId
             })
@@ -76,16 +76,20 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
             .OrderByProperty(requestQuery.Sorting)
             .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
-        AnswerOptionEditorResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageUrl, option.IsCorrect, option.QuestionId))];
+        AnswerOptionEditorResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageId, option.IsCorrect, option.QuestionId))];
         return (options, new Metadata(metadata, requestQuery));
     }
 
     public async Task<uint> CreateAnswerOptionAsync(uint questionId, CreateAnswerOptionRequestDto request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
+
+        if (request.ImageId is {} imageId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == imageId, ct))
+            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+
         AnswerOption option = new() {
             Text = request.Text,
-            ImageUrl = request.ImageUrl,
+            ImageId = request.ImageId,
             IsCorrect = request.IsCorrect,
             QuestionId = questionId
         };
@@ -102,8 +106,11 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         var option = await db.AnswerOptions.FirstOrDefaultAsync(candidate => candidate.Id == optionId && candidate.QuestionId == questionId, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
 
+        if (request.ImageId is {} imageId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == imageId, ct))
+            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+
         option.Text = request.Text;
-        option.ImageUrl = request.ImageUrl;
+        option.ImageId = request.ImageId;
         option.IsCorrect = request.IsCorrect;
         await db.SaveChangesAsync(ct);
 
@@ -127,13 +134,17 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         if (!Enum.TryParse(request.Type, true, out QuestionType questionType) || !Enum.IsDefined(questionType))
             throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);
 
+        if (request.ImageId is {} imageId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == imageId, ct))
+            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+
         Question question = new() {
             Text = request.Text,
-            ImageUrl = request.ImageUrl,
+            ImageId = request.ImageId,
             Type = questionType,
             Points = request.Points,
             QuizId = request.QuizId
         };
+
         db.Questions.Add(question);
         await db.SaveChangesAsync(ct);
 
@@ -156,8 +167,11 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         if (!Enum.TryParse(request.Type, true, out QuestionType questionType) || !Enum.IsDefined(questionType))
             throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);
 
+        if (request.ImageId is {} imageId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == imageId, ct))
+            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+
         question.Text = request.Text;
-        question.ImageUrl = request.ImageUrl;
+        question.ImageId = request.ImageId;
         question.Type = questionType;
         question.Points = request.Points;
         question.QuizId = request.QuizId;

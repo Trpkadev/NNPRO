@@ -6,12 +6,24 @@ namespace Backend.Models.DTOs.Request;
 public sealed record CourseCreateRequestDto(
     [Required] [MaxLength(128)] string Title,
     [Required] [MaxLength(1024)] string Description,
-    [MaxLength(128)] string? AccessKey);
+    [MaxLength(128)] string? AccessKey) : IValidatableObject {
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (AccessKey is not null && string.IsNullOrWhiteSpace(AccessKey))
+            yield return new ValidationResult(Resources.ValidationCourseAccessKeyWhitespace, [nameof(AccessKey)]);
+    }
+}
 
 public sealed record CourseUpdateRequestDto(
     [Required] [MaxLength(128)] string Title,
     [Required] [MaxLength(1024)] string Description,
-    [MaxLength(128)] string? AccessKey);
+    [MaxLength(128)] string? AccessKey) : IValidatableObject {
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (AccessKey is not null && string.IsNullOrWhiteSpace(AccessKey))
+            yield return new ValidationResult(Resources.ValidationCourseAccessKeyWhitespace, [nameof(AccessKey)]);
+    }
+}
 
 public sealed record CourseUpdateInstructorsRequestDto(uint[] InstructorIds);
 

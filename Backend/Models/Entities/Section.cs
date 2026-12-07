@@ -12,7 +12,9 @@ public class Section {
     [Range(0, ushort.MaxValue)]
     public ushort Order { get; set; }
 
+    [Range(1, uint.MaxValue)]
     public uint CourseId { get; set; }
+
     public Course Course { get; set; } = null!;
 
     public ICollection<Lesson> Lessons { get; set; } = [];

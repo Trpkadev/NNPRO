@@ -2,19 +2,16 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Backend.Models.DTOs.Request;
 
-public record CreateLessonRequestDto(
+public sealed record CreateLessonRequestDto(
     [Required] [MaxLength(128)] string Title,
-    [MaxLength(16_384)] string Content,
-    [Url] [MaxLength(512)] string? VideoUrl,
+    [Required] [MaxLength(16_384)] string Content,
+    [Range(1, uint.MaxValue)] uint? VideoId,
     [Range(0, ushort.MaxValue)] ushort Order,
     [Range(1, uint.MaxValue)] uint SectionId);
 
-public record AttachmentRequestDto(
+public sealed record AttachmentRequestDto(
     [Range(1, uint.MaxValue)] uint LessonId,
-    [Required] [MaxLength(256)] string FileName,
-    [Required] [Url] [MaxLength(2048)] string Url,
-    [MaxLength(100)] string? ContentType,
-    [Range(0, long.MaxValue)] long? SizeBytes);
+    [Range(1, uint.MaxValue)] uint FileId);
 
-public record UpdateProgressDto(
-    [Required] bool IsCompleted);
+public sealed record UpdateProgressDto(
+    bool IsCompleted);

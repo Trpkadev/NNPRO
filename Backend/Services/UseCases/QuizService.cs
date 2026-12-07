@@ -26,7 +26,7 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
             .Select(question => new {
                 question.Id,
                 question.Text,
-                question.ImageUrl,
+                question.ImageId,
                 question.Type,
                 question.Points,
                 question.QuizId
@@ -39,7 +39,7 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
 
         var (rawQuestions, metadata) = await query.ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
-        QuestionResponseDto[] questions = [.. rawQuestions.Select(question => new QuestionResponseDto(question.Id, question.Text, question.ImageUrl, question.Type, question.Points, question.QuizId))];
+        QuestionResponseDto[] questions = [.. rawQuestions.Select(question => new QuestionResponseDto(question.Id, question.Text, question.ImageId, question.Type, question.Points, question.QuizId))];
         return (questions, new Metadata(metadata, requestQuery));
     }
 
