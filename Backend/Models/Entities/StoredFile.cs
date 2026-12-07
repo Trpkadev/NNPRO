@@ -3,6 +3,9 @@ using System.ComponentModel.DataAnnotations;
 namespace Backend.Models.Entities;
 
 public sealed class StoredFile : IValidatableObject {
+    public const ushort MaxFileNameLength = 255;
+    public const ushort MaxContentTypeLength = 128;
+
     public uint Id { get; init; }
 
     [Required]
@@ -10,11 +13,11 @@ public sealed class StoredFile : IValidatableObject {
     public string StoragePath { get; init; } = string.Empty;
 
     [Required]
-    [MaxLength(255)]
+    [MaxLength(MaxFileNameLength)]
     public string FileName { get; init; } = string.Empty;
 
     [Required]
-    [MaxLength(128)]
+    [MaxLength(MaxContentTypeLength)]
     public string ContentType { get; init; } = string.Empty;
 
     [Range(1, long.MaxValue)]

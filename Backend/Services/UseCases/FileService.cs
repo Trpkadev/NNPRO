@@ -10,9 +10,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<FileStorageOptions> storageOptions, TimeProvider timeProvider, ILogger<FileService> logger) : IFileService {
-    private const int MaxFileNameLength = 255;
-    private const int MaxContentTypeLength = 128;
+public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<FileStorageOptions> storageOptions, IHostEnvironment hostEnvironment, TimeProvider timeProvider, ILogger<FileService> logger) : IFileService {
     private const int StreamBufferSize = 65536;
 
     public async Task<uint> UploadAsync(Stream content, string fileName, string contentType, long sizeBytes, CancellationToken ct)
@@ -39,13 +37,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
 
         try
         {
-            await using (FileStream destination = new(
-                             fullPath,
-                             FileMode.CreateNew,
-                             FileAccess.Write,
-                             FileShare.None,
-                             StreamBufferSize,
-                             FileOptions.Asynchronous | FileOptions.SequentialScan))
+            await using (FileStream destination = new(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, StreamBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
                 await content.CopyToAsync(destination, StreamBufferSize, ct);
             }
@@ -93,14 +85,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
             throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
         }
 
-        FileStream stream = new(
-            fullPath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            StreamBufferSize,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-
+        FileStream stream = new(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, StreamBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
         return new FileDownloadResult(stream, file.ContentType, file.FileName);
     }
 
@@ -127,8 +112,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
             throw ServiceException.Conflict("Cannot delete a file that is currently attached to a lesson, question, or answer option.");
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        int updated = await db.StoredFiles
-            .Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
+        int updated = await db.StoredFiles.Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(candidate => candidate.DeletedAtUtc, nowUtc), ct);
 
         if (updated == 0)
@@ -167,24 +151,18 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
-        if (!file.CanAccess)
-            throw ServiceException.Forbidden("You do not have permission to access this file.");
-
-        return file;
+        return !file.CanAccess ? throw ServiceException.Forbidden("You do not have permission to access this file.") : file;
     }
 
     private string ResolveSafePath(string relativePath)
     {
-        string rootFullPath = Path.GetFullPath(storageOptions.Value.RootPath);
+        string configuredRoot = storageOptions.Value.RootPath;
+        string rootFullPath = Path.IsPathRooted(configuredRoot) ? Path.GetFullPath(configuredRoot) : Path.GetFullPath(Path.Combine(hostEnvironment.ContentRootPath, configuredRoot));
+
         string combinedFullPath = Path.GetFullPath(Path.Combine(rootFullPath, relativePath));
-        string normalizedRoot = rootFullPath.EndsWith(Path.DirectorySeparatorChar)
-            ? rootFullPath
-            : rootFullPath + Path.DirectorySeparatorChar;
+        string normalizedRoot = rootFullPath.EndsWith(Path.DirectorySeparatorChar) ? rootFullPath : rootFullPath + Path.DirectorySeparatorChar;
 
-        if (!combinedFullPath.StartsWith(normalizedRoot, StringComparison.Ordinal))
-            throw ServiceException.BadRequest("Invalid storage path.");
-
-        return combinedFullPath;
+        return !combinedFullPath.StartsWith(normalizedRoot, StringComparison.Ordinal) ? throw ServiceException.BadRequest("Invalid storage path.") : combinedFullPath;
     }
 
     private void TryDeletePhysicalFile(string fullPath)
@@ -210,7 +188,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         if (semicolonIndex >= 0)
             trimmed = trimmed[..semicolonIndex].Trim();
 
-        return trimmed.Length <= MaxContentTypeLength ? trimmed : trimmed[..MaxContentTypeLength];
+        return trimmed.Length <= StoredFile.MaxContentTypeLength ? trimmed : trimmed[..StoredFile.MaxContentTypeLength];
     }
 
     private static string SanitizeFileName(string? fileName)
@@ -219,15 +197,15 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         if (string.IsNullOrWhiteSpace(baseName))
             return "file";
 
-        if (baseName.Length <= MaxFileNameLength)
+        if (baseName.Length <= StoredFile.MaxFileNameLength)
             return baseName;
 
         string extension = Path.GetExtension(baseName);
-        if (extension.Length >= MaxFileNameLength)
-            return baseName[..MaxFileNameLength];
+        if (extension.Length >= StoredFile.MaxFileNameLength)
+            return baseName[..StoredFile.MaxFileNameLength];
 
         string nameWithoutExt = Path.GetFileNameWithoutExtension(baseName);
-        int allowedStemLength = MaxFileNameLength - extension.Length;
+        int allowedStemLength = StoredFile.MaxFileNameLength - extension.Length;
         return nameWithoutExt[..allowedStemLength] + extension;
     }
 

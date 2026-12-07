@@ -62,9 +62,11 @@ services:
       DataProtection__CertificatePath: /home/app/dppfx/dataprotection.pfx
       DataProtection__CertificatePasswordFile: /home/app/dppfx/dataprotectionpassword
       LOG_DIR: /app/logs
+      FileStorage__RootPath: ./uploads
     volumes:
       - dp_keys:/home/app/dp_keys
       - logs:/app/logs
+      - filestorage:/app/uploads
     networks:
       - app_net
 
