@@ -44,7 +44,7 @@ public class FileController(IFileService fileService, ILogger<FileController> lo
     public async Task<IActionResult> Download(uint fileId, CancellationToken cancellationToken)
     {
         var download = await fileService.OpenDownloadAsync(fileId, cancellationToken);
-        return File(download.Stream, download.ContentType, download.FileName, enableRangeProcessing: true);
+        return File(download.Stream, download.ContentType, download.FileName, true);
     }
 
     [HttpDelete("{fileId:uint}")]
