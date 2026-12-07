@@ -128,7 +128,7 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
     public async Task DeleteAsync(uint userId, CancellationToken ct)
     {
         if (await db.StoredFiles.IgnoreQueryFilters().AsNoTracking().AnyAsync(file => file.OwnerId == userId, ct))
-            throw ServiceException.Conflict("Cannot delete a user who still owns uploaded files.");
+            throw ServiceException.Conflict(Resources.ErrorCannotDeleteUserWhoOwnsFile);
 
         if (!await refreshTokenService.RevokeAllSessionsAsync(userId, authCtx.ClientIp, "User account deleted", ct))
             throw ServiceException.NotFound(Resources.ErrorUserNotFound);

@@ -190,6 +190,9 @@
   <data name="ErrorBadRequestTitle" xml:space="preserve">
     <value>Neplatná data požadavku</value>
   </data>
+  <data name="ErrorCannotDeleteUserWhoOwnsFile" xml:space="preserve">
+    <value>Nelze smazat uživatele který vlastní nahrané soubory.</value>
+  </data>
   <data name="ErrorCourseAccessDenied" xml:space="preserve">
     <value>Přístup ke kurzu je zamítnut.</value>
   </data>

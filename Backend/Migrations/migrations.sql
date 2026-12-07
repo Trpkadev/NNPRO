@@ -266,7 +266,7 @@ ALTER TABLE `RefreshTokens`
 
 UPDATE `RefreshTokens`
 SET `AccessTokenExpiresAtUtc` = `ExpiresAtUtc`
-WHERE `AccessTokenExpiresAtUtc` IS NULL
+WHERE `AccessTokenExpiresAtUtc` IS NULL;
 
 INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
 VALUES ('20261110223549_StoreAccessTokenExpiration', '10.0.15');

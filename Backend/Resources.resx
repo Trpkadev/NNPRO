@@ -190,6 +190,9 @@
   <data name="ErrorBadRequestTitle" xml:space="preserve">
     <value>Invalid request data</value>
   </data>
+  <data name="ErrorCannotDeleteUserWhoOwnsFile" xml:space="preserve">
+    <value>Cannot delete a user who still owns uploaded files.</value>
+  </data>
   <data name="ErrorCourseAccessDenied" xml:space="preserve">
     <value>Course access is denied.</value>
   </data>
