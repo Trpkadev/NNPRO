@@ -2,6 +2,7 @@ using Backend.Configuration;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
+using Backend.Logging;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
 using Backend.Services.UseCases.Interfaces;
@@ -10,212 +11,185 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<FileStorageOptions> storageOptions, IHostEnvironment hostEnvironment, TimeProvider timeProvider, ILogger<FileService> logger) : IFileService {
-    private const int StreamBufferSize = 65536;
+public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<FileStorageOptions> storageOptions, TimeProvider timeProvider, ILogger<FileService> logger) : IFileService {
+
+    private static readonly Dictionary<string, SupportedFileFormat> SupportedFormats = new(StringComparer.OrdinalIgnoreCase) {
+        ["image/jpeg"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg" }, h => h.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])),
+        ["image/png"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".png" }, h => h.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])),
+        ["image/gif"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".gif" }, h => h.StartsWith("GIF87a"u8) || h.StartsWith("GIF89a"u8)),
+        ["image/webp"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".webp" }, h => h.Length >= 12 && h.StartsWith("RIFF"u8) && h[8..12].SequenceEqual("WEBP"u8)),
+        ["application/pdf"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".pdf" }, h => h.StartsWith("%PDF-"u8)),
+        ["video/mp4"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".mp4" }, h => h.Length >= 8 && h[4..8].SequenceEqual("ftyp"u8)),
+        ["video/webm"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".webm" }, h => h.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])),
+        ["application/zip"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".zip" }, h => h.StartsWith((ReadOnlySpan<byte>)[0x50, 0x4B, 0x03, 0x04]) || h.StartsWith((ReadOnlySpan<byte>)[0x50, 0x4B, 0x05, 0x06])),
+        ["text/plain"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".txt" }, h => !h.IsEmpty && !h.Contains((byte)0))
+    };
 
     public async Task<uint> UploadAsync(Stream content, string fileName, string contentType, long sizeBytes, CancellationToken ct)
     {
-        var options = storageOptions.Value;
-
         if (sizeBytes <= 0)
-            throw ServiceException.BadRequest("Uploaded file cannot be empty.");
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileEmpty);
 
+        var options = storageOptions.Value;
         if (sizeBytes > options.MaxFileSizeBytes)
-            throw ServiceException.BadRequest($"File exceeds maximum allowed size of {options.MaxFileSizeBytes} bytes.");
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
 
-        string normalizedContentType = NormalizeContentType(contentType);
-        if (options.AllowedContentTypes.Length > 0 && !options.AllowedContentTypes.Contains(normalizedContentType, StringComparer.OrdinalIgnoreCase))
-            throw ServiceException.BadRequest($"Content type '{normalizedContentType}' is not allowed.");
+        string safeOriginalName = Path.GetFileName(fileName);
+        string extension = Path.GetExtension(safeOriginalName);
+        string normalizedContentType = contentType.Trim();
 
-        string safeFileName = SanitizeFileName(fileName);
-        string extension = Path.GetExtension(safeFileName);
-        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        string relativePath = $"{nowUtc:yyyy}/{nowUtc:MM}/{Guid.NewGuid():N}{extension}";
-        string fullPath = ResolveSafePath(relativePath);
+        if (!IsSupportedFile(content, normalizedContentType, extension))
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
 
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        string rootPath = Path.GetFullPath(options.RootPath);
+        Directory.CreateDirectory(rootPath);
+
+        string storageFileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
+        string fullPath = Path.Combine(rootPath, storageFileName);
+
+        await using (FileStream targetStream = new(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+        {
+            await content.CopyToAsync(targetStream, ct);
+        }
+
+        StoredFile storedFile = new() {
+            FileName = safeOriginalName,
+            StoragePath = storageFileName,
+            ContentType = normalizedContentType,
+            SizeBytes = sizeBytes,
+            OwnerId = currentUser.Id
+        };
 
         try
         {
-            await using (FileStream destination = new(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, StreamBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
-            {
-                await content.CopyToAsync(destination, StreamBufferSize, ct);
-            }
-
-            long actualSize = new FileInfo(fullPath).Length;
-            if (actualSize <= 0 || actualSize > options.MaxFileSizeBytes)
-                throw ServiceException.BadRequest("Invalid uploaded file size.");
-
-            StoredFile entity = new() {
-                StoragePath = relativePath,
-                FileName = safeFileName,
-                ContentType = normalizedContentType,
-                SizeBytes = actualSize,
-                CreatedAtUtc = nowUtc,
-                OwnerId = currentUser.Id
-            };
-
-            db.StoredFiles.Add(entity);
+            db.StoredFiles.Add(storedFile);
             await db.SaveChangesAsync(ct);
-
-            logger.LogInformation("User {UserId} uploaded file {FileId} ({FileName}, {SizeBytes} B)", currentUser.Id, entity.Id, entity.FileName, entity.SizeBytes);
-            return entity.Id;
         }
         catch
         {
-            TryDeletePhysicalFile(fullPath);
+            TryDeletePhysicalFile(fullPath, 0);
             throw;
         }
+
+        logger.StoredFileUploaded(currentUser.Id, storedFile.Id, storedFile.SizeBytes);
+        return storedFile.Id;
     }
 
     public async Task<FileResponseDto> GetByIdAsync(uint fileId, CancellationToken ct)
     {
-        var file = await GetAuthorizedFileAsync(fileId, ct);
-        return new FileResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, file.CreatedAtUtc, file.OwnerId);
+        return await db.StoredFiles.AsNoTracking()
+                   .Where(candidate => candidate.Id == fileId)
+                   .Select(candidate => new FileResponseDto(
+                       candidate.Id,
+                       candidate.FileName,
+                       candidate.ContentType,
+                       candidate.SizeBytes,
+                       candidate.CreatedAtUtc,
+                       candidate.OwnerId))
+                   .FirstOrDefaultAsync(ct)
+               ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
     }
 
     public async Task<FileDownloadResult> OpenDownloadAsync(uint fileId, CancellationToken ct)
     {
-        var file = await GetAuthorizedFileAsync(fileId, ct);
-        string fullPath = ResolveSafePath(file.StoragePath);
+        var file = await db.StoredFiles.AsNoTracking()
+                       .Where(candidate => candidate.Id == fileId)
+                       .Select(candidate => new {
+                           candidate.StoragePath,
+                           candidate.ContentType,
+                           candidate.FileName
+                       })
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
+        string fullPath = ResolveSafePath(storageOptions.Value.RootPath, file.StoragePath);
         if (!File.Exists(fullPath))
-        {
-            logger.LogWarning("Physical file missing on disk for StoredFile {FileId} at {StoragePath}", file.Id, file.StoragePath);
             throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
-        }
 
-        FileStream stream = new(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, StreamBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        FileStream stream = new(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
         return new FileDownloadResult(stream, file.ContentType, file.FileName);
     }
 
     public async Task DeleteAsync(uint fileId, CancellationToken ct)
     {
         var file = await db.StoredFiles.AsNoTracking()
-                       .Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
+                       .Where(candidate => candidate.Id == fileId)
                        .Select(candidate => new {
                            candidate.Id,
                            candidate.OwnerId,
-                           candidate.StoragePath,
-                           IsAdmin = db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Admin),
-                           IsInUse = db.Lessons.Any(lesson => lesson.VideoId == fileId || lesson.Attachments.Select(attachment => attachment.Id).Contains(fileId))
-                                     || db.Questions.Any(question => question.ImageId == fileId)
-                                     || db.AnswerOptions.Any(option => option.ImageId == fileId)
+                           candidate.StoragePath
                        })
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
-        if (file.OwnerId != currentUser.Id && !file.IsAdmin)
-            throw ServiceException.Forbidden("You do not have permission to delete this file.");
-
-        if (file.IsInUse)
-            throw ServiceException.Conflict("Cannot delete a file that is currently attached to a lesson, question, or answer option.");
+        if (file.OwnerId != currentUser.Id)
+            throw ServiceException.Forbidden(Resources.ErrorStoredFileForbidden);
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        int updated = await db.StoredFiles.Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
+
+        int updated = await db.StoredFiles.Where(candidate => candidate.Id == fileId
+                                                              && !db.Lessons.Any(lesson => lesson.VideoId == fileId || lesson.Attachments.Any(attachment => attachment.Id == fileId))
+                                                              && !db.Questions.Any(question => question.ImageId == fileId)
+                                                              && !db.AnswerOptions.Any(option => option.ImageId == fileId))
             .ExecuteUpdateAsync(setters => setters.SetProperty(candidate => candidate.DeletedAtUtc, nowUtc), ct);
 
         if (updated == 0)
-            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        {
+            bool stillExists = await db.StoredFiles.AsNoTracking().AnyAsync(candidate => candidate.Id == fileId, ct);
+            if (!stillExists)
+                throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
-        TryDeletePhysicalFile(ResolveSafePath(file.StoragePath));
-        logger.LogInformation("User {UserId} deleted file {FileId}", currentUser.Id, fileId);
+            throw ServiceException.Conflict(Resources.ErrorStoredFileInUse);
+        }
+
+        string fullPath = ResolveSafePath(storageOptions.Value.RootPath, file.StoragePath);
+        TryDeletePhysicalFile(fullPath, fileId);
+
+        logger.StoredFileDeleted(currentUser.Id, fileId);
     }
 
-    private async Task<AuthorizedFileProjection> GetAuthorizedFileAsync(uint fileId, CancellationToken ct)
+    private static bool IsSupportedFile(Stream stream, string contentType, string extension)
     {
-        var file = await db.StoredFiles.AsNoTracking()
-                       .Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
-                       .Select(candidate => new AuthorizedFileProjection(
-                           candidate.Id,
-                           candidate.StoragePath,
-                           candidate.FileName,
-                           candidate.ContentType,
-                           candidate.SizeBytes,
-                           candidate.CreatedAtUtc,
-                           candidate.OwnerId,
-                           candidate.OwnerId == currentUser.Id
-                           || db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Admin)
-                           || db.Lessons.Any(lesson =>
-                               (lesson.VideoId == fileId || lesson.Attachments.Select(attachment => attachment.Id).Contains(fileId))
-                               && (lesson.Section.Course.Instructors.Select(instructor => instructor.Id).Contains(currentUser.Id)
-                                   || db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == lesson.Section.CourseId)))
-                           || db.Questions.Any(question =>
-                               question.ImageId == fileId
-                               && (question.Quiz.Section.Course.Instructors.Select(instructor => instructor.Id).Contains(currentUser.Id)
-                                   || db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == question.Quiz.Section.CourseId)))
-                           || db.AnswerOptions.Any(option =>
-                               option.ImageId == fileId
-                               && (option.Question.Quiz.Section.Course.Instructors.Select(instructor => instructor.Id).Contains(currentUser.Id)
-                                   || db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == option.Question.Quiz.Section.CourseId)))))
-                       .FirstOrDefaultAsync(ct)
-                   ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        if (string.IsNullOrWhiteSpace(extension))
+            return false;
 
-        return !file.CanAccess ? throw ServiceException.Forbidden("You do not have permission to access this file.") : file;
+        if (!SupportedFormats.TryGetValue(contentType, out var format) || !format.Extensions.Contains(extension))
+            return false;
+
+        if (!stream.CanSeek)
+            return true;
+
+        Span<byte> buffer = stackalloc byte[12];
+        int bytesRead = stream.ReadAtLeast(buffer, buffer.Length, false);
+        stream.Position = 0;
+
+        return format.IsValidHeader(buffer[..bytesRead]);
     }
 
-    private string ResolveSafePath(string relativePath)
+    private static string ResolveSafePath(string rootPath, string storagePath)
     {
-        string configuredRoot = storageOptions.Value.RootPath;
-        string rootFullPath = Path.IsPathRooted(configuredRoot) ? Path.GetFullPath(configuredRoot) : Path.GetFullPath(Path.Combine(hostEnvironment.ContentRootPath, configuredRoot));
+        string normalizedRoot = Path.GetFullPath(rootPath);
+        string combinedPath = Path.GetFullPath(Path.Combine(normalizedRoot, storagePath));
 
-        string combinedFullPath = Path.GetFullPath(Path.Combine(rootFullPath, relativePath));
-        string normalizedRoot = rootFullPath.EndsWith(Path.DirectorySeparatorChar) ? rootFullPath : rootFullPath + Path.DirectorySeparatorChar;
-
-        return !combinedFullPath.StartsWith(normalizedRoot, StringComparison.Ordinal) ? throw ServiceException.BadRequest("Invalid storage path.") : combinedFullPath;
+        return !combinedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType)
+            : combinedPath;
     }
 
-    private void TryDeletePhysicalFile(string fullPath)
+    private void TryDeletePhysicalFile(string fullPath, uint fileId)
     {
         try
         {
             if (File.Exists(fullPath))
                 File.Delete(fullPath);
         }
-        catch (Exception exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(exception, "Failed to delete physical file at {FullPath}", fullPath);
+            logger.StoredFilePhysicalDeleteFailed(ex, fileId, fullPath);
         }
     }
 
-    private static string NormalizeContentType(string? contentType)
-    {
-        if (string.IsNullOrWhiteSpace(contentType))
-            return "application/octet-stream";
+    private sealed record SupportedFileFormat(HashSet<string> Extensions, HeaderValidator IsValidHeader);
 
-        string trimmed = contentType.Trim();
-        int semicolonIndex = trimmed.IndexOf(';');
-        if (semicolonIndex >= 0)
-            trimmed = trimmed[..semicolonIndex].Trim();
-
-        return trimmed.Length <= StoredFile.MaxContentTypeLength ? trimmed : trimmed[..StoredFile.MaxContentTypeLength];
-    }
-
-    private static string SanitizeFileName(string? fileName)
-    {
-        string baseName = Path.GetFileName(fileName ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(baseName))
-            return "file";
-
-        if (baseName.Length <= StoredFile.MaxFileNameLength)
-            return baseName;
-
-        string extension = Path.GetExtension(baseName);
-        if (extension.Length >= StoredFile.MaxFileNameLength)
-            return baseName[..StoredFile.MaxFileNameLength];
-
-        string nameWithoutExt = Path.GetFileNameWithoutExtension(baseName);
-        int allowedStemLength = StoredFile.MaxFileNameLength - extension.Length;
-        return nameWithoutExt[..allowedStemLength] + extension;
-    }
-
-    private sealed record AuthorizedFileProjection(
-        uint Id,
-        string StoragePath,
-        string FileName,
-        string ContentType,
-        long SizeBytes,
-        DateTime CreatedAtUtc,
-        uint OwnerId,
-        bool CanAccess);
+    private delegate bool HeaderValidator(ReadOnlySpan<byte> header);
 }

@@ -8,6 +8,4 @@ public sealed record FileStorageOptions {
 
     [Range(1, long.MaxValue)]
     public long MaxFileSizeBytes { get; init; }
-
-    public required string[] AllowedContentTypes { get; init; }
 }

@@ -105,6 +105,52 @@
       </xsd:complexType>
     </xsd:element>
   </xsd:schema>
+  <xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" id="root" xmlns="">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
   </resheader>
@@ -340,8 +386,23 @@
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Session was not found.</value>
   </data>
+  <data name="ErrorStoredFileEmpty" xml:space="preserve">
+    <value>Uploaded file cannot be empty.</value>
+  </data>
+  <data name="ErrorStoredFileForbidden" xml:space="preserve">
+    <value>You do not have permission to modify or delete this file.</value>
+  </data>
+  <data name="ErrorStoredFileInUse" xml:space="preserve">
+    <value>This file cannot be deleted because it is currently attached to a lesson or question.</value>
+  </data>
+  <data name="ErrorStoredFileInvalidType" xml:space="preserve">
+    <value>The uploaded file type or content is not supported.</value>
+  </data>
   <data name="ErrorStoredFileNotFound" xml:space="preserve">
     <value>Stored file not found.</value>
+  </data>
+  <data name="ErrorStoredFileTooLarge" xml:space="preserve">
+    <value>Uploaded file exceeds the maximum allowed size.</value>
   </data>
   <data name="ErrorUnexpectedCourseAccessAuthorizationResult" xml:space="preserve">
     <value>Unexpected course access authorization result.</value>
