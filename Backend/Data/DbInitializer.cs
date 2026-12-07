@@ -82,6 +82,9 @@ public static class DbInitializer {
             usersByUsername.TryGetValue("student2", out var student2);
             usersByUsername.TryGetValue("student3", out var student3);
 
+            var defaultOwner = instructor1 ?? instructor2 ?? instructor3 ?? await dbContext.Users.FirstAsync(ct);
+            var secondaryOwner = instructor2 ?? defaultOwner;
+
             List<User> primaryInstructors = instructor1 is not null ? [instructor1] : [];
             var secondaryInstructors = instructor2 is not null ? [instructor2] : primaryInstructors;
             List<User> bothInstructors = [.. new[] { instructor1, instructor2, instructor3 }.OfType<User>()];
@@ -90,28 +93,18 @@ public static class DbInitializer {
             var lessonCsharp1 = new Lesson {
                 Title = "Proměnné, datové typy a operátory",
                 Content = "# Proměnné a datové typy\n\nV jazyce C# používáme silnou typovou kontrolu (`int`, `uint`, `string`, `decimal`, `bool`).",
-                VideoUrl = "https://example.com/videos/csharp-variables",
+                Video = CreateVideo("csharp-variables.mp4", defaultOwner),
                 Order = 1,
                 Attachments = [
-                    new LessonAttachment {
-                        FileName = "csharp-datove-typy-tahak.pdf",
-                        Url = "https://example.com/files/csharp-datove-typy-tahak.pdf",
-                        ContentType = "application/pdf",
-                        SizeBytes = 245_760
-                    },
-                    new LessonAttachment {
-                        FileName = "ukazkovy-kod-lekce1.zip",
-                        Url = "https://example.com/files/ukazkovy-kod-lekce1.zip",
-                        ContentType = "application/zip",
-                        SizeBytes = 18_432
-                    }
+                    CreateAttachment("csharp-datove-typy-tahak.pdf", "application/pdf", 245_760, defaultOwner),
+                    CreateAttachment("ukazkovy-kod-lekce1.zip", "application/zip", 18_432, defaultOwner)
                 ]
             };
 
             var lessonCsharp2 = new Lesson {
                 Title = "Řídicí struktury: podmínky a cykly",
                 Content = "# Podmínky a cykly\n\nUkázka použití `if`, `switch` expressions, `foreach` a `while`.",
-                VideoUrl = "https://example.com/videos/csharp-control-flow",
+                Video = CreateVideo("csharp-control-flow.mp4", defaultOwner),
                 Order = 2
             };
 
@@ -120,19 +113,14 @@ public static class DbInitializer {
                 Content = "# OOP v C#\n\nZapouzdření, polymorfismus a práce s `record` typy.",
                 Order = 1,
                 Attachments = [
-                    new LessonAttachment {
-                        FileName = "oop-principy-prezentace.pdf",
-                        Url = "https://example.com/files/oop-principy-prezentace.pdf",
-                        ContentType = "application/pdf",
-                        SizeBytes = 512_000
-                    }
+                    CreateAttachment("oop-principy-prezentace.pdf", "application/pdf", 512_000, defaultOwner)
                 ]
             };
 
             var lessonAsp1 = new Lesson {
                 Title = "Návrh endpointů a DTO objektů",
                 Content = "# REST API a DTO\n\nOddělení databázových entit od kontraktů API pomocí Data Transfer Objects.",
-                VideoUrl = "https://example.com/videos/aspnet-rest-dto",
+                Video = CreateVideo("aspnet-rest-dto.mp4", defaultOwner),
                 Order = 1
             };
 
@@ -141,26 +129,21 @@ public static class DbInitializer {
                 Content = "# Entity Framework Core\n\nKonfigurace relací 1:N a M:N pomocí Fluent API.",
                 Order = 1,
                 Attachments = [
-                    new LessonAttachment {
-                        FileName = "ef-core-migrace-navod.md",
-                        Url = "https://example.com/files/ef-core-migrace-navod.md",
-                        ContentType = "text/markdown",
-                        SizeBytes = 8_192
-                    }
+                    CreateAttachment("ef-core-migrace-navod.md", "text/markdown", 8_192, defaultOwner)
                 ]
             };
 
             var lessonSec1 = new Lesson {
                 Title = "Hashování hesel a JWT tokeny",
                 Content = "# Bezpečná autentizace\n\nProč používat BCrypt/Argon2 a krátkodobé access tokeny s rotací refresh tokenů.",
-                VideoUrl = "https://example.com/videos/security-jwt-hashing",
+                Video = CreateVideo("security-jwt-hashing.mp4", secondaryOwner),
                 Order = 1
             };
 
             var lessonSql1 = new Lesson {
                 Title = "Tabulky, primární klíče a vztahy",
                 Content = "# Relační model\n\nNormalizace dat, primární a cizí klíče, kardinalita vztahů a integrita referencí.",
-                VideoUrl = "https://example.com/videos/sql-relational-model",
+                Video = CreateVideo("sql-relational-model.mp4", secondaryOwner),
                 Order = 1
             };
 
@@ -173,7 +156,7 @@ public static class DbInitializer {
             var lessonReact1 = new Lesson {
                 Title = "Komponenty, props a stav",
                 Content = "# React základy\n\nFunkční komponenty, jednosměrné předávání dat a lokální stav pomocí hooku `useState`.",
-                VideoUrl = "https://example.com/videos/react-components",
+                Video = CreateVideo("react-components.mp4", secondaryOwner),
                 Order = 1
             };
 
@@ -186,7 +169,7 @@ public static class DbInitializer {
             var lessonGit1 = new Lesson {
                 Title = "Commity, větve a merge",
                 Content = "# Git workflow\n\nVytvoření větve, atomické commity, merge a řešení běžných konfliktů.",
-                VideoUrl = "https://example.com/videos/git-workflow",
+                Video = CreateVideo("git-workflow.mp4", defaultOwner),
                 Order = 1
             };
 
@@ -199,7 +182,7 @@ public static class DbInitializer {
             var lessonAlgo1 = new Lesson {
                 Title = "Časová složitost a Big O",
                 Content = "# Analýza algoritmů\n\nRozdíl mezi časovou složitostí v průměrném a nejhorším případě.",
-                VideoUrl = "https://example.com/videos/big-o",
+                Video = CreateVideo("big-o.mp4", defaultOwner),
                 Order = 1
             };
 
@@ -212,7 +195,7 @@ public static class DbInitializer {
             var lessonTesting1 = new Lesson {
                 Title = "Unit testy a Arrange-Act-Assert",
                 Content = "# Testování .NET\n\nNávrh malé, izolované jednotky testu podle vzoru Arrange-Act-Assert.",
-                VideoUrl = "https://example.com/videos/dotnet-unit-tests",
+                Video = CreateVideo("dotnet-unit-tests.mp4", defaultOwner),
                 Order = 1
             };
 
@@ -240,7 +223,7 @@ public static class DbInitializer {
 
             var q2 = new Question {
                 Text = "Které z následujících klíčových slov definují hodnotový typ (value type)?",
-                ImageUrl = "https://example.com/images/csharp-type-hierarchy.png",
+                Image = CreateImage("csharp-type-hierarchy.png", "image/png", 142_336, defaultOwner),
                 Type = QuestionType.MultipleChoice,
                 Points = 3,
                 AnswerOptions = [q2Opt1, q2Opt2, q2Opt3]
@@ -579,24 +562,24 @@ public static class DbInitializer {
                         Lessons = [lessonCsharp3]
                     },
                     CreateSection("Metody, kolekce a výjimky", 3, csharpMethodsQuiz,
-                        CreateLesson("Metody a parametry", "# Metody v C#\n\nMetody pojmenovávají opakovaně použitelnou logiku. Parametry mohou být předávány hodnotou nebo pomocí `ref` a `out`; návratový typ popisuje výsledek volání.", 1, "https://example.com/videos/csharp-methods"),
+                        CreateLesson("Metody a parametry", "# Metody v C#\n\nMetody pojmenovávají opakovaně použitelnou logiku. Parametry mohou být předávány hodnotou nebo pomocí `ref` a `out`; návratový typ popisuje výsledek volání.", 1, CreateVideo("csharp-methods.mp4", defaultOwner)),
                         CreateLesson("Kolekce a generické typy", "# Kolekce\n\n`List<T>`, `Dictionary<TKey, TValue>` a `HashSet<T>` uchovávají skupiny hodnot. Generické typy zachovávají typovou bezpečnost bez zbytečného přetypování.", 2,
-                            attachments: [CreateAttachment("kolekce-v-csharp.pdf", "application/pdf", 186_000)]),
+                            attachments: [CreateAttachment("kolekce-v-csharp.pdf", "application/pdf", 186_000, defaultOwner)]),
                         CreateLesson("Výjimky a jejich zpracování", "# Výjimky\n\nNeočekávané situace zachycujeme pomocí `try`/`catch` a prostředky uvolňujeme přes `using`. Výjimky používej pro chybové stavy, ne jako běžné řízení programu.", 3)),
                     CreateSection("LINQ a asynchronní programování", 4,
                         CreateLesson("LINQ: filtrování a projekce", "# LINQ\n\n`Where` filtruje prvky, `Select` vytváří projekci a `OrderBy` řadí výsledek. Odložené vykonání znamená, že dotaz běží až při enumeraci.", 1),
-                        CreateLesson("Async a await", "# Asynchronní metody\n\n`async` a `await` umožňují neblokující čekání na I/O. `Task<T>` reprezentuje budoucí výsledek; synchronní CPU práci samotné `await` nezrychlí.", 2, "https://example.com/videos/csharp-async"),
+                        CreateLesson("Async a await", "# Asynchronní metody\n\n`async` a `await` umožňují neblokující čekání na I/O. `Task<T>` reprezentuje budoucí výsledek; synchronní CPU práci samotné `await` nezrychlí.", 2, CreateVideo("csharp-async.mp4", defaultOwner)),
                         CreateLesson("Základy jednotkových testů", "# Testování metod\n\nTest rozděl na přípravu, vykonání a ověření. Pokrývej běžné případy, hraniční hodnoty i neplatné vstupy.", 3)),
                     CreateSection("Design patterns and clean code", 5,
-                        CreateLesson("Composition over inheritance", "# Composition over inheritance\n\nPrefer small objects composed behind clear interfaces when behavior needs to vary independently. Inheritance is useful when the subtype truly preserves the base type's contract.", 1, "https://example.com/videos/csharp-composition"),
+                        CreateLesson("Composition over inheritance", "# Composition over inheritance\n\nPrefer small objects composed behind clear interfaces when behavior needs to vary independently. Inheritance is useful when the subtype truly preserves the base type's contract.", 1, CreateVideo("csharp-composition.mp4", defaultOwner)),
                         CreateLesson("Dependency injection in practice", "# Dependency injection\n\nConstructor injection makes required dependencies explicit and keeps application logic testable. Keep registrations near the composition root.", 2,
-                            attachments: [CreateAttachment("dependency-injection-exercise.zip", "application/zip", 32_768)]),
+                            attachments: [CreateAttachment("dependency-injection-exercise.zip", "application/zip", 32_768, defaultOwner)]),
                         CreateLesson("Refactoring legacy methods", "# Refactoring safely\n\nCharacterization tests capture existing behavior before changing structure. Make one small transformation at a time and keep the suite green.", 3)),
                     CreateSection("Working with files and diagnostics", 6,
                         CreateLesson("Streams and asynchronous file I/O", "# Streams\n\nUse `FileStream` for large files and asynchronous APIs when waiting on storage. Dispose streams deterministically with `await using` where supported.", 1),
                         CreateLesson("Structured logging", "# Structured logging\n\nLog events with named properties instead of interpolated strings. Include useful identifiers, but never write passwords, tokens, or private payloads.", 2),
                         CreateLesson("Configuration and options", "# Options pattern\n\nBind related configuration to a typed options class, validate it on startup, and keep secret values outside committed settings files.", 3,
-                            attachments: [CreateAttachment("options-pattern-lab.md", "text/markdown", 3_584)]))
+                            attachments: [CreateAttachment("options-pattern-lab.md", "text/markdown", 3_584, defaultOwner)]))
                 ]
             };
 
@@ -618,9 +601,9 @@ public static class DbInitializer {
                     },
                     CreateSection("Autentizace a autorizace API", 3, aspSecurityQuiz,
                         CreateLesson("Autentizace pomocí bearer tokenů", "# Bearer tokeny\n\nKlient posílá přístupový token v hlavičce `Authorization: Bearer`. Server ověří podpis, platnost, issuer a audience tokenu.", 1,
-                            "https://example.com/videos/aspnet-bearer-tokens"),
+                            CreateVideo("aspnet-bearer-tokens.mp4", defaultOwner)),
                         CreateLesson("Autorizace podle rolí a zásad", "# Autorizace\n\nAutentizace určuje, kdo uživatel je; autorizace rozhoduje, co smí provést. Přístupová pravidla vynucuj na serveru pomocí rolí nebo policy.", 2,
-                            attachments: [CreateAttachment("autorizace-api-checklist.md", "text/markdown", 4_096)]),
+                            attachments: [CreateAttachment("autorizace-api-checklist.md", "text/markdown", 4_096, defaultOwner)]),
                         CreateLesson("Validace vstupu a Problem Details", "# Validace API\n\nVstupní DTO validuj na hranici API. Chyby vracej konzistentním formátem Problem Details bez interních detailů implementace.", 3)),
                     CreateSection("Nasazení a provoz", 4,
                         CreateLesson("Konfigurace podle prostředí", "# Konfigurace aplikace\n\nTajné hodnoty nepatří do zdrojového kódu. Načítej je z prostředí nebo správce secrets a při startu ověř povinné nastavení.", 1),
@@ -629,13 +612,13 @@ public static class DbInitializer {
                     CreateSection("Background processing and messaging", 5,
                         CreateLesson("Hosted services and cancellation", "# Background services\n\nA hosted service should observe the stopping token, avoid blocking startup, and release resources when the host shuts down.", 1),
                         CreateLesson("Reliable message handling", "# Message processing\n\nAssume messages may be delivered more than once. Idempotent handlers and explicit retry limits prevent duplicate side effects and endless retry loops.", 2,
-                            attachments: [CreateAttachment("message-handler-checklist.pdf", "application/pdf", 74_752)]),
+                            attachments: [CreateAttachment("message-handler-checklist.pdf", "application/pdf", 74_752, defaultOwner)]),
                         CreateLesson("Outbox pattern overview", "# Transactional outbox\n\nPersist domain changes and outgoing events in the same database transaction. A separate dispatcher publishes pending events and marks them delivered.", 3)),
                     CreateSection("API versioning and documentation", 6,
                         CreateLesson("Designing stable API contracts", "# Stable contracts\n\nTreat response shapes as public contracts. Add optional fields carefully, document breaking changes, and avoid exposing persistence entities directly.", 1),
                         CreateLesson("OpenAPI as a collaboration tool", "# OpenAPI\n\nAn accurate OpenAPI document supports client generation, exploratory testing, and review of endpoint behavior before implementation is complete.", 2),
                         CreateLesson("Pagination, filtering, and sorting", "# Collection endpoints\n\nSet reasonable page-size limits, validate sort fields against an allowlist, and use deterministic ordering so clients can navigate results consistently.", 3,
-                            attachments: [CreateAttachment("api-pagination-examples.json", "application/json", 2_048)]))
+                            attachments: [CreateAttachment("api-pagination-examples.json", "application/json", 2_048, defaultOwner)]))
                 ]
             };
 
@@ -651,18 +634,18 @@ public static class DbInitializer {
                     },
                     CreateSection("Návrh schématu a integrita dat", 2, sqlQuiz,
                         CreateLesson("Normalizace tabulek", "# Normalizace\n\nNormalizace omezuje duplicity a anomálie při zápisu. Každý sloupec by měl popisovat klíč, celý klíč a nic než klíč.", 1),
-                        CreateLesson("Cizí klíče a referenční integrita", "# Relace\n\nCizí klíč propojuje řádky tabulek a databáze může vynucovat, aby odkazovaný záznam existoval.", 2, "https://example.com/videos/sql-foreign-keys"),
+                        CreateLesson("Cizí klíče a referenční integrita", "# Relace\n\nCizí klíč propojuje řádky tabulek a databáze může vynucovat, aby odkazovaný záznam existoval.", 2, CreateVideo("sql-foreign-keys.mp4", secondaryOwner)),
                         CreateLesson("Indexy a jejich kompromisy", "# Indexy\n\nIndexy urychlují vybrané dotazy za cenu místa a pomalejších zápisů. Indexuj podle skutečných přístupových vzorů a ověřuj plán dotazu.", 3,
-                            attachments: [CreateAttachment("sql-indexy-priklady.sql", "text/plain", 5_120)])),
+                            attachments: [CreateAttachment("sql-indexy-priklady.sql", "text/plain", 5_120, secondaryOwner)])),
                     CreateSection("Pokročilé dotazy a transakce", 3,
                         CreateLesson("Poddotazy a CTE", "# Složitější dotazy\n\nCommon Table Expressions pojmenovávají mezivýsledky a mohou zlepšit čitelnost složitějšího SQL.", 1),
                         CreateLesson("Transakce a izolace", "# Transakce\n\nTransakce seskupuje změny, které mají proběhnout atomicky. Úroveň izolace určuje, jak souběžné transakce vidí rozpracovaná data.", 2),
                         CreateLesson("Stránkování a řazení", "# Stránkování\n\nStabilní stránkování vyžaduje deterministické řazení. U velkých datasetů může být vhodnější keyset pagination než vysoký offset.", 3)),
                     CreateSection("Analytics and window functions", 4,
-                        CreateLesson("Window functions", "# Window functions\n\nWindow functions calculate values across related rows without collapsing them like `GROUP BY`. Use `PARTITION BY` and `ORDER BY` to define each window.", 1, "https://example.com/videos/sql-window-functions"),
+                        CreateLesson("Window functions", "# Window functions\n\nWindow functions calculate values across related rows without collapsing them like `GROUP BY`. Use `PARTITION BY` and `ORDER BY` to define each window.", 1, CreateVideo("sql-window-functions.mp4", secondaryOwner)),
                         CreateLesson("Common table expressions for reports", "# Readable reporting queries\n\nBuild analytical queries in named stages: filter the source set, calculate aggregates, then join descriptive dimensions for presentation.", 2),
                         CreateLesson("Reading query execution plans", "# Query plans\n\nInspect estimated rows, join strategies, and index usage before optimizing. Confirm improvements with representative data and measured timings.", 3,
-                            attachments: [CreateAttachment("query-plan-exercise.sql", "text/plain", 6_144)])),
+                            attachments: [CreateAttachment("query-plan-exercise.sql", "text/plain", 6_144, secondaryOwner)])),
                     CreateSection("Data imports and safe schema changes", 5,
                         CreateLesson("Importing CSV data safely", "# Data imports\n\nValidate encoding, headers, required fields, and duplicate keys before writing imported records. Report rejected rows without logging sensitive values.", 1),
                         CreateLesson("Online schema migration basics", "# Safe migrations\n\nFor high-availability systems, separate additive schema changes from application rollout and destructive cleanup. Check compatibility with old and new application versions.", 2),
@@ -684,7 +667,7 @@ public static class DbInitializer {
                         CreateLesson("Kompozice komponent", "# Komponenty\n\nKomponentu rozděl podle odpovědnosti a skládáním menších komponent vytvářej větší obrazovky. Props tvoří explicitní rozhraní mezi rodičem a potomkem.", 1),
                         CreateLesson("Navigace v jednostránkové aplikaci", "# Routing\n\nRouter mapuje URL na obrazovku a podporuje parametry i vnořené layouty. Chráněná stránka musí být doplněna odpovídající autorizací API.", 2),
                         CreateLesson("Správa formulářů", "# Formuláře\n\nFormulář drží vstup uživatele, validuje jej a při odeslání převádí na DTO očekávané API.", 3,
-                            attachments: [CreateAttachment("formulare-checklist.pdf", "application/pdf", 98_304)])),
+                            attachments: [CreateAttachment("formulare-checklist.pdf", "application/pdf", 98_304, secondaryOwner)])),
                     CreateSection("Přístupnost a výkon", 3,
                         CreateLesson("Přístupné ovládací prvky", "# Přístupnost\n\nPoužívej sémantické HTML, viditelný focus, popisky formulářových polí a klávesnicí ovladatelné interakce.", 1),
                         CreateLesson("Optimalizace načítání", "# Výkon frontendu\n\nNačítej velké části aplikace podle potřeby, omez zbytečné renderování a měř výkon na realistických zařízeních.", 2),
@@ -692,13 +675,13 @@ public static class DbInitializer {
                     CreateSection("State management and data fetching", 4,
                         CreateLesson("Choosing local and shared state", "# State ownership\n\nKeep state close to the components that use it. Promote it only when multiple parts of the interface need a consistent source of truth.", 1),
                         CreateLesson("Loading, error, and empty states", "# Async UI states\n\nEvery data-driven screen should communicate loading, failure, empty results, and success. Preserve useful context when a retry is possible.", 2,
-                            attachments: [CreateAttachment("async-ui-state-matrix.csv", "text/csv", 1_536)]),
+                            attachments: [CreateAttachment("async-ui-state-matrix.csv", "text/csv", 1_536, secondaryOwner)]),
                         CreateLesson("Caching and invalidation", "# Client-side caching\n\nA cache needs explicit freshness and invalidation rules. Update or refetch affected data after mutations so the UI does not present stale results.", 3)),
                     CreateSection("Internationalization and forms", 5,
                         CreateLesson("Translating interface text", "# Internationalization\n\nKeep user-facing strings in locale resources, interpolate values safely, and allow layouts to expand for longer translations.", 1),
                         CreateLesson("Accessible form validation", "# Form validation\n\nAssociate errors with fields, announce validation feedback to assistive technology, and validate on both client and server.", 2),
                         CreateLesson("Dates, numbers, and locale formatting", "# Locale-aware formatting\n\nUse locale-aware formatters for dates and numbers. Store timestamps consistently and convert them for display at the boundary.", 3,
-                            attachments: [CreateAttachment("i18n-form-exercises.md", "text/markdown", 2_560)]))
+                            attachments: [CreateAttachment("i18n-form-exercises.md", "text/markdown", 2_560, secondaryOwner)]))
                 ]
             };
 
@@ -746,14 +729,14 @@ public static class DbInitializer {
                         CreateLesson("Cross-site scripting", "# XSS\n\nXSS vzniká, když se nedůvěryhodný obsah interpretuje jako kód v prohlížeči. Escapuj výstup a sanitizuj povolené HTML.", 1),
                         CreateLesson("CSRF a bezpečné cookies", "# CSRF\n\nPro požadavky měnící stav ověř původ požadavku a používej odpovídající ochranu proti CSRF. Cookie nastav podle potřeb `Secure`, `HttpOnly` a `SameSite`.", 2),
                         CreateLesson("Omezení přístupu a nejmenší oprávnění", "# Princip nejmenších oprávnění\n\nKaždý endpoint musí ověřit oprávnění pro konkrétní zdroj. Skrytí tlačítka ve frontendu není bezpečnostní kontrola.", 3,
-                            attachments: [CreateAttachment("web-security-review.md", "text/markdown", 6_144)])),
+                            attachments: [CreateAttachment("web-security-review.md", "text/markdown", 6_144, secondaryOwner)])),
                     CreateSection("Tajemství, audit a incidenty", 3,
                         CreateLesson("Správa tajných hodnot", "# Secrets management\n\nPoužívej oddělené klíče pro prostředí, omez jejich přístup a pravidelně rotuj hodnoty, které mohly být odhaleny.", 1),
                         CreateLesson("Bezpečnostní auditní logy", "# Audit\n\nZaznamenávej důležité bezpečnostní události s identitou aktéra a cílem, ale nikdy neloguj přístupové tokeny ani hesla.", 2),
                         CreateLesson("Základy reakce na incident", "# Reakce na incident\n\nNejprve omez dopad, uchovej potřebné důkazy, zneplatni kompromitované přihlašovací údaje a zdokumentuj nápravná opatření.", 3)),
                     CreateSection("Threat modeling and secure coding", 4,
                         CreateLesson("Threat modeling a small feature", "# Threat modeling\n\nIdentify assets, trust boundaries, entry points, and likely abuse cases before implementation. Revisit the model when the feature or its exposure changes.", 1,
-                            attachments: [CreateAttachment("threat-model-worksheet.md", "text/markdown", 4_608)]),
+                            attachments: [CreateAttachment("threat-model-worksheet.md", "text/markdown", 4_608, secondaryOwner)]),
                         CreateLesson("Validating untrusted input", "# Input validation\n\nValidate type, length, range, and allowed values at system boundaries. Use parameterized database queries and context-appropriate output encoding.", 2),
                         CreateLesson("Dependency and supply-chain risks", "# Dependency security\n\nReview dependency provenance, update vulnerable packages, and minimize unnecessary dependencies. Lockfiles improve reproducibility but do not replace review.", 3)),
                     CreateSection("Privacy and data protection", 5,
@@ -784,7 +767,7 @@ public static class DbInitializer {
                     CreateSection("Greedy methods and graph algorithms", 4,
                         CreateLesson("Greedy choice and correctness", "# Greedy algorithms\n\nA greedy algorithm commits to a locally attractive choice. Prove that the choice preserves an optimal solution before relying on it.", 1),
                         CreateLesson("Shortest paths and their assumptions", "# Shortest paths\n\nBreadth-first search handles unweighted graphs. Dijkstra's algorithm requires non-negative edge weights; choose an algorithm that matches the graph's assumptions.", 2,
-                            attachments: [CreateAttachment("graph-algorithms-reference.pdf", "application/pdf", 128_000)]),
+                            attachments: [CreateAttachment("graph-algorithms-reference.pdf", "application/pdf", 128_000, defaultOwner)]),
                         CreateLesson("Disjoint sets and spanning trees", "# Disjoint-set union\n\nUnion-find supports efficient connectivity checks and is commonly used by Kruskal's minimum spanning tree algorithm.", 3)),
                     CreateSection("Problem solving lab", 5,
                         CreateLesson("Break a problem into invariants", "# Problem solving\n\nState what must remain true after each operation. Invariants help derive algorithms and expose edge cases before implementation.", 1),
@@ -815,7 +798,7 @@ public static class DbInitializer {
                         CreateLesson("Consumer-driven contract tests", "# Contract testing\n\nA contract test captures assumptions made by a consumer and verifies that a provider continues to satisfy them.", 1),
                         CreateLesson("Choosing fakes, stubs, and mocks", "# Test doubles\n\nUse a fake for a lightweight working implementation, a stub for controlled responses, and a mock when a specific interaction is part of the behavior.", 2),
                         CreateLesson("Testing retries and timeouts", "# Resilience tests\n\nInject time and controllable dependencies to test retry policies deterministically. Verify both the final result and the number of attempted calls.", 3,
-                            attachments: [CreateAttachment("resilience-test-cases.csv", "text/csv", 2_304)])),
+                            attachments: [CreateAttachment("resilience-test-cases.csv", "text/csv", 2_304, defaultOwner)])),
                     CreateSection("Performance and resilience testing", 5,
                         CreateLesson("Load and stress test scenarios", "# Performance testing\n\nModel realistic arrival rates and user journeys. Separate steady-state load tests from stress tests intended to discover capacity limits.", 1),
                         CreateLesson("Testing graceful degradation", "# Resilience\n\nSimulate slow or unavailable dependencies and verify that the application fails clearly, bounds resource use, and recovers when the dependency returns.", 2),
@@ -823,7 +806,7 @@ public static class DbInitializer {
                 ]
             };
 
-            var additionalCourses = CreateAdditionalSeedCourses(instructor1, instructor2, instructor3);
+            var additionalCourses = CreateAdditionalSeedCourses(instructor1, instructor2, instructor3, defaultOwner);
             Course[] seedCourses = [
                 csharpCourse,
                 aspNetCourse,
@@ -1557,7 +1540,7 @@ public static class DbInitializer {
             });
     }
 
-    private static Course[] CreateAdditionalSeedCourses(User? instructor1, User? instructor2, User? instructor3)
+    private static Course[] CreateAdditionalSeedCourses(User? instructor1, User? instructor2, User? instructor3, User defaultOwner)
     {
         string[] fieldGuideTopics = [
             "Requirements and problem framing",
@@ -1632,15 +1615,15 @@ public static class DbInitializer {
                     Lesson CreateFieldGuideLesson(int topicIndex, ushort order)
                     {
                         string topic = sectionTopics[topicIndex];
-                        LessonAttachment[] attachments = topicIndex % 6 == 0
-                            ? [CreateAttachment($"field-guide-{topicIndex + 1:D2}-workshop.md", "text/markdown", 3_072 + topicIndex * 64)]
+                        StoredFile[] attachments = topicIndex % 6 == 0
+                            ? [CreateAttachment($"field-guide-{topicIndex + 1:D2}-workshop.md", "text/markdown", 3_072 + topicIndex * 64, defaultOwner)]
                             : [];
 
                         return CreateLesson(
                             topic,
                             $"# {topic}\n\nThis lesson explores **{topic}** as part of *{definition.Title}*.\n\n## Learning goals\n- Explain the core ideas and vocabulary.\n- Apply the topic to a practical software engineering scenario.\n- Identify important tradeoffs and failure cases.\n- Describe how to verify the result and communicate remaining risks.\n\n## Workshop\nChoose a small example related to {topic.ToLowerInvariant()}. Sketch an approach, compare it with one alternative, and write down a test or observation that would demonstrate the expected behavior.",
                             order,
-                            topicIndex % 5 == 0 ? $"https://example.com/videos/field-guide-{topicIndex + 1:D2}" : null,
+                            topicIndex % 5 == 0 ? CreateVideo($"field-guide-{topicIndex + 1:D2}.mp4", defaultOwner) : null,
                             attachments);
                     }
 
@@ -1666,7 +1649,7 @@ public static class DbInitializer {
                         sections.Add(CreateSection(
                             sectionTopic,
                             sectionOrder,
-                            CreateGeneratedLessons(definition.Title, sectionTopic, index + 1, sectionIndex + 1)));
+                            CreateGeneratedLessons(definition.Title, sectionTopic, index + 1, sectionIndex + 1, defaultOwner)));
                     }
                 }
 
@@ -1680,22 +1663,21 @@ public static class DbInitializer {
         ];
     }
 
-    private static Lesson[] CreateGeneratedLessons(string courseTitle, string sectionTopic, int courseIndex, int sectionIndex)
+    private static Lesson[] CreateGeneratedLessons(string courseTitle, string sectionTopic, int courseIndex, int sectionIndex, User fileOwner)
     {
         string prefix = $"seed-course-{courseIndex:D2}-section-{sectionIndex:D2}";
-        string videoUrl = $"https://example.com/videos/{prefix}";
 
         return [
             CreateLesson(
                 $"{sectionTopic}: Core concepts",
                 $"# {sectionTopic}\n\nThis lesson introduces **{sectionTopic}** in the context of *{courseTitle}*.\n\n## Learning goals\n- Explain the main concepts and vocabulary.\n- Identify the constraints and tradeoffs that shape a solution.\n- Connect the topic to adjacent parts of a production system.\n\n## Study prompt\nWrite down one assumption that should be verified before applying this technique in a real project.",
                 1,
-                videoUrl),
+                CreateVideo($"{prefix}.mp4", fileOwner)),
             CreateLesson(
                 $"{sectionTopic}: Guided workshop",
                 $"# Practical workshop: {sectionTopic}\n\nApply the ideas from this section to a small scenario related to **{courseTitle}**.\n\n1. Describe the starting conditions and desired outcome.\n2. Sketch a solution and list the alternatives you considered.\n3. Walk through a normal case, an edge case, and a failure case.\n4. Review the result for correctness, maintainability, and accessibility where applicable.\n\n## Deliverable\nSave a short explanation of your approach, its limitations, and how you would verify it.",
                 2,
-                attachments: [CreateAttachment($"{prefix}-workshop.md", "text/markdown", 4_096 + sectionIndex * 128)]),
+                attachments: [CreateAttachment($"{prefix}-workshop.md", "text/markdown", 4_096 + sectionIndex * 128, fileOwner)]),
             CreateLesson(
                 $"{sectionTopic}: Review and knowledge check",
                 $"# Review: {sectionTopic}\n\nUse these questions to check your understanding of **{sectionTopic}**:\n\n- What problem does this technique solve, and when is it unnecessary?\n- Which inputs, dependencies, or operational assumptions can cause it to fail?\n- What evidence would demonstrate that the solution works as intended?\n\n## Checklist\n- State the expected behavior before implementation.\n- Include at least one boundary or failure scenario.\n- Prefer observable evidence over assumptions.\n- Record any remaining risks and follow-up work.",
@@ -1716,19 +1698,39 @@ public static class DbInitializer {
         Quizzes = [quiz]
     };
 
-    private static Lesson CreateLesson(string title, string content, ushort order, string? videoUrl = null, params LessonAttachment[] attachments) => new() {
+    private static Lesson CreateLesson(string title, string content, ushort order, StoredFile? video = null, params StoredFile[] attachments) => new() {
         Title = title,
         Content = content,
         Order = order,
-        VideoUrl = videoUrl,
+        Video = video,
         Attachments = attachments
     };
 
-    private static LessonAttachment CreateAttachment(string fileName, string contentType, long sizeBytes) => new() {
-        FileName = fileName,
-        Url = $"https://example.com/files/{fileName}",
+    private static StoredFile CreateVideo(string originalFileName, User owner, long sizeBytes = 15_728_640) => new() {
+        StoragePath = $"seed/2026/12/{Guid.NewGuid():N}{Path.GetExtension(originalFileName)}",
+        FileName = originalFileName,
+        ContentType = "video/mp4",
+        SizeBytes = sizeBytes,
+        OwnerId = owner.Id,
+        Owner = owner
+    };
+
+    private static StoredFile CreateImage(string originalFileName, string contentType, long sizeBytes, User owner) => new() {
+        StoragePath = $"seed/2026/12/{Guid.NewGuid():N}{Path.GetExtension(originalFileName)}",
+        FileName = originalFileName,
         ContentType = contentType,
-        SizeBytes = sizeBytes
+        SizeBytes = sizeBytes,
+        OwnerId = owner.Id,
+        Owner = owner
+    };
+
+    private static StoredFile CreateAttachment(string fileName, string contentType, long sizeBytes, User owner) => new() {
+        StoragePath = $"seed/2026/12/{Guid.NewGuid():N}{Path.GetExtension(fileName)}",
+        FileName = fileName,
+        ContentType = contentType,
+        SizeBytes = sizeBytes,
+        OwnerId = owner.Id,
+        Owner = owner
     };
 
     private static Question CreateQuestion(string text, QuestionType type, ushort points, params (string Text, bool IsCorrect)[] options) => new() {

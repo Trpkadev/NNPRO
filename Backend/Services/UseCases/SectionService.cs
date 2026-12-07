@@ -34,12 +34,14 @@ public class SectionService(AppDbContext db, ICurrentUser currentUser, IPaginati
         await courseAuthorization.EnsureCanAccessSectionAsync(sectionId, ct);
 
         var (rawLessons, metadata) = await db.Lessons.AsNoTracking()
+            .AsSplitQuery()
             .Where(lesson => lesson.SectionId == sectionId)
             .Select(lesson => new {
                 lesson.Id,
                 lesson.Title,
                 lesson.Content,
-                lesson.VideoUrl,
+                lesson.VideoId,
+                AttachmentIds = lesson.Attachments.OrderBy(x => x.Id).Select(x => x.Id).ToArray(),
                 lesson.Order,
                 lesson.SectionId
             })
@@ -47,15 +49,17 @@ public class SectionService(AppDbContext db, ICurrentUser currentUser, IPaginati
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        LessonResponseDto[] lessons = [.. rawLessons.Select(lesson => new LessonResponseDto(lesson.Id, lesson.Title, lesson.Content, lesson.VideoUrl, lesson.Order, lesson.SectionId))];
-        uint completedLessons = (uint)await db.StudentLessonProgresses.AsNoTracking()
-            .Where(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.SectionId == sectionId)
-            .CountAsync(ct);
+        LessonResponseDto[] lessons = [.. rawLessons.Select(lesson => new LessonResponseDto(lesson.Id, lesson.Title, lesson.Content, lesson.VideoId, lesson.AttachmentIds, lesson.Order, lesson.SectionId))];
 
-        uint totalLessons = (uint)await db.Lessons.AsNoTracking()
-            .Where(lesson => lesson.SectionId == sectionId)
-            .CountAsync(ct);
-        return (new LessonResponseWrapperDto(lessons, totalLessons, completedLessons), new Metadata(metadata, request));
+        var counts = await db.Sections.AsNoTracking()
+            .Where(section => section.Id == sectionId)
+            .Select(section => new {
+                TotalLessons = (uint)section.Lessons.Count,
+                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.SectionId == sectionId)
+            })
+            .FirstOrDefaultAsync(ct);
+
+        return (new LessonResponseWrapperDto(lessons, counts?.TotalLessons ?? 0, counts?.CompletedLessons ?? 0), new Metadata(metadata, request));
     }
 
     public async Task<(QuizResponseDto[] Quizzes, Metadata Metadata)> GetQuizzesAsync(uint sectionId, RequestQuery request, CancellationToken ct)

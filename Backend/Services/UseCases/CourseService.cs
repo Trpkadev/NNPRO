@@ -59,12 +59,11 @@ public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginatio
                 course.Id,
                 course.Title,
                 ShortDescription = hasMaxLength && course.Description.Length > maxLength
- #pragma warning disable CA1845
+#pragma warning disable CA1845
                     ? course.Description.Substring(0, maxLength) + "..."
- #pragma warning restore CA1845
+#pragma warning restore CA1845
                     : course.Description,
-                HasAccess = db.Enrollments.AsNoTracking()
-                    .Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == course.Id)
+                HasAccess = db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == course.Id)
             })
             .Filter(requestDto.Filters)
             .OrderByProperty(requestDto.Sorting)
@@ -129,23 +128,34 @@ public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginatio
                      ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
         uint[] distinctInstructorIds = [.. requestDto.InstructorIds.Distinct()];
-        var instructors = distinctInstructorIds.Length > 0
-            ? await db.Users.Where(x => distinctInstructorIds.AsEnumerable().Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
-                .ToListAsync(ct)
+        uint[] validInstructorIds = distinctInstructorIds.Length > 0
+            ? await db.Users.AsNoTracking()
+                .Where(x => distinctInstructorIds.Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
+                .Select(x => x.Id)
+                .ToArrayAsync(ct)
             : [];
 
-        if (instructors.Count != distinctInstructorIds.Length)
+        if (validInstructorIds.Length != distinctInstructorIds.Length)
         {
             logger.InvalidCourseInstructorsUpdate(currentUser.Id, id);
             throw ServiceException.BadRequest(Resources.ErrorUserNotFound);
         }
 
         course.Instructors.Clear();
-        foreach (var instructor in instructors)
+        foreach (uint instructorId in validInstructorIds)
+        {
+            var instructor = db.Users.Local.FirstOrDefault(u => u.Id == instructorId);
+            if (instructor is null)
+            {
+                instructor = new User { Id = instructorId };
+                db.Attach(instructor);
+            }
+
             course.Instructors.Add(instructor);
+        }
 
         await db.SaveChangesAsync(ct);
-        logger.CourseInstructorsUpdated(currentUser.Id, id, instructors.Count);
+        logger.CourseInstructorsUpdated(currentUser.Id, id, validInstructorIds.Length);
     }
 
     public async Task UpdateAsync(uint id, CourseUpdateRequestDto requestDto, CancellationToken ct)

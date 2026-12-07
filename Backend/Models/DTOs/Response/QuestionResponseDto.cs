@@ -2,10 +2,10 @@ using Backend.Models.Entities;
 
 namespace Backend.Models.DTOs.Response;
 
-public record QuestionResponseDto(
+public sealed record QuestionResponseDto(
     uint Id,
     string Text,
-    string? ImageUrl,
+    uint? ImageId,
     QuestionType Type,
     ushort Points,
     uint QuizId);
@@ -13,12 +13,12 @@ public record QuestionResponseDto(
 public sealed record AnswerOptionResponseDto(
     uint Id,
     string Text,
-    string? ImageUrl,
+    uint? ImageId,
     uint QuestionId);
 
 public sealed record AnswerOptionEditorResponseDto(
     uint Id,
     string Text,
-    string? ImageUrl,
+    uint? ImageId,
     bool IsCorrect,
     uint QuestionId);

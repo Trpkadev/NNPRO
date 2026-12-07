@@ -91,31 +91,30 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
 
     public async Task<uint> StartAttemptAsync(StartAttemptRequestDto request, CancellationToken ct)
     {
-        var quiz = await db.Quizzes.AsNoTracking()
-                       .Where(candidate => candidate.Id == request.QuizId)
-                       .Select(candidate => new {
-                           candidate.Id,
-                           candidate.MaxAttempts,
-                           candidate.TimeLimitSeconds,
-                           candidate.Section.CourseId
-                       })
-                       .FirstOrDefaultAsync(ct)
-                   ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
+        var startInfo = await db.Quizzes.AsNoTracking()
+                            .Where(candidate => candidate.Id == request.QuizId)
+                            .Select(candidate => new {
+                                candidate.Id,
+                                candidate.MaxAttempts,
+                                candidate.TimeLimitSeconds,
+                                candidate.Section.CourseId,
+                                UserRole = db.Users.Where(user => user.Id == currentUser.Id)
+                                    .Select(user => (UserRole?)user.Role)
+                                    .FirstOrDefault()
+                            })
+                            .FirstOrDefaultAsync(ct)
+                        ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        var role = await db.Users.AsNoTracking()
-                       .Where(user => user.Id == currentUser.Id)
-                       .Select(user => (UserRole?)user.Role)
-                       .FirstOrDefaultAsync(ct)
-                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        var role = startInfo.UserRole ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
         switch (role)
         {
             case UserRole.Student:
-                await courseAuthorization.EnsureCanAccessAsync(quiz.CourseId, ct);
+                await courseAuthorization.EnsureCanAccessAsync(startInfo.CourseId, ct);
                 break;
 
             case UserRole.Instructor:
-                await courseAuthorization.EnsureCanManageAsync(quiz.CourseId, ct);
+                await courseAuthorization.EnsureCanManageAsync(startInfo.CourseId, ct);
                 break;
 
             case UserRole.Admin:
@@ -125,59 +124,64 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                 throw ServiceException.Forbidden(Resources.ErrorInvalidUserRole);
         }
 
-        await using var attemptLock = await attemptConcurrencyGate.EnterAsync(currentUser.Id, quiz.Id, ct);
+        await using var attemptLock = await attemptConcurrencyGate.EnterAsync(currentUser.Id, startInfo.Id, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
-        var unsubmittedAttempts = await db.QuizAttempts.AsNoTracking()
-            .Where(attempt => attempt.QuizId == quiz.Id
-                              && attempt.AttempterId == currentUser.Id
-                              && attempt.SubmittedAtUtc == null)
-            .Select(attempt => attempt.StartedAtUtc)
+        var existingAttempts = await db.QuizAttempts.AsNoTracking()
+            .Where(attempt => attempt.QuizId == startInfo.Id && attempt.AttempterId == currentUser.Id)
+            .Select(attempt => new { attempt.SubmittedAtUtc, attempt.StartedAtUtc })
             .ToArrayAsync(ct);
-        bool hasActiveAttempt = unsubmittedAttempts.Any(startedAtUtc => !QuizAttemptPolicy.IsExpired(startedAtUtc, quiz.TimeLimitSeconds, nowUtc, config.Value));
+
+        bool hasActiveAttempt = existingAttempts.Any(attempt => attempt.SubmittedAtUtc == null && !QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, startInfo.TimeLimitSeconds, nowUtc, config.Value));
 
         if (hasActiveAttempt)
         {
-            logger.ActiveAttemptConflict(currentUser.Id, quiz.Id);
+            logger.ActiveAttemptConflict(currentUser.Id, startInfo.Id);
             throw ServiceException.Conflict(Resources.ErrorActiveAttempt);
         }
 
-        int attemptsCount = await db.QuizAttempts.AsNoTracking()
-            .CountAsync(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id, ct);
-        if (quiz.MaxAttempts.HasValue && attemptsCount >= quiz.MaxAttempts.Value)
+        if (startInfo.MaxAttempts.HasValue && existingAttempts.Length >= startInfo.MaxAttempts.Value)
         {
-            logger.MaxAttemptsReached(currentUser.Id, quiz.Id, quiz.MaxAttempts.Value);
+            logger.MaxAttemptsReached(currentUser.Id, startInfo.Id, startInfo.MaxAttempts.Value);
             throw ServiceException.Conflict(Resources.ErrorQuizMaxAttemptsReached);
         }
 
-        QuizAttempt attempt = new() { QuizId = quiz.Id, AttempterId = currentUser.Id };
+        QuizAttempt attempt = new() { QuizId = startInfo.Id, AttempterId = currentUser.Id };
         QuizAttemptPolicy.Start(attempt, nowUtc);
         db.QuizAttempts.Add(attempt);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
-        logger.AttemptStarted(currentUser.Id, attempt.Id, quiz.Id);
+        logger.AttemptStarted(currentUser.Id, attempt.Id, startInfo.Id);
         return attempt.Id;
     }
 
     public async Task<QuizAttemptResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct)
     {
-        var attemptMeta = await db.QuizAttempts.Where(attempt => attempt.Id == request.AttemptId && attempt.AttempterId == currentUser.Id)
+        var attemptMeta = await db.QuizAttempts.AsNoTracking()
+                              .Where(attempt => attempt.Id == request.AttemptId && attempt.AttempterId == currentUser.Id)
                               .Select(attempt => new { attempt.Id, attempt.QuizId })
                               .FirstOrDefaultAsync(ct)
                           ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
         await using var attemptLock = await attemptConcurrencyGate.EnterAsync(currentUser.Id, attemptMeta.QuizId, ct);
-        var attempt = await db.QuizAttempts.Include(candidate => candidate.Quiz)
-                          .FirstOrDefaultAsync(candidate => candidate.Id == request.AttemptId && candidate.AttempterId == currentUser.Id, ct)
-                      ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
+        var data = await db.QuizAttempts
+                       .Where(candidate => candidate.Id == request.AttemptId && candidate.AttempterId == currentUser.Id)
+                       .Select(candidate => new {
+                           Attempt = candidate,
+                           candidate.Quiz.TimeLimitSeconds,
+                           candidate.Quiz.PassingThresholdPercent
+                       })
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
+        var attempt = data.Attempt;
         if (attempt.SubmittedAtUtc.HasValue)
             throw ServiceException.Conflict(Resources.ErrorAttemptAlreadySubmitted);
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        if (QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, attempt.Quiz.TimeLimitSeconds, nowUtc, config.Value))
+        if (QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, data.TimeLimitSeconds, nowUtc, config.Value))
         {
             QuizAttemptPolicy.CloseAsExpired(attempt, nowUtc);
             await db.SaveChangesAsync(ct);
@@ -186,6 +190,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         }
 
         var questions = await db.Questions.AsNoTracking()
+            .AsSplitQuery()
             .Where(question => question.QuizId == attempt.QuizId)
             .Include(question => question.AnswerOptions)
             .ToListAsync(ct);
@@ -194,7 +199,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         try
         {
             var submittedAnswers = QuizSubmissionEvaluator.ParseAnswersJson(request.AnswersJson);
-            score = QuizSubmissionEvaluator.Evaluate(questions, submittedAnswers, attempt.Quiz.PassingThresholdPercent);
+            score = QuizSubmissionEvaluator.Evaluate(questions, submittedAnswers, data.PassingThresholdPercent);
         }
         catch (QuizSubmissionException exception)
         {
@@ -206,7 +211,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         }
 
         nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        if (QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, attempt.Quiz.TimeLimitSeconds, nowUtc, config.Value))
+        if (QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, data.TimeLimitSeconds, nowUtc, config.Value))
         {
             QuizAttemptPolicy.CloseAsExpired(attempt, nowUtc);
             await db.SaveChangesAsync(ct);
@@ -225,7 +230,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         if (updatedCount == 0)
         {
             await transaction.RollbackAsync(ct);
-            if (!QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, attempt.Quiz.TimeLimitSeconds, timeProvider.GetUtcNow().UtcDateTime, config.Value))
+            if (!QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, data.TimeLimitSeconds, timeProvider.GetUtcNow().UtcDateTime, config.Value))
                 throw ServiceException.Conflict(Resources.ErrorAttemptAlreadySubmitted);
 
             logger.AttemptTimeLimitExceeded(attempt.Id, currentUser.Id, attempt.QuizId);

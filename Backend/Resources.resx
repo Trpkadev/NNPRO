@@ -136,6 +136,12 @@
   <data name="ErrorAnswerOptionDoesNotBelongToQuestion" xml:space="preserve">
     <value>Answer option does not belong to the specified question.</value>
   </data>
+  <data name="ErrorAnswerOptionImageDeleted" xml:space="preserve">
+    <value>Answer option image has been deleted.</value>
+  </data>
+  <data name="ErrorAnswerOptionImageInvalidType" xml:space="preserve">
+    <value>Answer option attachment must be an image.</value>
+  </data>
   <data name="ErrorAnswerOptionNotFound" xml:space="preserve">
     <value>Answer option was not found.</value>
   </data>
@@ -154,6 +160,24 @@
   <data name="ErrorAttemptAlreadySubmitted" xml:space="preserve">
     <value>This quiz attempt has already been submitted.</value>
   </data>
+  <data name="ErrorAttempterAnswerAwardedPointsInvalid" xml:space="preserve">
+    <value>Awarded points for the answer are invalid.</value>
+  </data>
+  <data name="ErrorAttempterAnswerDuplicateOptions" xml:space="preserve">
+    <value>Answer cannot contain duplicate options.</value>
+  </data>
+  <data name="ErrorAttempterAnswerInvalidOptionForQuestion" xml:space="preserve">
+    <value>Selected answer option does not belong to this question.</value>
+  </data>
+  <data name="ErrorAttempterAnswerQuestionMismatchQuiz" xml:space="preserve">
+    <value>Question does not belong to the quiz of this attempt.</value>
+  </data>
+  <data name="ErrorAttempterAnswerSingleChoiceMaxOneOption" xml:space="preserve">
+    <value>At most one answer option can be selected for this question.</value>
+  </data>
+  <data name="ErrorAttempterAnswerTooManyOptions" xml:space="preserve">
+    <value>Number of selected options exceeds the allowed limit.</value>
+  </data>
   <data name="ErrorAttemptTimeLimitReached" xml:space="preserve">
     <value>Time limit for submission has been reached.</value>
   </data>
@@ -165,6 +189,9 @@
   </data>
   <data name="ErrorBadRequestTitle" xml:space="preserve">
     <value>Invalid request data</value>
+  </data>
+  <data name="ErrorCannotDeleteUserWhoOwnsFile" xml:space="preserve">
+    <value>Cannot delete a user who still owns uploaded files.</value>
   </data>
   <data name="ErrorCourseAccessDenied" xml:space="preserve">
     <value>Course access is denied.</value>
@@ -211,11 +238,26 @@
   <data name="ErrorJwtSigningKeyTooShort" xml:space="preserve">
     <value>JWT signing key must be at least 32 bytes long.</value>
   </data>
+  <data name="ErrorLessonAttachmentDeleted" xml:space="preserve">
+    <value>Lesson attachment has been deleted.</value>
+  </data>
   <data name="ErrorLessonAttachmentNotFound" xml:space="preserve">
     <value>Lesson attachment was not found.</value>
   </data>
+  <data name="ErrorLessonDuplicateAttachments" xml:space="preserve">
+    <value>Lesson cannot contain duplicate attachments.</value>
+  </data>
+  <data name="ErrorLessonMaxAttachmentsExceeded" xml:space="preserve">
+    <value>Lesson can have at most 20 attachments.</value>
+  </data>
   <data name="ErrorLessonNotFound" xml:space="preserve">
     <value>Lesson was not found.</value>
+  </data>
+  <data name="ErrorLessonVideoDeleted" xml:space="preserve">
+    <value>Lesson video has been deleted.</value>
+  </data>
+  <data name="ErrorLessonVideoInvalidType" xml:space="preserve">
+    <value>Lesson video must be a video file.</value>
   </data>
   <data name="ErrorOnlyStudentsCanEnroll" xml:space="preserve">
     <value>Only students can enroll in a course.</value>
@@ -235,11 +277,41 @@
   <data name="ErrorProblemDetailsStatusMissing" xml:space="preserve">
     <value>Problem details must specify an HTTP status code.</value>
   </data>
+  <data name="ErrorQuestionDuplicateAnswerOptions" xml:space="preserve">
+    <value>Question cannot contain duplicate answer options.</value>
+  </data>
   <data name="ErrorQuestionHasSubmittedAnswers" xml:space="preserve">
     <value>This question already has submitted answers.</value>
   </data>
+  <data name="ErrorQuestionImageDeleted" xml:space="preserve">
+    <value>Question image has been deleted.</value>
+  </data>
+  <data name="ErrorQuestionImageInvalidType" xml:space="preserve">
+    <value>Question attachment must be an image.</value>
+  </data>
+  <data name="ErrorQuestionMaxOptionsExceeded" xml:space="preserve">
+    <value>Question can have at most 20 answer options.</value>
+  </data>
+  <data name="ErrorQuestionMultipleChoiceMinCorrectAnswers" xml:space="preserve">
+    <value>Multiple choice question must have at least 1 correct answer.</value>
+  </data>
+  <data name="ErrorQuestionMultipleChoiceMinOptions" xml:space="preserve">
+    <value>Multiple choice question must have at least 2 answer options.</value>
+  </data>
   <data name="ErrorQuestionNotFound" xml:space="preserve">
     <value>Question was not found.</value>
+  </data>
+  <data name="ErrorQuestionSingleChoiceExactOneCorrectAnswer" xml:space="preserve">
+    <value>Single choice question must have exactly 1 correct answer.</value>
+  </data>
+  <data name="ErrorQuestionSingleChoiceMinOptions" xml:space="preserve">
+    <value>Single choice question must have at least 2 answer options.</value>
+  </data>
+  <data name="ErrorQuestionTrueFalseExactOneCorrectAnswer" xml:space="preserve">
+    <value>True/False question must have exactly 1 correct answer.</value>
+  </data>
+  <data name="ErrorQuestionTrueFalseOptionsInvalid" xml:space="preserve">
+    <value>True/False question must contain exactly two options: 'TRUE' and 'FALSE'.</value>
   </data>
   <data name="ErrorQuestionTypeInvalid" xml:space="preserve">
     <value>Question type is invalid.</value>
@@ -267,6 +339,9 @@
   </data>
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Session was not found.</value>
+  </data>
+  <data name="ErrorStoredFileNotFound" xml:space="preserve">
+    <value>Stored file not found.</value>
   </data>
   <data name="ErrorUnexpectedCourseAccessAuthorizationResult" xml:space="preserve">
     <value>Unexpected course access authorization result.</value>
@@ -331,11 +406,23 @@
   <data name="ValidationCompare" xml:space="preserve">
     <value>'{0}' and '{1}' do not match.</value>
   </data>
+  <data name="ValidationCourseAccessKeyWhitespace" xml:space="preserve">
+    <value>Course access key cannot consist only of whitespace.</value>
+  </data>
+  <data name="ValidationCourseDuplicateInstructors" xml:space="preserve">
+    <value>Course cannot contain duplicate instructors.</value>
+  </data>
   <data name="ValidationCourseSortPropertyInvalid" xml:space="preserve">
     <value>Invalid sort property: {0}.</value>
   </data>
   <data name="ValidationEmailAddress" xml:space="preserve">
     <value>The {0} field is not a valid e-mail address.</value>
+  </data>
+  <data name="ValidationEnrollmentEnrolledAtRequired" xml:space="preserve">
+    <value>Enrollment timestamp must be set.</value>
+  </data>
+  <data name="ValidationEnrollmentInstructorCannotEnroll" xml:space="preserve">
+    <value>Course instructor cannot enroll in their own course as a student.</value>
   </data>
   <data name="ValidationLoginIdentifierRequired" xml:space="preserve">
     <value>Provide either a username or an email address to log in.</value>
@@ -346,17 +433,62 @@
   <data name="ValidationMinLength" xml:space="preserve">
     <value>The field {0} must have a minimum length of {1}.</value>
   </data>
+  <data name="ValidationQuizAttemptAnswerQuestionMismatchQuiz" xml:space="preserve">
+    <value>Attempt answer references a question that does not belong to this quiz.</value>
+  </data>
+  <data name="ValidationQuizAttemptDuplicateQuestionAnswers" xml:space="preserve">
+    <value>Quiz attempt cannot contain multiple answers for the same question.</value>
+  </data>
+  <data name="ValidationQuizAttemptIsPassedMismatch" xml:space="preserve">
+    <value>Quiz attempt pass status does not match the achieved score percentage.</value>
+  </data>
+  <data name="ValidationQuizAttemptStartedAtRequired" xml:space="preserve">
+    <value>Quiz attempt start timestamp must be set.</value>
+  </data>
   <data name="ValidationQuizAttemptSubmissionBeforeStart" xml:space="preserve">
     <value>The submission time cannot be earlier than the attempt start time.</value>
   </data>
   <data name="ValidationRange" xml:space="preserve">
     <value>The field {0} must be between {1} and {2}.</value>
   </data>
+  <data name="ValidationRefreshTokenAccessTokenExpiresBeforeCreated" xml:space="preserve">
+    <value>Access token expiration timestamp must be later than creation timestamp.</value>
+  </data>
+  <data name="ValidationRefreshTokenCreatedAtRequired" xml:space="preserve">
+    <value>Refresh token creation timestamp must be set.</value>
+  </data>
+  <data name="ValidationRefreshTokenExpiresAtRequired" xml:space="preserve">
+    <value>Refresh token expiration timestamp must be set.</value>
+  </data>
+  <data name="ValidationRefreshTokenExpiresBeforeCreated" xml:space="preserve">
+    <value>Refresh token expiration timestamp must be later than creation timestamp.</value>
+  </data>
+  <data name="ValidationRefreshTokenFamilyIdRequired" xml:space="preserve">
+    <value>Refresh token family identifier cannot be empty.</value>
+  </data>
+  <data name="ValidationRefreshTokenReplacedByHashInvalid" xml:space="preserve">
+    <value>Replacement refresh token hash cannot be empty.</value>
+  </data>
+  <data name="ValidationRefreshTokenReplacedBySelf" xml:space="preserve">
+    <value>Refresh token cannot be replaced by itself.</value>
+  </data>
+  <data name="ValidationRefreshTokenReplacedMustBeRevoked" xml:space="preserve">
+    <value>Refresh token replaced by a new token must also be revoked.</value>
+  </data>
+  <data name="ValidationRefreshTokenRevokedBeforeCreated" xml:space="preserve">
+    <value>Refresh token revocation timestamp cannot be earlier than creation timestamp.</value>
+  </data>
   <data name="ValidationRegularExpression" xml:space="preserve">
     <value>The field {0} is not in the required format.</value>
   </data>
   <data name="ValidationRequired" xml:space="preserve">
     <value>The {0} field is required.</value>
+  </data>
+  <data name="ValidationStoredFileCreatedAtRequired" xml:space="preserve">
+    <value>Stored file creation timestamp must be set.</value>
+  </data>
+  <data name="ValidationStoredFileDeletedBeforeCreated" xml:space="preserve">
+    <value>Stored file deletion timestamp cannot be earlier than its creation timestamp.</value>
   </data>
   <data name="ValidationStringLength" xml:space="preserve">
     <value>The field {0} must be a string with a maximum length of {1}.</value>
@@ -372,5 +504,8 @@
   </data>
   <data name="ValidationUrl" xml:space="preserve">
     <value>The {0} field is not a valid URL.</value>
+  </data>
+  <data name="ValidationUserStudentCannotTeachCourses" xml:space="preserve">
+    <value>A user with the student role cannot teach courses.</value>
   </data>
 </root>

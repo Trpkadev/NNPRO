@@ -9,7 +9,9 @@ public class Quiz {
     [MaxLength(128)]
     public string Title { get; set; } = string.Empty;
 
+    [Range(1, uint.MaxValue)]
     public uint SectionId { get; set; }
+
     public Section Section { get; set; } = null!;
 
     [Range(1, ushort.MaxValue)]

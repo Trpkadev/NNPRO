@@ -34,40 +34,60 @@ public class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPagin
 
     public async Task<uint> EnrollIntoCourseAsync(EnrollmentRequestDto request, CancellationToken ct)
     {
-        var course = await db.Courses.AsNoTracking()
-                         .Where(candidate => candidate.Id == request.CourseId)
-                         .Select(candidate => new { candidate.Id, candidate.AccessKey })
-                         .FirstOrDefaultAsync(ct)
-                     ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
+        var state = await db.Courses.AsNoTracking()
+                        .Where(candidate => candidate.Id == request.CourseId)
+                        .Select(candidate => new {
+                            candidate.Id,
+                            candidate.AccessKey,
+                            UserRole = db.Users.Where(user => user.Id == currentUser.Id)
+                                .Select(user => (UserRole?)user.Role)
+                                .FirstOrDefault(),
+                            IsAlreadyEnrolled = db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == candidate.Id)
+                        })
+                        .FirstOrDefaultAsync(ct)
+                    ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
-        if (course.AccessKey is not null && !string.Equals(course.AccessKey, request.AccessKey, StringComparison.Ordinal))
+        if (state.AccessKey is not null && !string.Equals(state.AccessKey, request.AccessKey, StringComparison.Ordinal))
         {
-            logger.InvalidCourseAccessKey(currentUser.Id, course.Id);
+            logger.InvalidCourseAccessKey(currentUser.Id, state.Id);
             throw ServiceException.Forbidden(Resources.ErrorCourseAccessKeyInvalid);
         }
 
-        await EnsureStudentAsync(currentUser.Id, ct);
-        if (await db.Enrollments.AsNoTracking().AnyAsync(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == course.Id, ct))
+        if (!state.UserRole.HasValue)
+            throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        if (state.UserRole != UserRole.Student)
+            throw ServiceException.BadRequest(Resources.ErrorOnlyStudentsCanEnroll);
+        if (state.IsAlreadyEnrolled)
             throw ServiceException.Conflict(Resources.ErrorAlreadyEnrolled);
 
         Enrollment enrollment = new() {
             StudentId = currentUser.Id,
-            CourseId = course.Id,
+            CourseId = state.Id,
             EnrolledAtUtc = timeProvider.GetUtcNow().UtcDateTime
         };
         db.Enrollments.Add(enrollment);
         await db.SaveChangesAsync(ct);
 
-        logger.StudentEnrolled(currentUser.Id, course.Id, enrollment.Id);
+        logger.StudentEnrolled(currentUser.Id, state.Id, enrollment.Id);
         return enrollment.Id;
     }
 
     public async Task<uint> ForceEnrollIntoCourseAsync(ForceEnrollmentRequestDto request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageAsync(request.CourseId, ct);
-        await EnsureStudentAsync(request.StudentId, ct);
 
-        if (await db.Enrollments.AsNoTracking().AnyAsync(enrollment => enrollment.StudentId == request.StudentId && enrollment.CourseId == request.CourseId, ct))
+        var studentState = await db.Users.AsNoTracking()
+                               .Where(user => user.Id == request.StudentId)
+                               .Select(user => new {
+                                   user.Role,
+                                   IsAlreadyEnrolled = db.Enrollments.Any(enrollment => enrollment.StudentId == request.StudentId && enrollment.CourseId == request.CourseId)
+                               })
+                               .FirstOrDefaultAsync(ct)
+                           ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        if (studentState.Role != UserRole.Student)
+            throw ServiceException.BadRequest(Resources.ErrorOnlyStudentsCanEnroll);
+        if (studentState.IsAlreadyEnrolled)
             throw ServiceException.Conflict(Resources.ErrorAlreadyEnrolledForce);
 
         Enrollment enrollment = new() {
@@ -104,17 +124,5 @@ public class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPagin
             throw ServiceException.NotFound(Resources.ErrorEnrollmentNotFound);
 
         logger.StudentForceUnenrolled(currentUser.Id, request.StudentId, request.CourseId);
-    }
-
-    private async Task EnsureStudentAsync(uint userId, CancellationToken ct)
-    {
-        var role = await db.Users.AsNoTracking()
-            .Where(user => user.Id == userId)
-            .Select(user => (UserRole?)user.Role)
-            .FirstOrDefaultAsync(ct);
-        if (!role.HasValue)
-            throw ServiceException.NotFound(Resources.ErrorUserNotFound);
-        if (role != UserRole.Student)
-            throw ServiceException.BadRequest(Resources.ErrorOnlyStudentsCanEnroll);
     }
 }
