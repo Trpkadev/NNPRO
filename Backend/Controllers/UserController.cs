@@ -24,6 +24,17 @@ public class UserController(IUserService userService, ILogger<UserController> lo
         return Ok(courses, metadata);
     }
 
+    [HttpGet("me/files")]
+    [Authorize]
+    [RequiresPaging]
+    [EndpointSummary("Get my uploaded files")]
+    [ProducesResponseType<Wrapper<FileResponseDto[]>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<FileResponseDto[]>> GetMyFiles([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    {
+        var (files, metadata) = await userService.GetMyFilesAsync(requestQuery, cancellationToken);
+        return Ok(files, metadata);
+    }
+
     [HttpGet("me/progress")]
     [Authorize]
     [RequiresPaging]

@@ -16,11 +16,13 @@ using Backend.Services.UseCases.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.DataAnnotations;
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -33,6 +35,7 @@ public static class ServiceCollectionExtensions {
     extension(IServiceCollection services) {
         public IServiceCollection AddAppConfiguration(IConfiguration configuration)
         {
+            services.AddValidatedOptions<FileStorageOptions>();
             services.AddValidatedOptions<DatabaseLimitsOptions>();
             services.AddValidatedOptions<Config>();
             services.AddValidatedOptions<JwtOptions>();
@@ -77,6 +80,13 @@ public static class ServiceCollectionExtensions {
             services.AddDataProtection()
                 .PersistKeysToFileSystem(new DirectoryInfo(dpKeyDirectory))
                 .ProtectKeysWithCertificate(certificate);
+
+            const long multipartOverheadBytes = 1024L * 1024L;
+
+            services.AddOptions<KestrelServerOptions>()
+                .Configure<IOptions<FileStorageOptions>>((kestrel, fileOptions) => kestrel.Limits.MaxRequestBodySize = fileOptions.Value.MaxFileSizeBytes + multipartOverheadBytes);
+            services.AddOptions<FormOptions>()
+                .Configure<IOptions<FileStorageOptions>>((form, fileOptions) => form.MultipartBodyLengthLimit = fileOptions.Value.MaxFileSizeBytes + multipartOverheadBytes);
 
             return services;
         }
@@ -240,6 +250,7 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<IQuizAttemptService, QuizAttemptService>();
             services.AddScoped<ISectionService, SectionService>();
             services.AddScoped<IUserService, UserService>();
+            services.AddScoped<IFileService, FileService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IAdminService, AdminService>();
             services.AddScoped<IAdminSessionService, AdminSessionService>();

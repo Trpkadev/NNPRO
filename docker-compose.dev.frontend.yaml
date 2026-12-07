@@ -39,3 +39,4 @@ volumes:
   redis_data:
   dp_keys:
   logs:
+  filestorage:

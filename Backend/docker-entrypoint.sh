@@ -79,4 +79,8 @@ cp "$password_source" "$password_runtime_path"
 chown "$app_uid:$app_uid" "$certificate_runtime_path" "$password_runtime_path"
 chmod 400 "$certificate_runtime_path" "$password_runtime_path"
 
+UPLOAD_DIR="${FileStorageOptions__RootPath:-/app/uploads}"
+mkdir -p "$UPLOAD_DIR"
+chown "$app_uid:$app_uid" "$UPLOAD_DIR"
+
 exec su-exec "$app_uid:$app_uid" "$@"

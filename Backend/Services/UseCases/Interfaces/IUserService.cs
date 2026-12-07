@@ -10,6 +10,8 @@ public interface IUserService {
 
     Task<(UserLessonProgressResponseDto[] Progress, Metadata Metadata)> GetMyProgressAsync(RequestQuery request, CancellationToken ct);
 
+    Task<(FileResponseDto[] Files, Metadata Metadata)> GetMyFilesAsync(RequestQuery request, CancellationToken ct);
+
     Task UpdateAsync(UpdateUserRequestDto request, CancellationToken ct);
 
     Task UpdateAsync(uint userId, UpdateUserRequestDto request, CancellationToken ct);

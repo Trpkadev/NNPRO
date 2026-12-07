@@ -340,9 +340,24 @@
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Relace nebyla nalezena.</value>
   </data>
+  <data name="ErrorStoredFileEmpty" xml:space="preserve">
+    <value>Nahraný soubor nesmí být prázdný.</value>
+  </data>
+  <data name="ErrorStoredFileForbidden" xml:space="preserve">
+    <value>Nemáte oprávnění upravovat nebo smazat tento soubor.</value>
+  </data>
+  <data name="ErrorStoredFileInUse" xml:space="preserve">
+    <value>Tento soubor nelze smazat, protože je aktuálně připojen k lekci nebo otázce.</value>
+  </data>
+  <data name="ErrorStoredFileInvalidType" xml:space="preserve">
+    <value>Typ nebo obsah nahraného souboru není podporován.</value>
+  </data>
   <data name="ErrorStoredFileNotFound" xml:space="preserve">
   <value>Uložený soubor nebyl nalezen.</value>
 </data>
+  <data name="ErrorStoredFileTooLarge" xml:space="preserve">
+    <value>Nahraný soubor překračuje maximální povolenou velikost.</value>
+  </data>
   <data name="ErrorUnexpectedCourseAccessAuthorizationResult" xml:space="preserve">
     <value>Neočekávaný výsledek autorizace přístupu ke kurzu.</value>
   </data>

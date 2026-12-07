@@ -340,8 +340,23 @@
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Session was not found.</value>
   </data>
+  <data name="ErrorStoredFileEmpty" xml:space="preserve">
+    <value>Uploaded file cannot be empty.</value>
+  </data>
+  <data name="ErrorStoredFileForbidden" xml:space="preserve">
+    <value>You do not have permission to modify or delete this file.</value>
+  </data>
+  <data name="ErrorStoredFileInUse" xml:space="preserve">
+    <value>This file cannot be deleted because it is currently attached to a lesson or question.</value>
+  </data>
+  <data name="ErrorStoredFileInvalidType" xml:space="preserve">
+    <value>The uploaded file type or content is not supported.</value>
+  </data>
   <data name="ErrorStoredFileNotFound" xml:space="preserve">
     <value>Stored file not found.</value>
+  </data>
+  <data name="ErrorStoredFileTooLarge" xml:space="preserve">
+    <value>Uploaded file exceeds the maximum allowed size.</value>
   </data>
   <data name="ErrorUnexpectedCourseAccessAuthorizationResult" xml:space="preserve">
     <value>Unexpected course access authorization result.</value>
