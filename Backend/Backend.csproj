@@ -24,7 +24,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Scalar.AspNetCore" Version="3.4.1"/>
+    <PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />
   </ItemGroup>
 
   <ItemGroup>
