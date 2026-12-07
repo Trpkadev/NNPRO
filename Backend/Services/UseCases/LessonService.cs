@@ -15,10 +15,11 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
     public async Task<LessonResponseDto> GetByIdAsync(uint id, CancellationToken ct)
     {
         var data = await db.Lessons.AsNoTracking()
+                       .AsSplitQuery()
                        .Where(l => l.Id == id)
                        .Select(l => new {
                            l.Section.CourseId,
-                           Dto = new LessonResponseDto(l.Id, l.Title, l.Content, l.VideoId, l.Attachments.Select(x => x.Id).ToArray(), l.Order, l.SectionId)
+                           Dto = new LessonResponseDto(l.Id, l.Title, l.Content, l.VideoId, l.Attachments.OrderBy(x => x.Id).Select(x => x.Id).ToArray(), l.Order, l.SectionId)
                        })
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
@@ -72,26 +73,30 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
 
     public async Task UpdateAsync(uint lessonId, CreateLessonRequestDto request, CancellationToken ct)
     {
-        var lesson = await db.Lessons.Include(candidate => candidate.Section)
-                         .FirstOrDefaultAsync(candidate => candidate.Id == lessonId, ct)
-                     ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
+        var data = await db.Lessons.Where(candidate => candidate.Id == lessonId)
+                       .Select(candidate => new {
+                           Lesson = candidate,
+                           candidate.Section.CourseId
+                       })
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        await courseAuthorization.EnsureCanManageAsync(lesson.Section.CourseId, ct);
+        await courseAuthorization.EnsureCanManageAsync(data.CourseId, ct);
 
-        if (lesson.SectionId != request.SectionId)
-            await courseAuthorization.EnsureSectionBelongsToCourseAsync(request.SectionId, lesson.Section.CourseId, ct);
+        if (data.Lesson.SectionId != request.SectionId)
+            await courseAuthorization.EnsureSectionBelongsToCourseAsync(request.SectionId, data.CourseId, ct);
 
         if (request.VideoId is {} videoId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == videoId, ct))
             throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
-        lesson.Title = request.Title;
-        lesson.Content = request.Content;
-        lesson.VideoId = request.VideoId;
-        lesson.Order = request.Order;
-        lesson.SectionId = request.SectionId;
+        data.Lesson.Title = request.Title;
+        data.Lesson.Content = request.Content;
+        data.Lesson.VideoId = request.VideoId;
+        data.Lesson.Order = request.Order;
+        data.Lesson.SectionId = request.SectionId;
         await db.SaveChangesAsync(ct);
 
-        logger.LessonUpdated(currentUser.Id, lesson.Id, lesson.SectionId);
+        logger.LessonUpdated(currentUser.Id, data.Lesson.Id, data.Lesson.SectionId);
     }
 
     public async Task DeleteAsync(uint lessonId, CancellationToken ct)
@@ -104,27 +109,26 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
 
     public async Task UpdateProgressAsync(uint lessonId, UpdateProgressDto request, CancellationToken ct)
     {
-        var lesson = await db.Lessons.AsNoTracking()
-                         .Where(candidate => candidate.Id == lessonId)
-                         .Select(candidate => new { candidate.Id, candidate.Section.CourseId })
-                         .FirstOrDefaultAsync(ct)
-                     ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
+        var lessonInfo = await db.Lessons.AsNoTracking()
+                             .Where(candidate => candidate.Id == lessonId)
+                             .Select(candidate => new {
+                                 IsEnrolled = db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == candidate.Section.CourseId)
+                             })
+                             .FirstOrDefaultAsync(ct)
+                         ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        bool isEnrolled = await db.Enrollments.AsNoTracking().AnyAsync(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == lesson.CourseId, ct);
-        if (!isEnrolled)
+        if (!lessonInfo.IsEnrolled)
             throw ServiceException.Forbidden(Resources.ErrorCourseEnrollmentRequiredForProgress);
 
         var progress = await db.StudentLessonProgresses.FirstOrDefaultAsync(candidate => candidate.StudentId == currentUser.Id && candidate.LessonId == lessonId, ct);
         DateTime? completedAtUtc = request.IsCompleted ? timeProvider.GetUtcNow().UtcDateTime : null;
         if (progress is null)
-        {
             db.StudentLessonProgresses.Add(new StudentLessonProgress {
                 StudentId = currentUser.Id,
                 LessonId = lessonId,
                 IsCompleted = request.IsCompleted,
                 CompletedAtUtc = completedAtUtc
             });
-        }
         else
         {
             progress.IsCompleted = request.IsCompleted;
@@ -139,20 +143,40 @@ public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginatio
     {
         await courseAuthorization.EnsureCanManageLessonAsync(request.LessonId, ct);
 
-        var lesson = await db.Lessons.Include(candidate => candidate.Attachments.Where(file => file.Id == request.FileId))
-                         .FirstOrDefaultAsync(candidate => candidate.Id == request.LessonId, ct)
-                     ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
+        var state = await db.Lessons.AsNoTracking()
+                        .Where(candidate => candidate.Id == request.LessonId)
+                        .Select(candidate => new {
+                            FileExists = db.StoredFiles.Any(file => file.Id == request.FileId),
+                            AlreadyAttached = candidate.Attachments.Any(file => file.Id == request.FileId)
+                        })
+                        .FirstOrDefaultAsync(ct)
+                    ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        var file = await db.StoredFiles.FirstOrDefaultAsync(candidate => candidate.Id == request.FileId, ct) ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        if (!state.FileExists)
+            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
-        if (lesson.Attachments.Count == 0)
+        if (!state.AlreadyAttached)
         {
+            var lesson = db.Lessons.Local.FirstOrDefault(candidate => candidate.Id == request.LessonId);
+            if (lesson is null)
+            {
+                lesson = new Lesson { Id = request.LessonId };
+                db.Attach(lesson);
+            }
+
+            var file = db.StoredFiles.Local.FirstOrDefault(candidate => candidate.Id == request.FileId);
+            if (file is null)
+            {
+                file = new StoredFile { Id = request.FileId };
+                db.Attach(file);
+            }
+
             lesson.Attachments.Add(file);
             await db.SaveChangesAsync(ct);
         }
 
-        logger.AttachmentAdded(currentUser.Id, file.Id, request.LessonId);
-        return file.Id;
+        logger.AttachmentAdded(currentUser.Id, request.FileId, request.LessonId);
+        return request.FileId;
     }
 
     public async Task DeleteAttachmentAsync(uint lessonId, uint attachmentId, CancellationToken ct)

@@ -40,7 +40,8 @@ public sealed class ExpiredQuizAttemptCleanupService(IDbContextFactory<AppDbCont
             uint[] expiredIds = await db.QuizAttempts.AsNoTracking()
                 .Where(attempt => attempt.SubmittedAtUtc == null)
                 .Where(QuizAttemptPolicy.ExpiredAt(nowUtc, config.Value.NetworkDelayToleranceSeconds))
-                .OrderBy(attempt => attempt.Id)
+                .OrderBy(attempt => attempt.QuizId)
+                .ThenBy(attempt => attempt.Id)
                 .Select(attempt => attempt.Id)
                 .Take(config.Value.QuizAttemptCleanupBatchSize)
                 .ToArrayAsync(ct);
@@ -48,7 +49,8 @@ public sealed class ExpiredQuizAttemptCleanupService(IDbContextFactory<AppDbCont
             if (expiredIds.Length == 0)
                 break;
 
-            closedCount += await db.QuizAttempts.Where(attempt => expiredIds.AsEnumerable().Contains(attempt.Id) && attempt.SubmittedAtUtc == null)
+            closedCount += await db.QuizAttempts
+                .Where(attempt => expiredIds.Contains(attempt.Id) && attempt.SubmittedAtUtc == null)
                 .ExecuteUpdateAsync(setters => setters
                         .SetProperty(attempt => attempt.SubmittedAtUtc, nowUtc)
                         .SetProperty(attempt => attempt.ScorePercent, 0m)

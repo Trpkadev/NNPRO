@@ -41,10 +41,17 @@ public class AuthService(AppDbContext db, ILogger<AuthService> logger, IPassword
 
     public async Task<AuthResponseDto?> LoginAsync(LoginRequestDto request, string? clientIp, string? userAgent, uint? currentUserId, string? currentJwtId, CancellationToken ct)
     {
-        string? username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username;
-        string? email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email;
-        var user = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(candidate => username != null && candidate.Username == username || email != null && candidate.Email == email, ct);
+        bool hasUsername = !string.IsNullOrWhiteSpace(request.Username);
+        bool hasEmail = !string.IsNullOrWhiteSpace(request.Email);
+
+        var userQuery = db.Users.AsNoTracking();
+        userQuery = hasUsername && hasEmail
+            ? userQuery.Where(candidate => candidate.Username == request.Username || candidate.Email == request.Email)
+            : hasUsername
+                ? userQuery.Where(candidate => candidate.Username == request.Username)
+                : userQuery.Where(candidate => candidate.Email == request.Email);
+
+        var user = await userQuery.FirstOrDefaultAsync(ct);
 
         string passwordHash = user?.PasswordHash ?? passwordHasher.HashPasswordForTimingEqualization();
         var passwordValid = passwordHasher.Verify(request.Password, passwordHash);
@@ -54,17 +61,20 @@ public class AuthService(AppDbContext db, ILogger<AuthService> logger, IPassword
             return null;
         }
 
-        string? rehashedPassword = passwordValid == PasswordCheckResult.SuccessRehashNeeded ? passwordHasher.Hash(request.Password) : null;
-
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-
-        if (rehashedPassword is not null)
-            await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(setters => setters.SetProperty(u => u.PasswordHash, rehashedPassword), ct);
-
         var (response, refreshToken) = refreshTokenService.CreateTokenPair(user, clientIp, userAgent, request.DeviceName);
         db.RefreshTokens.Add(refreshToken);
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+
+        if (passwordValid == PasswordCheckResult.SuccessRehashNeeded)
+        {
+            string rehashedPassword = passwordHasher.Hash(request.Password);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await db.Users.Where(u => u.Id == user.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.PasswordHash, rehashedPassword), ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        else
+            await db.SaveChangesAsync(ct);
 
         if (currentUserId.HasValue && !string.IsNullOrEmpty(currentJwtId))
             await refreshTokenService.RevokeCurrentSessionAsync(currentUserId.Value, currentJwtId, clientIp, ct);

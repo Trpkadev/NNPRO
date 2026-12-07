@@ -154,15 +154,18 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
     public async Task UpdateAsync(uint questionId, CreateQuestionRequestDto request, CancellationToken ct)
     {
-        var question = await db.Questions.Include(candidate => candidate.Quiz)
-                           .ThenInclude(quiz => quiz.Section)
-                           .FirstOrDefaultAsync(candidate => candidate.Id == questionId, ct)
-                       ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
+        var data = await db.Questions.Where(candidate => candidate.Id == questionId)
+                       .Select(candidate => new {
+                           Question = candidate,
+                           candidate.Quiz.Section.CourseId
+                       })
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
 
-        await courseAuthorization.EnsureCanManageAsync(question.Quiz.Section.CourseId, ct);
+        await courseAuthorization.EnsureCanManageAsync(data.CourseId, ct);
 
-        if (question.QuizId != request.QuizId)
-            await courseAuthorization.EnsureQuizBelongsToCourseAsync(request.QuizId, question.Quiz.Section.CourseId, ct);
+        if (data.Question.QuizId != request.QuizId)
+            await courseAuthorization.EnsureQuizBelongsToCourseAsync(request.QuizId, data.CourseId, ct);
 
         if (!Enum.TryParse(request.Type, true, out QuestionType questionType) || !Enum.IsDefined(questionType))
             throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);
@@ -170,14 +173,14 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         if (request.ImageId is {} imageId && !await db.StoredFiles.AsNoTracking().AnyAsync(file => file.Id == imageId, ct))
             throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
-        question.Text = request.Text;
-        question.ImageId = request.ImageId;
-        question.Type = questionType;
-        question.Points = request.Points;
-        question.QuizId = request.QuizId;
+        data.Question.Text = request.Text;
+        data.Question.ImageId = request.ImageId;
+        data.Question.Type = questionType;
+        data.Question.Points = request.Points;
+        data.Question.QuizId = request.QuizId;
         await db.SaveChangesAsync(ct);
 
-        logger.QuestionUpdated(currentUser.Id, question.Id, question.QuizId);
+        logger.QuestionUpdated(currentUser.Id, data.Question.Id, data.Question.QuizId);
     }
 
     public async Task DeleteAsync(uint questionId, CancellationToken ct)

@@ -88,8 +88,8 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
             .Select(user => new {
                 user.Role,
                 CourseExists = db.Courses.Any(course => course.Id == courseId),
-                IsInstructor = db.Courses.Any(course => course.Id == courseId && course.Instructors.Any(instructor => instructor.Id == currentUser.Id)),
-                IsEnrolledStudent = db.Enrollments.Any(enrollment => enrollment.CourseId == courseId && enrollment.StudentId == currentUser.Id)
+                IsInstructor = user.Role == UserRole.Instructor && user.TeachingCourses.Any(course => course.Id == courseId),
+                IsEnrolledStudent = !canManage && user.Role == UserRole.Student && db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == courseId)
             })
             .FirstOrDefaultAsync(ct);
 
@@ -98,33 +98,30 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
         if (!check.CourseExists)
             return CourseAuthorizationResult.CourseNotFound;
 
-        return HasPermission(check.Role, check.IsInstructor, check.IsEnrolledStudent, canManage)
-            ? CourseAuthorizationResult.Allowed
-            : CourseAuthorizationResult.Forbidden;
+        return HasPermission(check.Role, check.IsInstructor, check.IsEnrolledStudent, canManage) ? CourseAuthorizationResult.Allowed : CourseAuthorizationResult.Forbidden;
     }
 
-    private async Task EnsureCanAccessResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, CancellationToken ct) => await EnsureCanResourceAsync(courseIdQuery, notFoundMessage, false, ct);
+    private Task EnsureCanAccessResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, CancellationToken ct) => EnsureCanResourceAsync(courseIdQuery, notFoundMessage, false, ct);
 
-    private async Task EnsureCanManageResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, CancellationToken ct) => await EnsureCanResourceAsync(courseIdQuery, notFoundMessage, true, ct);
+    private Task EnsureCanManageResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, CancellationToken ct) => EnsureCanResourceAsync(courseIdQuery, notFoundMessage, true, ct);
 
     private async Task EnsureCanResourceAsync(IQueryable<uint?> courseIdQuery, string notFoundMessage, bool canManage, CancellationToken ct)
     {
-        var check = await courseIdQuery.SelectMany(courseId => db.Users.AsNoTracking()
-                    .Where(user => user.Id == currentUser.Id)
-                    .DefaultIfEmpty(),
-                (courseId, user) => new {
-                    CourseId = courseId,
-                    UserId = user == null ? (uint?)null : user.Id,
-                    Role = user == null ? (UserRole?)null : user.Role,
-                    CourseExists = courseId.HasValue && db.Courses.Any(course => course.Id == courseId.Value),
-                    IsInstructor = courseId.HasValue && db.Courses.Any(course => course.Id == courseId.Value && course.Instructors.Any(instructor => instructor.Id == currentUser.Id)),
-                    IsEnrolledStudent = courseId.HasValue && db.Enrollments.Any(enrollment => enrollment.CourseId == courseId.Value && enrollment.StudentId == currentUser.Id)
-                })
+        var check = await courseIdQuery
+            .Select(courseId => new {
+                CourseId = courseId,
+                Role = db.Users.Where(user => user.Id == currentUser.Id)
+                    .Select(user => (UserRole?)user.Role)
+                    .FirstOrDefault(),
+                CourseExists = courseId.HasValue && db.Courses.Any(course => course.Id == courseId.Value),
+                IsInstructor = courseId.HasValue && db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Instructor && user.TeachingCourses.Any(course => course.Id == courseId.Value)),
+                IsEnrolledStudent = !canManage && courseId.HasValue && db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == courseId.Value)
+            })
             .FirstOrDefaultAsync(ct);
 
         if (check is null)
             throw ServiceException.NotFound(notFoundMessage);
-        if (check.UserId is null)
+        if (check.Role is null)
             throw ServiceException.NotFound(Resources.ErrorUserNotFound);
         if (!check.CourseExists || check.CourseId is null)
             throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
@@ -144,9 +141,7 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
 
     private async Task EnsureCoursePermissionAsync(uint courseId, bool canManage, CancellationToken ct)
     {
-        var result = canManage
-            ? await CheckManageAsync(courseId, ct)
-            : await CheckAccessAsync(courseId, ct);
+        var result = canManage ? await CheckManageAsync(courseId, ct) : await CheckAccessAsync(courseId, ct);
 
         switch (result)
         {
@@ -170,9 +165,7 @@ public sealed class CourseAuthorization(AppDbContext db, ICurrentUser currentUse
                 return;
 
             default:
-                string errorMessage = canManage
-                    ? Resources.ErrorUnexpectedCourseManagementAuthorizationResult
-                    : Resources.ErrorUnexpectedCourseAccessAuthorizationResult;
+                string errorMessage = canManage ? Resources.ErrorUnexpectedCourseManagementAuthorizationResult : Resources.ErrorUnexpectedCourseAccessAuthorizationResult;
                 throw new ArgumentOutOfRangeException(nameof(courseId), courseId, errorMessage);
         }
     }

@@ -14,12 +14,12 @@ namespace Backend.Services.UseCases;
 public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IRefreshTokenService refreshTokenService, IPasswordHasher passwordHasher, IAuthHttpContext authCtx) : IUserService {
     public async Task<(UserCourseResponseDto[] Courses, Metadata Metadata)> GetMyCoursesAsync(RequestQuery request, CancellationToken ct)
     {
-        var (rawCourses, metadata) = await db.Courses.AsNoTracking()
-            .Where(course => course.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id))
-            .Select(course => new {
-                course.Id,
-                course.Title,
-                ShortDescription = course.Description
+        var (rawCourses, metadata) = await db.Enrollments.AsNoTracking()
+            .Where(enrollment => enrollment.StudentId == currentUser.Id)
+            .Select(enrollment => new {
+                enrollment.Course.Id,
+                enrollment.Course.Title,
+                ShortDescription = enrollment.Course.Description
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
@@ -80,39 +80,60 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
 
     public async Task UpdateAsync(uint userId, UpdateUserRequestDto request, CancellationToken ct)
     {
-        var user = await db.Users.FirstOrDefaultAsync(candidate => candidate.Id == userId, ct)
-                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        var state = await db.Users.AsNoTracking()
+                        .Where(candidate => candidate.Id == userId)
+                        .Select(candidate => new {
+                            UsernameTaken = db.Users.Any(other => other.Id != userId && other.Username == request.Username),
+                            EmailTaken = db.Users.Any(other => other.Id != userId && other.Email == request.Email)
+                        })
+                        .FirstOrDefaultAsync(ct)
+                    ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
-        bool duplicateIdentity = await db.Users.AsNoTracking()
-            .AnyAsync(candidate => candidate.Id != userId && (candidate.Username == request.Username || candidate.Email == request.Email), ct);
-        if (duplicateIdentity)
+        if (state.UsernameTaken || state.EmailTaken)
         {
             logger.UserIdentityConflict(userId, currentUser.Id);
             throw ServiceException.Conflict(Resources.ErrorUserIdentityAlreadyInUse);
         }
 
-        user.Username = request.Username;
-        user.Email = request.Email;
-        user.PasswordHash = passwordHasher.Hash(request.Password);
+        string passwordHash = passwordHasher.Hash(request.Password);
+        var user = db.Users.Local.FirstOrDefault(candidate => candidate.Id == userId);
+        if (user is null)
+        {
+            user = new User {
+                Id = userId,
+                Username = request.Username,
+                Email = request.Email,
+                PasswordHash = passwordHash
+            };
+            var entry = db.Attach(user);
+            entry.Property(u => u.Username).IsModified = true;
+            entry.Property(u => u.Email).IsModified = true;
+            entry.Property(u => u.PasswordHash).IsModified = true;
+        }
+        else
+        {
+            user.Username = request.Username;
+            user.Email = request.Email;
+            user.PasswordHash = passwordHash;
+        }
+
         await db.SaveChangesAsync(ct);
         await refreshTokenService.RevokeAllSessionsAsync(userId, authCtx.ClientIp, "User profile updated", ct);
 
         logger.UserUpdated(currentUser.Id, userId);
     }
 
-    public async Task UpdateAsync(UpdateUserRequestDto request, CancellationToken ct) => await UpdateAsync(currentUser.Id, request, ct);
+    public Task UpdateAsync(UpdateUserRequestDto request, CancellationToken ct) => UpdateAsync(currentUser.Id, request, ct);
 
     public async Task DeleteAsync(uint userId, CancellationToken ct)
     {
-        bool userExists = await db.Users.AsNoTracking().AnyAsync(user => user.Id == userId, ct);
-        if (!userExists)
+        if (!await refreshTokenService.RevokeAllSessionsAsync(userId, authCtx.ClientIp, "User account deleted", ct))
             throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
-        await refreshTokenService.RevokeAllSessionsAsync(userId, authCtx.ClientIp, "User account deleted", ct);
         await db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync(ct);
 
         logger.UserDeleted(currentUser.Id, userId);
     }
 
-    public async Task DeleteAsync(CancellationToken ct) => await DeleteAsync(currentUser.Id, ct);
+    public Task DeleteAsync(CancellationToken ct) => DeleteAsync(currentUser.Id, ct);
 }

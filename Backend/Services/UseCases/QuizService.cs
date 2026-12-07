@@ -63,24 +63,28 @@ public class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationP
 
     public async Task UpdateAsync(uint quizId, CreateQuizRequestDto request, CancellationToken ct)
     {
-        var quiz = await db.Quizzes.Include(candidate => candidate.Section)
-                       .FirstOrDefaultAsync(candidate => candidate.Id == quizId, ct)
+        var data = await db.Quizzes.Where(candidate => candidate.Id == quizId)
+                       .Select(candidate => new {
+                           Quiz = candidate,
+                           candidate.Section.CourseId
+                       })
+                       .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await courseAuthorization.EnsureCanManageAsync(quiz.Section.CourseId, ct);
+        await courseAuthorization.EnsureCanManageAsync(data.CourseId, ct);
 
-        if (quiz.SectionId != request.SectionId)
-            await courseAuthorization.EnsureSectionBelongsToCourseAsync(request.SectionId, quiz.Section.CourseId, ct);
+        if (data.Quiz.SectionId != request.SectionId)
+            await courseAuthorization.EnsureSectionBelongsToCourseAsync(request.SectionId, data.CourseId, ct);
 
-        quiz.Title = request.Title;
-        quiz.SectionId = request.SectionId;
-        quiz.MaxAttempts = request.MaxAttempts;
-        quiz.TimeLimitSeconds = request.TimeLimitSeconds;
-        quiz.PassingThresholdPercent = request.PassingThresholdPercent;
-        quiz.RandomizeQuestions = request.RandomizeQuestions;
-        quiz.RandomizeAnswers = request.RandomizeAnswers;
+        data.Quiz.Title = request.Title;
+        data.Quiz.SectionId = request.SectionId;
+        data.Quiz.MaxAttempts = request.MaxAttempts;
+        data.Quiz.TimeLimitSeconds = request.TimeLimitSeconds;
+        data.Quiz.PassingThresholdPercent = request.PassingThresholdPercent;
+        data.Quiz.RandomizeQuestions = request.RandomizeQuestions;
+        data.Quiz.RandomizeAnswers = request.RandomizeAnswers;
         await db.SaveChangesAsync(ct);
-        logger.QuizUpdated(currentUser.Id, quiz.Id, quiz.SectionId);
+        logger.QuizUpdated(currentUser.Id, data.Quiz.Id, data.Quiz.SectionId);
     }
 
     public async Task DeleteAsync(uint quizId, CancellationToken ct)
