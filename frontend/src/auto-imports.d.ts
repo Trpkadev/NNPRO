@@ -163,7 +163,6 @@ declare global {
   const useAdminUserDetailQuery: typeof import('./composables/useAdminQueries').useAdminUserDetailQuery
   const useAdminUserSessionsQuery: typeof import('./composables/useAdminQueries').useAdminUserSessionsQuery
   const useAdminUsersQuery: typeof import('./composables/useAdminQueries').useAdminUsersQuery
-  const useAllSectionLessonsQuery: typeof import('./composables/useSectionsQueries').useAllSectionLessonsQuery
   const useAnimate: typeof import('@vueuse/core').useAnimate
   const useArrayDifference: typeof import('@vueuse/core').useArrayDifference
   const useArrayEvery: typeof import('@vueuse/core').useArrayEvery
@@ -285,7 +284,6 @@ declare global {
   const useIsSubmitting: typeof import('vee-validate').useIsSubmitting
   const useKeyModifier: typeof import('@vueuse/core').useKeyModifier
   const useLastChanged: typeof import('@vueuse/core').useLastChanged
-  const useLessonAttachmentsQuery: typeof import('./composables/useLessonsQueries').useLessonAttachmentsQuery
   const useLessonDetailQuery: typeof import('./composables/useLessonsQueries').useLessonDetailQuery
   const useLink: typeof import('vue-router').useLink
   const useLiveAnnouncer: typeof import('@vueuse/core').useLiveAnnouncer
@@ -621,7 +619,6 @@ declare module 'vue' {
     readonly useAdminUserDetailQuery: UnwrapRef<typeof import('./composables/useAdminQueries')['useAdminUserDetailQuery']>
     readonly useAdminUserSessionsQuery: UnwrapRef<typeof import('./composables/useAdminQueries')['useAdminUserSessionsQuery']>
     readonly useAdminUsersQuery: UnwrapRef<typeof import('./composables/useAdminQueries')['useAdminUsersQuery']>
-    readonly useAllSectionLessonsQuery: UnwrapRef<typeof import('./composables/useSectionsQueries')['useAllSectionLessonsQuery']>
     readonly useAnimate: UnwrapRef<typeof import('@vueuse/core')['useAnimate']>
     readonly useArrayDifference: UnwrapRef<typeof import('@vueuse/core')['useArrayDifference']>
     readonly useArrayEvery: UnwrapRef<typeof import('@vueuse/core')['useArrayEvery']>
@@ -743,7 +740,6 @@ declare module 'vue' {
     readonly useIsSubmitting: UnwrapRef<typeof import('vee-validate')['useIsSubmitting']>
     readonly useKeyModifier: UnwrapRef<typeof import('@vueuse/core')['useKeyModifier']>
     readonly useLastChanged: UnwrapRef<typeof import('@vueuse/core')['useLastChanged']>
-    readonly useLessonAttachmentsQuery: UnwrapRef<typeof import('./composables/useLessonsQueries')['useLessonAttachmentsQuery']>
     readonly useLessonDetailQuery: UnwrapRef<typeof import('./composables/useLessonsQueries')['useLessonDetailQuery']>
     readonly useLink: UnwrapRef<typeof import('vue-router')['useLink']>
     readonly useLiveAnnouncer: UnwrapRef<typeof import('@vueuse/core')['useLiveAnnouncer']>

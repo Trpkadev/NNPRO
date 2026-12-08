@@ -1,38 +1,24 @@
 <script setup lang="ts">
 const props = defineProps<{
-  section: SectionDetailResponseDto | SectionResponseDto
+  section: SectionDetailResponseDto
 }>()
 
 const emit = defineEmits<{
-  editSection: [section: SectionDetailResponseDto | SectionResponseDto]
-  deleteSection: [section: SectionDetailResponseDto | SectionResponseDto]
+  editSection: [section: SectionDetailResponseDto]
+  deleteSection: [section: SectionDetailResponseDto]
 }>()
 
 const { t } = useI18n()
 const confirm = useConfirm()
 const toast = useToast()
 
-const sectionId = computed(() => props.section.id)
-
-const { data: lessonsResponse, isLoading: lessonsLoading } = useSectionLessonsQuery(sectionId, {
-  Page: 1,
-  PageSize: 50,
-  SortBy: 'Order',
-  Descending: false,
-})
-
-const { data: quizzesResponse, isLoading: quizzesLoading } = useSectionQuizzesQuery(sectionId, {
-  Page: 1,
-  PageSize: 50,
-})
-
 const deleteLessonMutation = useDeleteLessonMutation()
 const deleteQuizMutation = useDeleteQuizMutation()
 
 const lessons = computed(() =>
-  [...(lessonsResponse.value?.data ?? [])].sort((a, b) => a.order - b.order),
+  [...(props.section.lessons ?? [])].sort((a, b) => a.order - b.order),
 )
-const quizzes = computed(() => quizzesResponse.value?.data ?? [])
+const quizzes = computed(() => props.section.quizzes ?? [])
 
 // Stavy modálních dialogů
 const lessonDialogVisible = ref(false)
@@ -45,10 +31,10 @@ const quizDialogVisible = ref(false)
 const editingQuiz = ref<QuizResponseDto | null>(null)
 
 const questionsDialogVisible = ref(false)
-const questionsTargetQuiz = ref<QuizSummaryResponseDto | QuizResponseDto | null>(null)
+const questionsTargetQuiz = ref<QuizSummaryResponseDto | null>(null)
 
 const attemptsDialogVisible = ref(false)
-const attemptsTargetQuiz = ref<QuizSummaryResponseDto | QuizResponseDto | null>(null)
+const attemptsTargetQuiz = ref<QuizSummaryResponseDto | null>(null)
 
 function openAddLesson() {
   editingLesson.value = null
@@ -168,17 +154,13 @@ function confirmDeleteQuiz(quiz: QuizSummaryResponseDto) {
       </div>
     </div>
 
-    <!-- Lekce sekce -->
+    <!-- Lekce sekce (souhrny ze SectionDetailResponseDto) -->
     <div class="space-y-2">
       <p class="text-xs font-semibold uppercase tracking-wider text-surface-400">
         {{ t('lessons.lessons') }}
       </p>
 
-      <div v-if="lessonsLoading" class="space-y-2">
-        <Skeleton height="2.75rem" class="rounded-xl" />
-      </div>
-
-      <p v-else-if="lessons.length === 0" class="text-xs text-surface-500 italic">
+      <p v-if="lessons.length === 0" class="text-xs text-surface-500 italic">
         {{ t('lessons.noLessons') }}
       </p>
 
@@ -237,11 +219,7 @@ function confirmDeleteQuiz(quiz: QuizSummaryResponseDto) {
         {{ t('quizzes.quizzes') }}
       </p>
 
-      <div v-if="quizzesLoading" class="space-y-2">
-        <Skeleton height="2.75rem" class="rounded-xl" />
-      </div>
-
-      <p v-else-if="quizzes.length === 0" class="text-xs text-surface-500 italic">
+      <p v-if="quizzes.length === 0" class="text-xs text-surface-500 italic">
         {{ t('quizzes.noQuizzes') }}
       </p>
 

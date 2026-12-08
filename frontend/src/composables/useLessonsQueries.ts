@@ -9,18 +9,6 @@ export function useLessonDetailQuery(
   })
 }
 
-export function useLessonAttachmentsQuery(
-  lessonId: MaybeRefOrGetter<number>,
-  params?: MaybeRefOrGetter<QueryParameters | undefined>,
-  enabled: MaybeRefOrGetter<boolean> = true,
-) {
-  return useQuery({
-    queryKey: computed(() => queryKeys.lessons.attachments(toValue(lessonId), toValue(params))),
-    queryFn: () => lessonsService.getAttachments(toValue(lessonId), toValue(params)),
-    enabled: computed(() => toValue(enabled) && Number(toValue(lessonId)) > 0),
-  })
-}
-
 export function useCreateLessonMutation() {
   const queryClient = useQueryClient()
 
@@ -29,6 +17,7 @@ export function useCreateLessonMutation() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.lessons.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.sections.detail(variables.sectionId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all })
     },
   })
 }
@@ -44,6 +33,7 @@ export function useUpdateLessonMutation() {
       queryClient.invalidateQueries({
         queryKey: queryKeys.sections.detail(variables.payload.sectionId),
       })
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all })
     },
   })
 }
@@ -57,6 +47,7 @@ export function useDeleteLessonMutation() {
       queryClient.removeQueries({ queryKey: queryKeys.lessons.detail(lessonId) })
       queryClient.invalidateQueries({ queryKey: queryKeys.lessons.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.sections.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all })
     },
   })
 }

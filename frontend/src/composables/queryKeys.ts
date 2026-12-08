@@ -38,8 +38,6 @@ export const queryKeys = {
     detail: (sectionId: number) => [...queryKeys.sections.details(), sectionId] as const,
     lessons: (sectionId: number, params?: QueryParameters) =>
       [...queryKeys.sections.detail(sectionId), 'lessons', params ?? {}] as const,
-    allLessons: (sectionId: number) =>
-      [...queryKeys.sections.detail(sectionId), 'all-lessons'] as const,
     quizzes: (sectionId: number, params?: QueryParameters) =>
       [...queryKeys.sections.detail(sectionId), 'quizzes', params ?? {}] as const,
   },
@@ -47,8 +45,6 @@ export const queryKeys = {
     all: ['lessons'] as const,
     details: () => [...queryKeys.lessons.all, 'detail'] as const,
     detail: (lessonId: number) => [...queryKeys.lessons.details(), lessonId] as const,
-    attachments: (lessonId: number, params?: QueryParameters) =>
-      [...queryKeys.lessons.detail(lessonId), 'attachments', params ?? {}] as const,
   },
   quizzes: {
     all: ['quizzes'] as const,

@@ -40,6 +40,7 @@ export function useCreateQuizMutation() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.sections.detail(variables.sectionId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all })
     },
   })
 }
@@ -56,6 +57,7 @@ export function useUpdateQuizMutation() {
       queryClient.invalidateQueries({
         queryKey: queryKeys.sections.detail(variables.payload.sectionId),
       })
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all })
     },
   })
 }
@@ -69,6 +71,7 @@ export function useDeleteQuizMutation() {
       queryClient.removeQueries({ queryKey: queryKeys.quizzes.detail(quizId) })
       queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.sections.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.all })
     },
   })
 }
