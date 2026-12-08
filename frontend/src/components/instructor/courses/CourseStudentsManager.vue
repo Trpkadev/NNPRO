@@ -129,7 +129,7 @@ async function handleRefresh() {
   await refetch()
 }
 
-function confirmRemoveStudent(student: UserResponseDto) {
+function confirmRemoveStudent(student: EnrolledStudentResponseDto) {
   if (isRemoving.value) return
   errorMessage.value = null
 
@@ -250,12 +250,18 @@ function confirmRemoveStudent(student: UserResponseDto) {
       </p>
 
       <div v-else-if="!isError" class="min-w-0 overflow-x-auto">
-        <DataTable :value="students" striped-rows responsive-layout="scroll" class="min-w-[420px]">
+        <DataTable :value="students" striped-rows responsive-layout="scroll" class="min-w-[520px]">
           <Column field="username" :header="t('admin.username')" />
           <Column field="email" :header="t('admin.email')" />
-          <Column field="role" :header="t('admin.role')">
+          <Column :header="t('instructor.enrolledAt')">
             <template #body="{ data }">
-              <Tag :value="data.role" severity="info" />
+              {{ formatDateTime(data.enrolledAtUtc) }}
+            </template>
+          </Column>
+          <Column :header="t('instructor.studentProgress')">
+            <template #body="{ data }">
+              {{ data.completedLessons }}/{{ data.totalLessons }}
+              ({{ Math.round(Number(data.progressPercent)) }}%)
             </template>
           </Column>
           <Column :header="t('common.actions')">

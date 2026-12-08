@@ -5,10 +5,13 @@ export const enrollmentsService = {
   async getByCourse(
     courseId: number,
     params?: QueryParameters,
-  ): Promise<WrapperOfUserResponseDtoList> {
-    const { data } = await api.get<WrapperOfUserResponseDtoList>(`/api/enrollments/${courseId}`, {
-      params: serializeQueryParams(params),
-    })
+  ): Promise<WrapperOfEnrolledStudentResponseDtoList> {
+    const { data } = await api.get<WrapperOfEnrolledStudentResponseDtoList>(
+      `/api/enrollments/${courseId}`,
+      {
+        params: serializeQueryParams(params),
+      },
+    )
     return data
   },
 

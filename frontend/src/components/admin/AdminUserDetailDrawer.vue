@@ -52,7 +52,33 @@ const { data: userDetail, isLoading: detailLoading } = useAdminUserDetailQuery(
 
       <AdminUserEditForm :user-detail="userDetail" />
 
-      <AdminUserSessionsList :user-id="userDetail.id" />
+      <!-- Zapsané kurzy z detailu (bez dalšího requestu) -->
+      <div class="space-y-3">
+        <h4 class="text-sm font-bold">{{ t('admin.enrolledCoursesTitle') }}</h4>
+
+        <p
+          v-if="userDetail.enrolledCourses.length === 0"
+          class="text-xs text-surface-500 italic py-2"
+        >
+          {{ t('admin.noEnrolledCourses') }}
+        </p>
+
+        <div v-else class="space-y-2">
+          <div
+            v-for="course in userDetail.enrolledCourses"
+            :key="course.id"
+            class="p-3 rounded-xl border border-surface-200 dark:border-surface-800 text-xs space-y-1"
+          >
+            <p class="font-semibold truncate">{{ course.title }}</p>
+            <p class="text-surface-500">
+              {{ course.completedLessons }}/{{ course.totalLessons }}
+              · {{ Math.round(Number(course.progressPercent)) }}%
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <AdminUserSessionsList :user-id="userDetail.id" :sessions="userDetail.sessions" />
     </div>
   </Drawer>
 </template>

@@ -165,6 +165,16 @@ function confirmDeleteCourse(course: CourseResponseDto) {
             <p class="text-sm text-surface-600 dark:text-surface-400 line-clamp-3">
               {{ course.description }}
             </p>
+
+            <p class="text-xs text-surface-500">
+              {{
+                t('instructor.courseStats', {
+                  sections: course.sectionsCount,
+                  lessons: course.lessonsCount,
+                  students: course.enrolledStudentsCount,
+                })
+              }}
+            </p>
           </div>
 
           <div

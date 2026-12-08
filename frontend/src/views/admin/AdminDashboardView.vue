@@ -175,6 +175,8 @@ function clearFilters() {
             <Tag :value="data.role" :severity="getRoleSeverity(data.role)" />
           </template>
         </Column>
+        <Column field="enrollmentCount" :header="t('admin.enrollmentsCount')" />
+        <Column field="activeSessionCount" :header="t('admin.activeSessionsCount')" />
         <Column :header="t('common.actions')">
           <template #body="{ data }">
             <div class="flex items-center gap-1.5">

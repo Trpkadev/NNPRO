@@ -112,6 +112,8 @@ export interface UserResponseDto {
   username: string
   email: string
   role: UserRole | string
+  enrollmentCount: number
+  activeSessionCount: number
 }
 
 export interface UpdateUserRequestDto {
@@ -131,15 +133,12 @@ export interface UpdateUserRoleRequestDto {
   role: UserRole
 }
 
-export interface AdminUserDetailsDto {
+export interface AdminUserCourseSummaryDto {
   id: number
-  username: string
-  email: string
-  role: UserRole | string
-  enrollmentCount: number
-  lessonProgressCount: number
-  quizAttemptCount: number
-  activeSessionCount: number
+  title: string
+  completedLessons: number
+  totalLessons: number
+  progressPercent: number
 }
 
 export interface AdminSessionResponseDto {
@@ -149,6 +148,19 @@ export interface AdminSessionResponseDto {
   createdByIp: string | null
   createdAtUtc: string
   expiresAtUtc: string
+}
+
+export interface AdminUserDetailsDto {
+  id: number
+  username: string
+  email: string
+  role: UserRole | string
+  enrollmentCount: number
+  lessonProgressCount: number
+  quizAttemptCount: number
+  activeSessionCount: number
+  sessions: AdminSessionResponseDto[]
+  enrolledCourses: AdminUserCourseSummaryDto[]
 }
 
 export interface UserCourseResponseDto {
@@ -245,6 +257,16 @@ export interface EnrollmentRequestDto {
 export interface ForceEnrollmentRequestDto {
   studentId: number
   courseId: number
+}
+
+export interface EnrolledStudentResponseDto {
+  id: number
+  username: string
+  email: string
+  enrolledAtUtc: string
+  completedLessons: number
+  totalLessons: number
+  progressPercent: number
 }
 
 // ============================================================================
@@ -578,3 +600,4 @@ export type WrapperOfUserCourseResponseDtoList = ApiWrapper<UserCourseResponseDt
 export type WrapperOfUserLessonProgressResponseDtoList = ApiWrapper<UserLessonProgressResponseDto[]>
 export type WrapperOfUserResponseDto = ApiWrapper<UserResponseDto>
 export type WrapperOfUserResponseDtoList = ApiWrapper<UserResponseDto[]>
+export type WrapperOfEnrolledStudentResponseDtoList = ApiWrapper<EnrolledStudentResponseDto[]>
