@@ -163,7 +163,6 @@ declare global {
   const useAdminUserDetailQuery: typeof import('./composables/useAdminQueries').useAdminUserDetailQuery
   const useAdminUserSessionsQuery: typeof import('./composables/useAdminQueries').useAdminUserSessionsQuery
   const useAdminUsersQuery: typeof import('./composables/useAdminQueries').useAdminUsersQuery
-  const useAllMyProgressQuery: typeof import('./composables/useUsersQueries').useAllMyProgressQuery
   const useAllSectionLessonsQuery: typeof import('./composables/useSectionsQueries').useAllSectionLessonsQuery
   const useAnimate: typeof import('@vueuse/core').useAnimate
   const useArrayDifference: typeof import('@vueuse/core').useArrayDifference
@@ -622,7 +621,6 @@ declare module 'vue' {
     readonly useAdminUserDetailQuery: UnwrapRef<typeof import('./composables/useAdminQueries')['useAdminUserDetailQuery']>
     readonly useAdminUserSessionsQuery: UnwrapRef<typeof import('./composables/useAdminQueries')['useAdminUserSessionsQuery']>
     readonly useAdminUsersQuery: UnwrapRef<typeof import('./composables/useAdminQueries')['useAdminUsersQuery']>
-    readonly useAllMyProgressQuery: UnwrapRef<typeof import('./composables/useUsersQueries')['useAllMyProgressQuery']>
     readonly useAllSectionLessonsQuery: UnwrapRef<typeof import('./composables/useSectionsQueries')['useAllSectionLessonsQuery']>
     readonly useAnimate: UnwrapRef<typeof import('@vueuse/core')['useAnimate']>
     readonly useArrayDifference: UnwrapRef<typeof import('@vueuse/core')['useArrayDifference']>

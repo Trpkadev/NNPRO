@@ -43,6 +43,7 @@ const {
 )
 
 const { data: myProgressResponse } = useMyProgressQuery(
+  courseId,
   {
     Page: 1,
     PageSize: 100,

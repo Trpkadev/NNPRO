@@ -344,11 +344,11 @@
     "myManagedCourses": "My courses",
     "noManagedCourses": "You have no assigned courses yet",
 
-    "totalProgressRecords": "Learning progress records",
-    "completedOnPage": "Completed on this page",
+    "totalProgressRecords": "Enrolled courses",
+    "completedOnPage": "Completed lessons on this page",
     "learningProgressTitle": "My Learning Progress Overview",
-    "learningProgressDescription": "Your lessons and their current status",
-    "noProgressYet": "You do not have any lesson progress records yet.",
+    "learningProgressDescription": "Your courses and their current status",
+    "noProgressYet": "You are not enrolled in any courses yet.",
     "completedAt": "Completed at",
 
     "accountSettingsDescription": "Manage your personal details and password",

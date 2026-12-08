@@ -344,11 +344,11 @@
     "myManagedCourses": "Moje kurzy",
     "noManagedCourses": "Zatím nemáte přiřazené žádné kurzy",
 
-    "totalProgressRecords": "Záznamy studijního postupu",
-    "completedOnPage": "Dokončené na této stránce",
+    "totalProgressRecords": "Zapsané kurzy",
+    "completedOnPage": "Dokončené lekce na této stránce",
     "learningProgressTitle": "Přehled mého studijního postupu",
-    "learningProgressDescription": "Vaše lekce a jejich aktuální stav",
-    "noProgressYet": "Zatím nemáte žádné záznamy o průchodu lekcemi.",
+    "learningProgressDescription": "Vaše kurzy a jejich aktuální stav",
+    "noProgressYet": "Zatím nejste zapsáni v žádném kurzu.",
     "completedAt": "Dokončeno dne",
 
     "accountSettingsDescription": "Správa osobních údajů a hesla",

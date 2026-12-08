@@ -19,13 +19,17 @@ const {
   error: sectionLessonsErrorObj,
 } = useAllSectionLessonsQuery(sectionId)
 
-// Progress uživatele načítáme přes sdílené composable.
+// Progress lekcí v aktuálním kurzu
 const {
-  data: myProgress,
+  data: myProgressResponse,
   isPending: progressPending,
   isFetching: progressFetching,
   isError: progressError,
-} = useAllMyProgressQuery()
+} = useMyProgressQuery(
+  courseId,
+  { Page: 1, PageSize: 100 },
+  computed(() => courseId.value > 0),
+)
 
 const updateProgressMutation = useUpdateLessonProgressMutation()
 
@@ -34,13 +38,20 @@ const youtubeEmbedUrl = computed(() => getYoutubeEmbedUrl(lesson.value?.videoUrl
 // Dokončení lze měnit pouze při známém aktuálním stavu.
 const progressReady = computed(
   () =>
-    !progressPending.value && !progressFetching.value && !progressError.value && !!myProgress.value,
+    !progressPending.value &&
+    !progressFetching.value &&
+    !progressError.value &&
+    !!myProgressResponse.value,
 )
 
 const isCompleted = computed(() => {
   if (!progressReady.value) return false
 
-  return myProgress.value?.some((p) => p.lessonId === lessonId.value && p.isCompleted) ?? false
+  return (
+    myProgressResponse.value?.data?.some(
+      (p) => p.lessonId === lessonId.value && p.isCompleted,
+    ) ?? false
+  )
 })
 
 const orderedSiblingLessons = computed(() =>

@@ -1,28 +1,30 @@
 <script setup lang="ts">
 const { t } = useI18n()
 
-const progressPage = ref(1)
+const coursesPage = ref(1)
 
 const {
-  data: progressResponse,
-  isLoading: progressLoading,
-  isError: progressError,
-  error: progressErrorObj,
-} = useMyProgressQuery(
+  data: coursesResponse,
+  isLoading: coursesLoading,
+  isError: coursesError,
+  error: coursesErrorObj,
+} = useMyCoursesQuery(
   computed(() => ({
-    Page: progressPage.value,
+    Page: coursesPage.value,
     PageSize: 10,
   })),
 )
 
-const progressList = computed(() => progressResponse.value?.data ?? [])
-const progressPagination = computed(() => progressResponse.value?.metadata?.pagination ?? null)
+const coursesList = computed(() => coursesResponse.value?.data ?? [])
+const coursesPagination = computed(() => coursesResponse.value?.metadata?.pagination ?? null)
 
-const totalProgress = computed(
-  () => progressPagination.value?.totalItems ?? progressList.value.length,
+const totalCourses = computed(
+  () => coursesPagination.value?.totalItems ?? coursesList.value.length,
 )
 
-const completedOnPage = computed(() => progressList.value.filter((item) => item.isCompleted).length)
+const completedLessonsOnPage = computed(() =>
+  coursesList.value.reduce((sum, course) => sum + (course.completedLessons ?? 0), 0),
+)
 </script>
 
 <template>
@@ -42,9 +44,9 @@ const completedOnPage = computed(() => progressList.value.filter((item) => item.
           <p class="text-sm text-surface-500">
             {{ t('profile.totalProgressRecords') }}
           </p>
-          <Skeleton v-if="progressLoading" width="4rem" height="2rem" />
+          <Skeleton v-if="coursesLoading" width="4rem" height="2rem" />
           <p v-else class="text-2xl font-bold">
-            {{ progressError ? '—' : totalProgress }}
+            {{ coursesError ? '—' : totalCourses }}
           </p>
         </div>
       </div>
@@ -62,15 +64,15 @@ const completedOnPage = computed(() => progressList.value.filter((item) => item.
           <p class="text-sm text-surface-500">
             {{ t('profile.completedOnPage') }}
           </p>
-          <Skeleton v-if="progressLoading" width="4rem" height="2rem" />
+          <Skeleton v-if="coursesLoading" width="4rem" height="2rem" />
           <p v-else class="text-2xl font-bold">
-            {{ progressError ? '—' : completedOnPage }}
+            {{ coursesError ? '—' : completedLessonsOnPage }}
           </p>
         </div>
       </div>
     </div>
 
-    <!-- Studijní postup -->
+    <!-- Studijní postup podle kurzů -->
     <section
       class="rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 p-5 sm:p-6 space-y-5"
     >
@@ -91,15 +93,15 @@ const completedOnPage = computed(() => progressList.value.filter((item) => item.
         </div>
       </div>
 
-      <div v-if="progressLoading" class="space-y-3">
+      <div v-if="coursesLoading" class="space-y-3">
         <Skeleton v-for="n in 4" :key="n" height="5rem" class="rounded-xl" />
       </div>
 
-      <Message v-else-if="progressError" severity="error" :closable="false">
-        {{ getApiErrorMessage(progressErrorObj) }}
+      <Message v-else-if="coursesError" severity="error" :closable="false">
+        {{ getApiErrorMessage(coursesErrorObj) }}
       </Message>
 
-      <div v-else-if="progressList.length === 0" class="text-center py-10 space-y-3">
+      <div v-else-if="coursesList.length === 0" class="text-center py-10 space-y-3">
         <i class="oi oi-book text-3xl text-surface-400" />
         <p class="text-sm text-surface-500">
           {{ t('profile.noProgressYet') }}
@@ -108,56 +110,50 @@ const completedOnPage = computed(() => progressList.value.filter((item) => item.
 
       <div v-else class="space-y-3">
         <RouterLink
-          v-for="item in progressList"
-          :key="`${item.courseId}-${item.lessonId}`"
+          v-for="course in coursesList"
+          :key="course.id"
           :to="{
-            name: 'lesson-detail',
+            name: 'course-detail',
             params: {
-              courseId: item.courseId,
-              lessonId: item.lessonId,
+              id: course.id,
             },
           }"
           class="group flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-xl border border-surface-200 dark:border-surface-700 hover:border-primary/50 hover:bg-surface-50 dark:hover:bg-surface-800/50 transition-colors no-underline"
         >
           <div
-            class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            :class="
-              item.isCompleted
-                ? 'bg-green-500/10 text-green-600 dark:text-green-400'
-                : 'bg-surface-100 dark:bg-surface-800 text-surface-500'
-            "
+            class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-primary/10 text-primary"
           >
-            <i :class="item.isCompleted ? 'oi oi-check' : 'oi oi-book'" />
+            <i class="oi oi-book" />
           </div>
 
           <div class="min-w-0 flex-1 space-y-1">
             <p
               class="font-semibold text-sm text-surface-900 dark:text-surface-0 group-hover:text-primary break-words"
             >
-              {{ item.lessonTitle }}
+              {{ course.title }}
             </p>
 
-            <p v-if="item.completedAtUtc" class="text-xs text-surface-500">
-              {{ t('profile.completedAt') }}:
-              {{ formatDateTime(item.completedAtUtc) }}
+            <p class="text-xs text-surface-500">
+              {{ course.completedLessons }}/{{ course.totalLessons }}
+              {{ t('lessons.lessons').toLowerCase() }}
+              <template v-if="course.nextLessonTitle">
+                · {{ course.nextLessonTitle }}
+              </template>
             </p>
           </div>
 
           <div class="flex items-center gap-3">
-            <Tag
-              :value="item.isCompleted ? t('lessons.completed') : t('lessons.incomplete')"
-              :severity="item.isCompleted ? 'success' : 'secondary'"
-            />
+            <Tag :value="`${Math.round(course.progressPercent)}%`" severity="info" />
             <i class="oi oi-chevron-right text-surface-400" />
           </div>
         </RouterLink>
       </div>
 
       <PaginationControls
-        v-if="!progressError && progressPagination"
-        :pagination="progressPagination"
-        :loading="progressLoading"
-        @update:page="progressPage = $event"
+        v-if="!coursesError && coursesPagination"
+        :pagination="coursesPagination"
+        :loading="coursesLoading"
+        @update:page="coursesPage = $event"
       />
     </section>
   </div>

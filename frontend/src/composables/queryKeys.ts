@@ -78,8 +78,7 @@ export const queryKeys = {
     all: ['users'] as const,
     myCourses: (params?: QueryParameters) =>
       [...queryKeys.users.all, 'me', 'courses', params ?? {}] as const,
-    myProgress: (params?: QueryParameters) =>
-      [...queryKeys.users.all, 'me', 'progress', params ?? {}] as const,
-    allMyProgress: () => [...queryKeys.users.all, 'me', 'progress', 'all'] as const,
+    myProgress: (courseId: number, params?: QueryParameters) =>
+      [...queryKeys.users.all, 'me', 'progress', courseId, params ?? {}] as const,
   },
 }

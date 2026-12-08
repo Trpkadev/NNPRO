@@ -10,49 +10,16 @@ export function useMyCoursesQuery(
 }
 
 export function useMyProgressQuery(
+  courseId: MaybeRefOrGetter<number>,
   params?: MaybeRefOrGetter<QueryParameters | undefined>,
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   return useQuery({
-    queryKey: computed(() => queryKeys.users.myProgress(toValue(params))),
-    queryFn: () => usersService.getMyProgress(toValue(params)),
-    enabled: computed(() => toValue(enabled)),
-  })
-}
-
-// Kompletní historie progressu přihlášeného uživatele
-export function useAllMyProgressQuery() {
-  return useQuery({
-    queryKey: queryKeys.users.allMyProgress(),
-    staleTime: 60_000,
-    queryFn: async () => {
-      const allProgress: Awaited<ReturnType<typeof usersService.getMyProgress>>['data'] = []
-      const maxPages = 100
-
-      for (let page = 1; page <= maxPages; page++) {
-        const response = await usersService.getMyProgress({
-          Page: page,
-          PageSize: 100,
-        })
-
-        const pagination = response.metadata?.pagination
-        if (!pagination || typeof pagination.hasNextPage !== 'boolean') {
-          throw new Error('Missing progress pagination metadata')
-        }
-
-        allProgress.push(...response.data)
-
-        if (!pagination.hasNextPage) {
-          return allProgress
-        }
-
-        if (pagination.totalPages != null && page >= pagination.totalPages) {
-          throw new Error('Invalid progress pagination')
-        }
-      }
-
-      throw new Error('Progress pagination limit exceeded')
-    },
+    queryKey: computed(() =>
+      queryKeys.users.myProgress(toValue(courseId), toValue(params)),
+    ),
+    queryFn: () => usersService.getMyProgress(toValue(courseId), toValue(params)),
+    enabled: computed(() => toValue(enabled) && Number(toValue(courseId)) > 0),
   })
 }
 

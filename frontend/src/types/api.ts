@@ -148,6 +148,12 @@ export interface UserCourseResponseDto {
   id: number
   title: string
   shortDescription: string
+  instructors: CourseInstructorResponseDto[]
+  completedLessons: number
+  totalLessons: number
+  progressPercent: number
+  nextLessonId: number | null
+  nextLessonTitle: string | null
 }
 
 export interface UserLessonProgressResponseDto {

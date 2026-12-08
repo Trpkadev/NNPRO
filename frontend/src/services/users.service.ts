@@ -27,13 +27,15 @@ export const usersService = {
   },
 
   /**
-   * Studijní postup aktuálně přihlášeného uživatele (GET /api/users/me/progress)
+   * Studijní postup aktuálně přihlášeného uživatele v kurzu
+   * (GET /api/users/me/progress/{courseId})
    */
   async getMyProgress(
+    courseId: number,
     params?: QueryParameters,
   ): Promise<WrapperOfUserLessonProgressResponseDtoList> {
     const { data } = await api.get<WrapperOfUserLessonProgressResponseDtoList>(
-      '/api/users/me/progress',
+      `/api/users/me/progress/${courseId}`,
       {
         params: serializeQueryParams(params),
       },

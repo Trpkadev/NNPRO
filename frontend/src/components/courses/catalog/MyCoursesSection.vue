@@ -1,8 +1,4 @@
 <script setup lang="ts">
-const props = defineProps<{
-  progressItems: UserLessonProgressResponseDto[]
-}>()
-
 const { t } = useI18n()
 const router = useRouter()
 
@@ -25,8 +21,19 @@ const myCourses = computed(() => myCoursesResponse.value?.data ?? [])
 const pagination = computed(() => myCoursesResponse.value?.metadata?.pagination ?? null)
 const errorMessage = computed(() => getApiErrorMessage(error.value, t('courses.loadError')))
 
-function getCompletedCountForCourse(courseId: number): number {
-  return props.progressItems.filter((p) => p.courseId === courseId && p.isCompleted).length
+function continueCourse(course: UserCourseResponseDto) {
+  if (course.nextLessonId) {
+    router.push({
+      name: 'lesson-detail',
+      params: {
+        courseId: course.id,
+        lessonId: course.nextLessonId,
+      },
+    })
+    return
+  }
+
+  router.push({ name: 'course-detail', params: { id: course.id } })
 }
 </script>
 
@@ -79,7 +86,8 @@ function getCompletedCountForCourse(courseId: number): number {
             <div class="flex items-center justify-between text-xs text-surface-500">
               <span>{{ t('lessons.completed') }}:</span>
               <span class="font-semibold text-primary">
-                {{ getCompletedCountForCourse(course.id) }} {{ t('lessons.lessons').toLowerCase() }}
+                {{ course.completedLessons }}/{{ course.totalLessons }}
+                {{ t('lessons.lessons').toLowerCase() }}
               </span>
             </div>
 
@@ -89,7 +97,7 @@ function getCompletedCountForCourse(courseId: number): number {
               icon-pos="right"
               size="small"
               class="w-full"
-              @click="router.push({ name: 'course-detail', params: { id: course.id } })"
+              @click="continueCourse(course)"
             />
           </div>
         </div>

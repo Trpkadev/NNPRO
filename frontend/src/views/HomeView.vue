@@ -3,16 +3,17 @@ const { t } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 
-// Načtení zapsaných kurzů a studijního postupu přihlášeného uživatele
+// Načtení zapsaných kurzů přihlášeného uživatele (včetně souhrnného postupu)
 const { data: myCoursesAllResponse } = useMyCoursesQuery({ Page: 1, PageSize: 100 })
-const { data: myProgressResponse } = useMyProgressQuery({ Page: 1, PageSize: 100 })
 
 const enrolledCourseIds = computed(
   () => new Set((myCoursesAllResponse.value?.data ?? []).map((c) => c.id)),
 )
-const progressItems = computed(() => myProgressResponse.value?.data ?? [])
-const completedLessonsTotal = computed(
-  () => progressItems.value.filter((p) => p.isCompleted).length,
+const completedLessonsTotal = computed(() =>
+  (myCoursesAllResponse.value?.data ?? []).reduce(
+    (sum, course) => sum + (course.completedLessons ?? 0),
+    0,
+  ),
 )
 
 const enrollDialogVisible = ref(false)
@@ -85,7 +86,7 @@ function openEnrollDialog(course: { id: number; title: string }) {
     </div>
 
     <!-- Sekce: Moje zapsané kurzy -->
-    <MyCoursesSection :progress-items="progressItems" />
+    <MyCoursesSection />
 
     <!-- Sekce: Katalog všech kurzů (vyhledávání, řazení, infinite scroll) -->
     <CourseCatalogSection
