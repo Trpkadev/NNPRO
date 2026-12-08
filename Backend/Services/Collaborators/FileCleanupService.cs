@@ -6,12 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.Collaborators;
 
-public sealed class FileCleanupService(
-    IDbContextFactory<AppDbContext> dbContextFactory,
-    IOptions<Config> config,
-    IOptions<FileStorageOptions> fileStorageOptions,
-    TimeProvider timeProvider,
-    ILogger<FileCleanupService> logger) : BackgroundService {
+public sealed class FileCleanupService(IDbContextFactory<AppDbContext> dbContextFactory, IOptions<Config> config, IOptions<FileStorageOptions> fileStorageOptions, TimeProvider timeProvider, ILogger<FileCleanupService> logger) : BackgroundService {
     private async Task CleanupDeletedFilesAsync(CancellationToken ct)
     {
         ushort batchSize = fileStorageOptions.Value.FileCleanupBatchSize;
@@ -26,7 +21,9 @@ public sealed class FileCleanupService(
         while (true)
         {
             long id = lastId;
-            var batch = await db.StoredFiles.AsNoTracking()
+            var batch = await db.StoredFiles
+                .IgnoreQueryFilters()
+                .AsNoTracking()
                 .Where(f => f.DeletedAtUtc != null && f.DeletedAtUtc <= cutoffUtc && f.Id > id)
                 .OrderBy(f => f.Id)
                 .Select(f => new { f.Id, f.StoragePath })
@@ -62,7 +59,10 @@ public sealed class FileCleanupService(
             }
 
             if (deletedIds.Count > 0)
-                await db.StoredFiles.Where(f => deletedIds.Contains(f.Id)).ExecuteDeleteAsync(ct);
+                await db.StoredFiles
+                    .IgnoreQueryFilters()
+                    .Where(f => deletedIds.Contains(f.Id))
+                    .ExecuteDeleteAsync(ct);
 
             if (batch.Count < batchSize)
                 break;

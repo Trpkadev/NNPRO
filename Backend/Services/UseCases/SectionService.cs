@@ -164,7 +164,7 @@ public sealed class SectionService(AppDbContext db, ICurrentUser currentUser, IP
 
         await courseAuthorization.EnsureCanManageAsync(section.CourseId, ct);
 
-        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.Quiz.SectionId == sectionId, ct))
+        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.Quiz.SectionId == sectionId && attempt.Attempter.Role == UserRole.Student, ct))
             throw ServiceException.Conflict(Resources.ErrorSectionHasQuizAttempts);
 
         await db.Sections.Where(candidate => candidate.Id == sectionId).ExecuteDeleteAsync(ct);

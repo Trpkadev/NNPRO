@@ -30,9 +30,9 @@ app.UseExceptionHandler();
 
 // Apply CORS before rate limiting and authentication so rejected requests retain CORS headers.
 app.UseCors("Frontend");
-app.UseRateLimiter();
 app.UseResponseCompression();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())

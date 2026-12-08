@@ -11,7 +11,13 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
 
     private HttpContext HttpContext => httpContextAccessor.HttpContext ?? throw new InvalidOperationException(Resources.ErrorHttpContextUnavailable);
 
-    private SameSiteMode RefreshCookieSameSiteMode => corsSettings.Value.AllowedOrigins.Length > 0 ? SameSiteMode.None : SameSiteMode.Strict;
+    private SameSiteMode RefreshCookieSameSiteMode {
+        get {
+            string requestOrigin = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}";
+            bool hasCrossOrigin = corsSettings.Value.AllowedOrigins.Any(origin => !string.IsNullOrWhiteSpace(origin) && !string.Equals(origin.Trim().TrimEnd('/'), requestOrigin, StringComparison.OrdinalIgnoreCase));
+            return hasCrossOrigin ? SameSiteMode.None : SameSiteMode.Strict;
+        }
+    }
 
     public string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
 

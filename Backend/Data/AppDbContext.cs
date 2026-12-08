@@ -48,7 +48,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
             entity.HasOne(f => f.Owner)
                 .WithMany()
                 .HasForeignKey(f => f.OwnerId)
-                .OnDelete(DeleteBehavior.Restrict);
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Course>()

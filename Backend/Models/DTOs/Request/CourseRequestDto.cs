@@ -15,14 +15,14 @@ public abstract record CourseUpsertRequestDto(
 }
 
 public sealed record CourseCreateRequestDto(
-    string Title,
-    string Description,
-    string? AccessKey) : CourseUpsertRequestDto(Title, Description, AccessKey);
+    [Required] [MaxLength(128)] string Title,
+    [Required] [MaxLength(1024)] string Description,
+    [MaxLength(128)] string? AccessKey) : CourseUpsertRequestDto(Title, Description, AccessKey);
 
 public sealed record CourseUpdateRequestDto(
-    string Title,
-    string Description,
-    string? AccessKey) : CourseUpsertRequestDto(Title, Description, AccessKey);
+    [Required] [MaxLength(128)] string Title,
+    [Required] [MaxLength(1024)] string Description,
+    [MaxLength(128)] string? AccessKey) : CourseUpsertRequestDto(Title, Description, AccessKey);
 
 public sealed record CourseUpdateInstructorsRequestDto(
     [Required] [MaxLength(50)] uint[] InstructorIds);

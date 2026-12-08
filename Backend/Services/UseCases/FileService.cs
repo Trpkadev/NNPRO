@@ -98,7 +98,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
     public async Task<FileResponseDto> GetByIdAsync(uint fileId, CancellationToken ct)
     {
         var file = await GetAuthorizedFileAsync(fileId, ct);
-        return new FileResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, file.CreatedAtUtc, file.OwnerId);
+        return new FileResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, file.CreatedAtUtc, file.OwnerId ?? 0);
     }
 
     public async Task<FileDownloadResult> OpenDownloadAsync(uint fileId, CancellationToken ct)
@@ -282,5 +282,5 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         string ContentType,
         long SizeBytes,
         DateTime CreatedAtUtc,
-        uint OwnerId);
+        uint? OwnerId);
 }

@@ -11,18 +11,18 @@ public abstract record QuestionUpsertRequestDto(
     [Range(1, uint.MaxValue)] uint QuizId);
 
 public sealed record CreateQuestionRequestDto(
-    string Text,
-    uint? ImageId,
-    QuestionType Type,
-    ushort Points,
-    uint QuizId) : QuestionUpsertRequestDto(Text, ImageId, Type, Points, QuizId);
+    [Required] [MaxLength(2048)] string Text,
+    [Range(1, uint.MaxValue)] uint? ImageId,
+    [EnumDataType(typeof(QuestionType))] QuestionType Type,
+    [Range(1, ushort.MaxValue)] ushort Points,
+    [Range(1, uint.MaxValue)] uint QuizId) : QuestionUpsertRequestDto(Text, ImageId, Type, Points, QuizId);
 
 public sealed record UpdateQuestionRequestDto(
-    string Text,
-    uint? ImageId,
-    QuestionType Type,
-    ushort Points,
-    uint QuizId) : QuestionUpsertRequestDto(Text, ImageId, Type, Points, QuizId);
+    [Required] [MaxLength(2048)] string Text,
+    [Range(1, uint.MaxValue)] uint? ImageId,
+    [EnumDataType(typeof(QuestionType))] QuestionType Type,
+    [Range(1, ushort.MaxValue)] ushort Points,
+    [Range(1, uint.MaxValue)] uint QuizId) : QuestionUpsertRequestDto(Text, ImageId, Type, Points, QuizId);
 
 public abstract record AnswerOptionUpsertRequestDto(
     [Required] [MaxLength(1024)] string Text,
@@ -30,11 +30,11 @@ public abstract record AnswerOptionUpsertRequestDto(
     bool IsCorrect);
 
 public sealed record CreateAnswerOptionRequestDto(
-    string Text,
-    uint? ImageId,
+    [Required] [MaxLength(1024)] string Text,
+    [Range(1, uint.MaxValue)] uint? ImageId,
     bool IsCorrect) : AnswerOptionUpsertRequestDto(Text, ImageId, IsCorrect);
 
 public sealed record UpdateAnswerOptionRequestDto(
-    string Text,
-    uint? ImageId,
+    [Required] [MaxLength(1024)] string Text,
+    [Range(1, uint.MaxValue)] uint? ImageId,
     bool IsCorrect) : AnswerOptionUpsertRequestDto(Text, ImageId, IsCorrect);

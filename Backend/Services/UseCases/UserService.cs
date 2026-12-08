@@ -193,7 +193,7 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        FileResponseDto[] files = [.. rawFiles.Select(file => new FileResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, file.CreatedAtUtc, file.OwnerId))];
+        FileResponseDto[] files = [.. rawFiles.Select(file => new FileResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, file.CreatedAtUtc, file.OwnerId!.Value))];
         return (files, new Metadata(metadata, request));
     }
 
@@ -232,9 +232,6 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
                                 || token.AccessTokenExpiresAtUtc == null && token.CreatedAtUtc > accessTokenCutoffUtc))
             .Select(token => new { token.JwtId, token.CreatedAtUtc, token.AccessTokenExpiresAtUtc })
             .ToListAsync(ct);
-
-        await db.StoredFiles.Where(file => file.OwnerId == userId && file.DeletedAtUtc != null)
-            .ExecuteDeleteAsync(ct);
 
         int deleted = await db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync(ct);
         if (deleted == 0)
