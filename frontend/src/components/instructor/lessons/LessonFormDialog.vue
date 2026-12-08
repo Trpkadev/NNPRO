@@ -14,32 +14,31 @@ const updateLessonMutation = useUpdateLessonMutation()
 
 const lessonTitle = ref('')
 const lessonOrder = ref<number | null>(1)
-const lessonVideoUrl = ref('')
 const lessonContent = ref('')
 const lessonError = ref<string | null>(null)
+const currentVideoId = ref<number | null>(null)
+const selectedVideoFile = ref<File | null>(null)
+const clearExistingVideo = ref(false)
+const isUploadingVideo = ref(false)
 
 const isSaving = computed(
-  () => createLessonMutation.isPending.value || updateLessonMutation.isPending.value,
+  () =>
+    createLessonMutation.isPending.value ||
+    updateLessonMutation.isPending.value ||
+    isUploadingVideo.value,
 )
 
 watch(visible, (isOpen) => {
   if (isOpen) {
     lessonTitle.value = props.lesson?.title ?? ''
     lessonOrder.value = props.lesson?.order ?? props.defaultOrder ?? 1
-    lessonVideoUrl.value = props.lesson?.videoUrl ?? ''
     lessonContent.value = props.lesson?.content ?? ''
+    currentVideoId.value = props.lesson?.videoId ?? null
+    selectedVideoFile.value = null
+    clearExistingVideo.value = false
     lessonError.value = null
   }
 })
-
-function isValidHttpUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
 
 // Quill může vracet HTML i pro prázdný editor.
 function isContentEmpty(content: string): boolean {
@@ -51,17 +50,39 @@ function isContentEmpty(content: string): boolean {
   return text.length === 0
 }
 
+function handleVideoSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  selectedVideoFile.value = input.files?.[0] ?? null
+  clearExistingVideo.value = false
+}
+
+function handleClearVideo() {
+  selectedVideoFile.value = null
+  clearExistingVideo.value = true
+}
+
+async function resolveVideoId(): Promise<number | null> {
+  if (selectedVideoFile.value) {
+    isUploadingVideo.value = true
+    try {
+      return await filesService.upload(selectedVideoFile.value)
+    } finally {
+      isUploadingVideo.value = false
+    }
+  }
+
+  if (clearExistingVideo.value) {
+    return null
+  }
+
+  return currentVideoId.value
+}
+
 async function handleSaveLesson() {
   lessonError.value = null
 
   if (!lessonTitle.value.trim() || isContentEmpty(lessonContent.value)) {
     lessonError.value = t('validation.required')
-    return
-  }
-
-  const trimmedVideoUrl = lessonVideoUrl.value.trim()
-  if (trimmedVideoUrl && !isValidHttpUrl(trimmedVideoUrl)) {
-    lessonError.value = t('validation.invalidUrl')
     return
   }
 
@@ -75,15 +96,17 @@ async function handleSaveLesson() {
     return
   }
 
-  const payload = {
-    title: lessonTitle.value.trim(),
-    content: lessonContent.value,
-    videoUrl: trimmedVideoUrl ? trimmedVideoUrl : null,
-    order: lessonOrder.value,
-    sectionId: props.sectionId,
-  }
-
   try {
+    const videoId = await resolveVideoId()
+
+    const payload = {
+      title: lessonTitle.value.trim(),
+      content: lessonContent.value,
+      videoId,
+      order: lessonOrder.value,
+      sectionId: props.sectionId,
+    }
+
     if (props.lesson) {
       await updateLessonMutation.mutateAsync({
         lessonId: props.lesson.id,
@@ -135,16 +158,37 @@ async function handleSaveLesson() {
         </div>
       </div>
 
-      <div class="space-y-1">
+      <div class="space-y-2">
         <label for="lesson-video-input" class="block text-sm font-medium">
           {{ t('instructor.lessonVideoLabel') }}
         </label>
 
-        <InputText
+        <input
           id="lesson-video-input"
-          v-model="lessonVideoUrl"
-          placeholder="https://www.youtube.com/watch?v=..."
-          class="w-full"
+          type="file"
+          accept="video/*"
+          class="block w-full text-sm text-surface-600 dark:text-surface-300"
+          @change="handleVideoSelected"
+        />
+
+        <p v-if="selectedVideoFile" class="text-xs text-surface-500">
+          {{ selectedVideoFile.name }}
+        </p>
+        <p
+          v-else-if="currentVideoId && !clearExistingVideo"
+          class="text-xs text-surface-500"
+        >
+          {{ t('instructor.lessonVideoAttached', { id: currentVideoId }) }}
+        </p>
+
+        <Button
+          v-if="(currentVideoId && !clearExistingVideo) || selectedVideoFile"
+          type="button"
+          :label="t('instructor.clearLessonVideo')"
+          severity="secondary"
+          text
+          size="small"
+          @click="handleClearVideo"
         />
       </div>
 

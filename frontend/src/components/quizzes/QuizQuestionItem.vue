@@ -76,17 +76,9 @@ function toggleOption(optionId: number) {
       v-html="sanitizeHtml(question.text)"
     />
 
-    <div
-      v-if="question.imageUrl"
-      class="rounded-xl overflow-hidden max-w-md border border-surface-200 dark:border-surface-800"
-    >
-      <img
-        :src="question.imageUrl"
-        :alt="t('quizzes.questionImageAlt', { number: index + 1 })"
-        class="w-full h-auto object-contain max-h-64"
-        loading="lazy"
-      />
-    </div>
+    <p v-if="question.imageId" class="text-xs text-surface-500">
+      {{ t('quizzes.questionImageAttached') }}
+    </p>
 
     <!-- Možnosti odpovědí -->
     <div v-if="isLoading" class="space-y-2">
@@ -123,13 +115,9 @@ function toggleOption(optionId: number) {
             class="text-sm text-surface-800 dark:text-surface-100"
             v-html="sanitizeHtml(option.text)"
           />
-          <img
-            v-if="option.imageUrl"
-            :src="option.imageUrl"
-            :alt="t('quizzes.optionImageAlt')"
-            class="max-h-36 rounded-lg border border-surface-200 dark:border-surface-800"
-            loading="lazy"
-          />
+          <p v-if="option.imageId" class="text-xs text-surface-500">
+            {{ t('quizzes.optionImageAttached') }}
+          </p>
         </div>
       </button>
     </div>

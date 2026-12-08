@@ -1,16 +1,29 @@
 <script setup lang="ts">
 const props = defineProps<{
-  lessonId: number
+  attachments: AttachmentResponseDto[]
 }>()
 
 const { t } = useI18n()
+const toast = useToast()
 
-const { data: attachmentsResponse, isLoading: attachmentsLoading } = useLessonAttachmentsQuery(
-  computed(() => props.lessonId),
-  { Page: 1, PageSize: 50 },
-)
+const downloadingId = ref<number | null>(null)
 
-const attachments = computed(() => attachmentsResponse.value?.data ?? [])
+async function handleDownload(attachment: AttachmentResponseDto) {
+  if (downloadingId.value != null) return
+
+  downloadingId.value = attachment.id
+  try {
+    await downloadAndSaveFile(attachment.id, attachment.fileName)
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: getApiErrorMessage(err),
+      life: 4000,
+    })
+  } finally {
+    downloadingId.value = null
+  }
+}
 </script>
 
 <template>
@@ -22,22 +35,18 @@ const attachments = computed(() => attachmentsResponse.value?.data ?? [])
       <span>{{ t('lessons.attachmentsSection') }}</span>
     </h2>
 
-    <div v-if="attachmentsLoading" class="space-y-2">
-      <Skeleton height="3rem" class="rounded-xl" />
-    </div>
-
-    <p v-else-if="attachments.length === 0" class="text-xs text-surface-500 italic">
+    <p v-if="attachments.length === 0" class="text-xs text-surface-500 italic">
       {{ t('lessons.noAttachments') }}
     </p>
 
     <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <a
+      <button
         v-for="att in attachments"
         :key="att.id"
-        :href="att.url"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="p-3.5 rounded-xl border border-surface-200 dark:border-surface-800 hover:border-primary/60 flex items-center justify-between gap-3 no-underline transition-colors"
+        type="button"
+        class="p-3.5 rounded-xl border border-surface-200 dark:border-surface-800 hover:border-primary/60 flex items-center justify-between gap-3 text-left transition-colors bg-transparent cursor-pointer"
+        :disabled="downloadingId === att.id"
+        @click="handleDownload(att)"
       >
         <div class="flex items-center gap-3 min-w-0">
           <div
@@ -57,9 +66,13 @@ const attachments = computed(() => attachmentsResponse.value?.data ?? [])
         </div>
 
         <span class="text-xs font-semibold text-primary shrink-0">
-          {{ t('lessons.downloadAttachment') }}
+          {{
+            downloadingId === att.id
+              ? t('common.loading')
+              : t('lessons.downloadAttachment')
+          }}
         </span>
-      </a>
+      </button>
     </div>
   </section>
 </template>

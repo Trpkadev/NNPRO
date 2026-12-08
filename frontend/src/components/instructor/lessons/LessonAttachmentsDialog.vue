@@ -2,7 +2,7 @@
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
-  lesson: LessonResponseDto | null
+  lesson: Pick<LessonResponseDto, 'id' | 'title'> | LessonSummaryResponseDto | null
 }>()
 
 const { t } = useI18n()
@@ -10,45 +10,56 @@ const { t } = useI18n()
 const lessonId = computed(() => props.lesson?.id ?? 0)
 const isEnabled = computed(() => visible.value && lessonId.value > 0)
 
-const { data: attachmentsResponse, isLoading } = useLessonAttachmentsQuery(
-  lessonId,
-  { Page: 1, PageSize: 50 },
-  isEnabled,
-)
+const {
+  data: lessonDetail,
+  isLoading,
+  refetch,
+} = useLessonDetailQuery(lessonId, isEnabled)
 
 const addMutation = useAddLessonAttachmentMutation()
 const deleteMutation = useDeleteLessonAttachmentMutation()
 
-const attachments = computed(() => attachmentsResponse.value?.data ?? [])
+const attachments = computed(() => lessonDetail.value?.attachments ?? [])
 
-const fileName = ref('')
-const url = ref('')
-const contentType = ref('application/pdf')
-const sizeBytes = ref<number | null>(null)
+const selectedFile = ref<File | null>(null)
+const isUploading = ref(false)
 const deletingAttachmentId = ref<number | null>(null)
+const downloadingId = ref<number | null>(null)
 const errorMessage = ref<string | null>(null)
 
+watch(visible, (isOpen) => {
+  if (isOpen) {
+    selectedFile.value = null
+    errorMessage.value = null
+  }
+})
+
+function handleFileSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  selectedFile.value = input.files?.[0] ?? null
+}
+
 async function handleAdd() {
-  if (!props.lesson) return
-  errorMessage.value = null
-  if (!fileName.value.trim() || !url.value.trim()) {
+  if (!props.lesson || !selectedFile.value) {
     errorMessage.value = t('validation.required')
     return
   }
 
+  errorMessage.value = null
+  isUploading.value = true
+
   try {
+    const fileId = await filesService.upload(selectedFile.value)
     await addMutation.mutateAsync({
       lessonId: props.lesson.id,
-      fileName: fileName.value.trim(),
-      url: url.value.trim(),
-      contentType: contentType.value.trim() || null,
-      sizeBytes: sizeBytes.value ? Number(sizeBytes.value) : null,
+      fileId,
     })
-    fileName.value = ''
-    url.value = ''
-    sizeBytes.value = null
+    selectedFile.value = null
+    await refetch()
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
+  } finally {
+    isUploading.value = false
   }
 }
 
@@ -61,10 +72,22 @@ async function handleRemove(attachmentId: number) {
       lessonId: props.lesson.id,
       attachmentId,
     })
+    await refetch()
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
   } finally {
     deletingAttachmentId.value = null
+  }
+}
+
+async function handleDownload(attachment: AttachmentResponseDto) {
+  downloadingId.value = attachment.id
+  try {
+    await downloadAndSaveFile(attachment.id, attachment.fileName)
+  } catch (err) {
+    errorMessage.value = getApiErrorMessage(err)
+  } finally {
+    downloadingId.value = null
   }
 }
 </script>
@@ -108,56 +131,50 @@ async function handleRemove(attachmentId: number) {
               </p>
             </div>
 
-            <Button
-              icon="oi oi-trash"
-              severity="danger"
-              text
-              rounded
-              size="small"
-              :aria-label="t('common.delete')"
-              :loading="deleteMutation.isPending.value && deletingAttachmentId === item.id"
-              @click="handleRemove(item.id)"
-            />
+            <div class="flex items-center gap-1">
+              <Button
+                icon="oi oi-download"
+                severity="secondary"
+                text
+                rounded
+                size="small"
+                :aria-label="t('lessons.downloadAttachment')"
+                :loading="downloadingId === item.id"
+                @click="handleDownload(item)"
+              />
+              <Button
+                icon="oi oi-trash"
+                severity="danger"
+                text
+                rounded
+                size="small"
+                :aria-label="t('common.delete')"
+                :loading="deleteMutation.isPending.value && deletingAttachmentId === item.id"
+                @click="handleRemove(item.id)"
+              />
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Formulář pro přidání nové přílohy -->
+      <!-- Formulář pro nahrání nové přílohy -->
       <form
         class="p-4 rounded-xl bg-surface-50 dark:bg-surface-800/50 border border-surface-200 dark:border-surface-800 space-y-3"
         @submit.prevent="handleAdd"
       >
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="att-file-name" class="block text-xs font-medium">
-              {{ t('instructor.attachmentFileName') }}
-            </label>
-            <InputText id="att-file-name" v-model="fileName" size="small" class="w-full" required />
-          </div>
-          <div class="space-y-1">
-            <label for="att-url" class="block text-xs font-medium">
-              {{ t('instructor.attachmentUrl') }}
-            </label>
-            <InputText id="att-url" v-model="url" size="small" class="w-full" required />
-          </div>
-          <div class="space-y-1">
-            <label for="att-content-type" class="block text-xs font-medium">
-              {{ t('instructor.attachmentContentType') }}
-            </label>
-            <InputText id="att-content-type" v-model="contentType" size="small" class="w-full" />
-          </div>
-          <div class="space-y-1">
-            <label for="att-size-bytes" class="block text-xs font-medium">
-              {{ t('instructor.attachmentSizeBytes') }}
-            </label>
-            <InputNumber
-              input-id="att-size-bytes"
-              v-model="sizeBytes"
-              size="small"
-              class="w-full"
-              :min="0"
-            />
-          </div>
+        <div class="space-y-1">
+          <label for="att-file-input" class="block text-xs font-medium">
+            {{ t('instructor.attachmentFile') }}
+          </label>
+          <input
+            id="att-file-input"
+            type="file"
+            class="block w-full text-sm"
+            @change="handleFileSelected"
+          />
+          <p v-if="selectedFile" class="text-xs text-surface-500">
+            {{ selectedFile.name }}
+          </p>
         </div>
 
         <div class="flex justify-end">
@@ -166,7 +183,8 @@ async function handleRemove(attachmentId: number) {
             :label="t('instructor.addAttachmentBtn')"
             icon="oi oi-plus"
             size="small"
-            :loading="addMutation.isPending.value"
+            :loading="isUploading || addMutation.isPending.value"
+            :disabled="!selectedFile || isUploading || addMutation.isPending.value"
           />
         </div>
       </form>

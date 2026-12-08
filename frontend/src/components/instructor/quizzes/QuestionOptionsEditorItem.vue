@@ -26,7 +26,6 @@ const isMultipleChoice = computed(() => props.question.type === QuestionTypes.Mu
 const isTrueFalse = computed(() => props.question.type === QuestionTypes.TrueFalse)
 
 const newText = ref('')
-const newImageUrl = ref('')
 const newIsCorrect = ref(false)
 
 const isSaving = ref(false)
@@ -81,7 +80,7 @@ async function updateCorrect(option: AnswerOptionEditorResponseDto, isCorrect: b
     optionId: option.id,
     payload: {
       text: option.text,
-      imageUrl: option.imageUrl,
+      imageId: option.imageId,
       isCorrect,
     },
   })
@@ -139,14 +138,13 @@ async function handleAddOption() {
       questionId: props.question.id,
       payload: {
         text: newText.value.trim(),
-        imageUrl: newImageUrl.value.trim() || null,
+        imageId: null,
         // U SingleChoice vybereme správnou odpověď až po přidání
         isCorrect: isMultipleChoice.value && newIsCorrect.value,
       },
     })
 
     newText.value = ''
-    newImageUrl.value = ''
     newIsCorrect.value = false
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
@@ -171,7 +169,7 @@ async function handlePrepareTrueFalse() {
           questionId: props.question.id,
           payload: {
             text,
-            imageUrl: null,
+            imageId: null,
             isCorrect: false,
           },
         })
@@ -276,8 +274,8 @@ async function handleDeleteOption(optionId: number) {
               {{ optionLabel(opt) }}
             </span>
 
-            <span v-if="opt.imageUrl && !isTrueFalse" class="text-surface-400 truncate">
-              ({{ opt.imageUrl }})
+            <span v-if="opt.imageId && !isTrueFalse" class="text-surface-400 truncate">
+              (#{{ opt.imageId }})
             </span>
           </div>
 
@@ -309,15 +307,6 @@ async function handleDeleteOption(optionId: number) {
           :aria-label="t('instructor.optionTextPlaceholder')"
           size="small"
           class="flex-1 min-w-40"
-          :disabled="isBusy"
-        />
-
-        <InputText
-          v-model="newImageUrl"
-          :placeholder="t('instructor.optionImagePlaceholder')"
-          :aria-label="t('instructor.optionImagePlaceholder')"
-          size="small"
-          class="w-40"
           :disabled="isBusy"
         />
 

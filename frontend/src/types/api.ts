@@ -279,7 +279,7 @@ export interface SectionDetailResponseDto {
 export interface CreateLessonRequestDto {
   title: string
   content: string
-  videoUrl: string | null
+  videoId: number | null
   order: number
   sectionId: number
 }
@@ -297,13 +297,27 @@ export interface LessonSummaryResponseDto {
   completedAtUtc: string | null
 }
 
+export interface LessonNeighborDto {
+  id: number
+  title: string
+  sectionId: number
+}
+
 export interface LessonResponseDto {
   id: number
   title: string
   content: string
-  videoUrl: string | null
+  videoId: number | null
   order: number
   sectionId: number
+  sectionTitle: string
+  courseId: number
+  courseTitle: string
+  isCompleted: boolean
+  completedAtUtc: string | null
+  attachments: AttachmentResponseDto[]
+  previousLesson: LessonNeighborDto | null
+  nextLesson: LessonNeighborDto | null
 }
 
 export interface UpdateProgressDto {
@@ -312,19 +326,24 @@ export interface UpdateProgressDto {
 
 export interface AttachmentRequestDto {
   lessonId: number
-  fileName: string
-  url: string
-  contentType: string | null
-  sizeBytes: number | null
+  fileId: number
 }
 
 export interface AttachmentResponseDto {
   id: number
   fileName: string
-  url: string
-  contentType: string | null
-  sizeBytes: number | null
+  contentType: string
+  sizeBytes: number
   lessonId: number
+}
+
+export interface FileResponseDto {
+  id: number
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  createdAtUtc: string
+  ownerId: number
 }
 
 // ============================================================================
@@ -411,7 +430,7 @@ export type QuestionType = (typeof QuestionTypes)[keyof typeof QuestionTypes]
 
 export interface CreateQuestionRequestDto {
   text: string
-  imageUrl: string | null
+  imageId: number | null
   type: QuestionType | string
   points: number
   quizId: number
@@ -422,7 +441,7 @@ export type UpdateQuestionRequestDto = CreateQuestionRequestDto
 export interface QuestionResponseDto {
   id: number
   text: string
-  imageUrl: string | null
+  imageId: number | null
   type: QuestionType
   points: number
   quizId: number
@@ -430,27 +449,27 @@ export interface QuestionResponseDto {
 
 export interface CreateAnswerOptionRequestDto {
   text: string
-  imageUrl: string | null
+  imageId: number | null
   isCorrect: boolean
 }
 
 export interface UpdateAnswerOptionRequestDto {
   text: string
-  imageUrl: string | null
+  imageId: number | null
   isCorrect: boolean
 }
 
 export interface AnswerOptionResponseDto {
   id: number
   text: string
-  imageUrl: string | null
+  imageId: number | null
   questionId: number
 }
 
 export interface AnswerOptionEditorResponseDto {
   id: number
   text: string
-  imageUrl: string | null
+  imageId: number | null
   isCorrect: boolean
   questionId: number
 }
@@ -471,6 +490,7 @@ export type WrapperOfCourseDetailResponseDto = ApiWrapper<CourseDetailResponseDt
 export type WrapperOfCourseResponseDto = ApiWrapper<CourseResponseDto>
 export type WrapperOfCourseResponseDtoList = ApiWrapper<CourseResponseDto[]>
 export type WrapperOfCourseThumbnailResponseDtoList = ApiWrapper<CourseThumbnailResponseDto[]>
+export type WrapperOfFileResponseDto = ApiWrapper<FileResponseDto>
 export type WrapperOfLessonResponseDto = ApiWrapper<LessonResponseDto>
 export type WrapperOfLessonResponseDtoList = ApiWrapper<LessonResponseDto[]>
 export type WrapperOfLessonSummaryResponseDtoList = ApiWrapper<LessonSummaryResponseDto[]>

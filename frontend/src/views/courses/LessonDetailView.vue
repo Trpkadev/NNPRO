@@ -9,71 +9,53 @@ const lessonId = computed(() => parsePositiveId(route.params.lessonId))
 
 const { data: lesson, isLoading, isError, error } = useLessonDetailQuery(lessonId)
 
-// Navigace mezi lekcemi aktuální sekce.
-const sectionId = computed(() => lesson.value?.sectionId ?? 0)
-
-const {
-  data: sectionLessons,
-  isLoading: sectionLessonsLoading,
-  isError: sectionLessonsError,
-  error: sectionLessonsErrorObj,
-} = useAllSectionLessonsQuery(sectionId)
-
-// Progress lekcí v aktuálním kurzu
-const {
-  data: myProgressResponse,
-  isPending: progressPending,
-  isFetching: progressFetching,
-  isError: progressError,
-} = useMyProgressQuery(
-  courseId,
-  { Page: 1, PageSize: 100 },
-  computed(() => courseId.value > 0),
-)
-
 const updateProgressMutation = useUpdateLessonProgressMutation()
 
-const youtubeEmbedUrl = computed(() => getYoutubeEmbedUrl(lesson.value?.videoUrl))
+const videoObjectUrl = ref<string | null>(null)
+const videoLoading = ref(false)
+const videoError = ref<string | null>(null)
 
-// Dokončení lze měnit pouze při známém aktuálním stavu.
-const progressReady = computed(
-  () =>
-    !progressPending.value &&
-    !progressFetching.value &&
-    !progressError.value &&
-    !!myProgressResponse.value,
+const isCompleted = computed(() => lesson.value?.isCompleted === true)
+const prevLesson = computed(() => lesson.value?.previousLesson ?? null)
+const nextLesson = computed(() => lesson.value?.nextLesson ?? null)
+const attachments = computed(() => lesson.value?.attachments ?? [])
+
+watch(
+  () => lesson.value?.videoId ?? null,
+  async (videoId) => {
+    if (videoObjectUrl.value) {
+      URL.revokeObjectURL(videoObjectUrl.value)
+      videoObjectUrl.value = null
+    }
+
+    videoError.value = null
+
+    if (!videoId) {
+      videoLoading.value = false
+      return
+    }
+
+    videoLoading.value = true
+    try {
+      const { blob } = await filesService.download(videoId)
+      videoObjectUrl.value = URL.createObjectURL(blob)
+    } catch (err) {
+      videoError.value = getApiErrorMessage(err, t('courses.loadError'))
+    } finally {
+      videoLoading.value = false
+    }
+  },
+  { immediate: true },
 )
 
-const isCompleted = computed(() => {
-  if (!progressReady.value) return false
-
-  return (
-    myProgressResponse.value?.data?.some(
-      (p) => p.lessonId === lessonId.value && p.isCompleted,
-    ) ?? false
-  )
+onBeforeUnmount(() => {
+  if (videoObjectUrl.value) {
+    URL.revokeObjectURL(videoObjectUrl.value)
+  }
 })
 
-const orderedSiblingLessons = computed(() =>
-  [...(sectionLessons.value ?? [])].sort((a, b) => a.order - b.order),
-)
-
-const currentIndex = computed(() =>
-  orderedSiblingLessons.value.findIndex((l) => l.id === lessonId.value),
-)
-
-const prevLesson = computed(() =>
-  currentIndex.value > 0 ? orderedSiblingLessons.value[currentIndex.value - 1] : null,
-)
-
-const nextLesson = computed(() =>
-  currentIndex.value >= 0 && currentIndex.value < orderedSiblingLessons.value.length - 1
-    ? orderedSiblingLessons.value[currentIndex.value + 1]
-    : null,
-)
-
 async function handleToggleComplete() {
-  if (!lesson.value || !progressReady.value || updateProgressMutation.isPending.value) {
+  if (!lesson.value || updateProgressMutation.isPending.value) {
     return
   }
 
@@ -132,7 +114,6 @@ async function handleToggleComplete() {
             </span>
 
             <Tag
-              v-if="progressReady"
               :value="isCompleted ? t('lessons.completed') : t('lessons.incomplete')"
               :severity="isCompleted ? 'success' : 'secondary'"
             />
@@ -141,6 +122,10 @@ async function handleToggleComplete() {
           <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0">
             {{ lesson.title }}
           </h1>
+
+          <p v-if="lesson.sectionTitle" class="text-xs text-surface-500">
+            {{ lesson.sectionTitle }}
+          </p>
         </div>
 
         <Button
@@ -149,20 +134,15 @@ async function handleToggleComplete() {
           :severity="isCompleted ? 'success' : 'primary'"
           :outlined="isCompleted"
           size="small"
-          :loading="updateProgressMutation.isPending.value || progressPending || progressFetching"
-          :disabled="!progressReady || updateProgressMutation.isPending.value"
+          :loading="updateProgressMutation.isPending.value"
+          :disabled="updateProgressMutation.isPending.value"
           @click="handleToggleComplete"
         />
       </div>
 
-      <!-- Chyba načítání progressu -->
-      <Message v-if="progressError" severity="error" :closable="false">
-        {{ t('courses.loadError') }}
-      </Message>
-
       <!-- Výukové video -->
       <div
-        v-if="lesson.videoUrl"
+        v-if="lesson.videoId"
         class="p-5 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 space-y-3"
       >
         <div class="flex items-center justify-between gap-2">
@@ -170,36 +150,21 @@ async function handleToggleComplete() {
             <i class="oi oi-video text-primary" />
             <span>{{ t('lessons.videoSection') }}</span>
           </h2>
-
-          <a
-            :href="lesson.videoUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-xs text-primary hover:underline flex items-center gap-1"
-          >
-            <span>{{ t('lessons.openExternalVideo') }}</span>
-            <i class="oi oi-external-link text-[10px]" />
-          </a>
         </div>
 
+        <div v-if="videoLoading">
+          <Skeleton height="16rem" class="rounded-xl" />
+        </div>
+
+        <Message v-else-if="videoError" severity="error" :closable="false">
+          {{ videoError }}
+        </Message>
+
         <div
-          v-if="youtubeEmbedUrl"
+          v-else-if="videoObjectUrl"
           class="aspect-video w-full rounded-xl overflow-hidden bg-black border border-surface-200 dark:border-surface-800"
         >
-          <iframe
-            :src="youtubeEmbedUrl"
-            :title="lesson.title"
-            class="w-full h-full"
-            allow="
-              accelerometer;
-              autoplay;
-              clipboard-write;
-              encrypted-media;
-              gyroscope;
-              picture-in-picture;
-            "
-            allowfullscreen
-          />
+          <video :src="videoObjectUrl" controls class="w-full h-full" :title="lesson.title" />
         </div>
       </div>
 
@@ -210,19 +175,10 @@ async function handleToggleComplete() {
       />
 
       <!-- Studijní materiály a přílohy ke stažení -->
-      <LessonAttachmentsCard :lesson-id="lesson.id" />
+      <LessonAttachmentsCard :attachments="attachments" />
 
-      <!-- Navigace mezi lekcemi v sekci -->
-      <Message v-if="sectionLessonsError" severity="error" :closable="false">
-        {{ getApiErrorMessage(sectionLessonsErrorObj, t('courses.loadError')) }}
-      </Message>
-
-      <div v-if="sectionLessonsLoading" class="flex justify-between gap-3 pt-2">
-        <Skeleton height="2.5rem" width="10rem" />
-        <Skeleton height="2.5rem" width="10rem" />
-      </div>
-
-      <div v-else-if="!sectionLessonsError" class="flex items-center justify-between gap-3 pt-2">
+      <!-- Navigace mezi lekcemi -->
+      <div class="flex items-center justify-between gap-3 pt-2">
         <Button
           v-if="prevLesson"
           :label="`${t('lessons.prevLesson')}: ${prevLesson.title}`"

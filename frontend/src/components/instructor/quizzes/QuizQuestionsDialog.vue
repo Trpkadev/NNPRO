@@ -2,7 +2,7 @@
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
-  quiz: QuizResponseDto | null
+  quiz: Pick<QuizResponseDto, 'id' | 'title'> | null
 }>()
 
 const { t } = useI18n()

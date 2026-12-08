@@ -39,28 +39,32 @@ const lessonDialogVisible = ref(false)
 const editingLesson = ref<LessonResponseDto | null>(null)
 
 const attachmentsDialogVisible = ref(false)
-const attachmentsTargetLesson = ref<LessonResponseDto | null>(null)
+const attachmentsTargetLesson = ref<LessonSummaryResponseDto | null>(null)
 
 const quizDialogVisible = ref(false)
 const editingQuiz = ref<QuizResponseDto | null>(null)
 
 const questionsDialogVisible = ref(false)
-const questionsTargetQuiz = ref<QuizResponseDto | null>(null)
+const questionsTargetQuiz = ref<QuizSummaryResponseDto | QuizResponseDto | null>(null)
 
 const attemptsDialogVisible = ref(false)
-const attemptsTargetQuiz = ref<QuizResponseDto | null>(null)
+const attemptsTargetQuiz = ref<QuizSummaryResponseDto | QuizResponseDto | null>(null)
 
 function openAddLesson() {
   editingLesson.value = null
   lessonDialogVisible.value = true
 }
 
-function openEditLesson(lesson: LessonResponseDto) {
-  editingLesson.value = lesson
-  lessonDialogVisible.value = true
+async function openEditLesson(lesson: LessonSummaryResponseDto) {
+  try {
+    editingLesson.value = await lessonsService.getById(lesson.id)
+    lessonDialogVisible.value = true
+  } catch (err) {
+    toast.add({ severity: 'error', summary: getApiErrorMessage(err), life: 4000 })
+  }
 }
 
-function confirmDeleteLesson(lesson: LessonResponseDto) {
+function confirmDeleteLesson(lesson: LessonSummaryResponseDto) {
   confirm.require({
     header: t('common.confirmDeleteTitle'),
     message: t('instructor.deleteLessonConfirm', { title: lesson.title }),
@@ -82,12 +86,16 @@ function openAddQuiz() {
   quizDialogVisible.value = true
 }
 
-function openEditQuiz(quiz: QuizResponseDto) {
-  editingQuiz.value = quiz
-  quizDialogVisible.value = true
+async function openEditQuiz(quiz: QuizSummaryResponseDto) {
+  try {
+    editingQuiz.value = await quizzesService.getById(quiz.id)
+    quizDialogVisible.value = true
+  } catch (err) {
+    toast.add({ severity: 'error', summary: getApiErrorMessage(err), life: 4000 })
+  }
 }
 
-function confirmDeleteQuiz(quiz: QuizResponseDto) {
+function confirmDeleteQuiz(quiz: QuizSummaryResponseDto) {
   confirm.require({
     header: t('common.confirmDeleteTitle'),
     message: t('instructor.deleteQuizConfirm', { title: quiz.title }),
@@ -183,7 +191,7 @@ function confirmDeleteQuiz(quiz: QuizResponseDto) {
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="text-xs font-bold text-surface-400">#{{ lesson.order }}</span>
             <span class="text-sm font-medium truncate">{{ lesson.title }}</span>
-            <Tag v-if="lesson.videoUrl" value="Video" severity="info" class="text-xs" />
+            <Tag v-if="lesson.hasVideo" value="Video" severity="info" class="text-xs" />
           </div>
 
           <div class="flex items-center gap-1.5">

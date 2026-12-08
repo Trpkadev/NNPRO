@@ -13,10 +13,10 @@ export const sectionsService = {
   async getLessons(
     sectionId: number,
     params?: QueryParameters,
-  ): Promise<WrapperOfLessonResponseDtoList> {
+  ): Promise<WrapperOfLessonSummaryResponseDtoList> {
     const { data } = await api.get<
       ApiWrapper<{
-        lessonResponseDto: LessonResponseDto[]
+        lessons: LessonSummaryResponseDto[]
         totalLessons: number
         completedLessons: number
       }>
@@ -26,7 +26,7 @@ export const sectionsService = {
 
     return {
       ...data,
-      data: data.data?.lessonResponseDto ?? [],
+      data: data.data?.lessons ?? [],
     }
   },
 
@@ -36,8 +36,8 @@ export const sectionsService = {
   async getQuizzes(
     sectionId: number,
     params?: QueryParameters,
-  ): Promise<WrapperOfQuizResponseDtoList> {
-    const { data } = await api.get<WrapperOfQuizResponseDtoList>(
+  ): Promise<WrapperOfQuizSummaryResponseDtoList> {
+    const { data } = await api.get<WrapperOfQuizSummaryResponseDtoList>(
       `/api/sections/${sectionId}/quizzes`,
       {
         params: serializeQueryParams(params),

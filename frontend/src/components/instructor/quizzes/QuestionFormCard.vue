@@ -15,7 +15,10 @@ const createQuestionMutation = useCreateQuestionMutation()
 const updateQuestionMutation = useUpdateQuestionMutation()
 
 const text = ref('')
-const imageUrl = ref('')
+const currentImageId = ref<number | null>(null)
+const selectedImageFile = ref<File | null>(null)
+const clearExistingImage = ref(false)
+const isUploadingImage = ref(false)
 const type = ref<QuestionType>(QuestionTypes.SingleChoice)
 const points = ref<number | null>(1)
 const errorMessage = ref<string | null>(null)
@@ -26,17 +29,49 @@ const questionTypeOptions = computed(() => [
   { label: t('quizzes.questionType.TrueFalse'), value: QuestionTypes.TrueFalse },
 ])
 
+const isSaving = computed(
+  () =>
+    createQuestionMutation.isPending.value ||
+    updateQuestionMutation.isPending.value ||
+    isUploadingImage.value,
+)
+
 watch(
   () => props.editingQuestion,
   (q) => {
     text.value = q?.text ?? ''
-    imageUrl.value = q?.imageUrl ?? ''
+    currentImageId.value = q?.imageId ?? null
+    selectedImageFile.value = null
+    clearExistingImage.value = false
     type.value = q?.type ?? QuestionTypes.SingleChoice
     points.value = q?.points ?? 1
     errorMessage.value = null
   },
   { immediate: true },
 )
+
+function handleImageSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  selectedImageFile.value = input.files?.[0] ?? null
+  clearExistingImage.value = false
+}
+
+async function resolveImageId(): Promise<number | null> {
+  if (selectedImageFile.value) {
+    isUploadingImage.value = true
+    try {
+      return await filesService.upload(selectedImageFile.value)
+    } finally {
+      isUploadingImage.value = false
+    }
+  }
+
+  if (clearExistingImage.value) {
+    return null
+  }
+
+  return currentImageId.value
+}
 
 async function handleSave() {
   errorMessage.value = null
@@ -55,15 +90,15 @@ async function handleSave() {
     return
   }
 
-  const payload = {
-    text: text.value.trim(),
-    imageUrl: imageUrl.value.trim() ? imageUrl.value.trim() : null,
-    type: type.value,
-    points: points.value,
-    quizId: props.quizId,
-  }
-
   try {
+    const payload = {
+      text: text.value.trim(),
+      imageId: await resolveImageId(),
+      type: type.value,
+      points: points.value,
+      quizId: props.quizId,
+    }
+
     if (props.editingQuestion) {
       await updateQuestionMutation.mutateAsync({
         questionId: props.editingQuestion.id,
@@ -73,7 +108,9 @@ async function handleSave() {
       await createQuestionMutation.mutateAsync(payload)
     }
     text.value = ''
-    imageUrl.value = ''
+    currentImageId.value = null
+    selectedImageFile.value = null
+    clearExistingImage.value = false
     type.value = QuestionTypes.SingleChoice
     points.value = 1
     emit('saved')
@@ -135,9 +172,38 @@ async function handleSave() {
 
       <div class="space-y-1">
         <label for="question-image-input" class="block text-xs font-medium">
-          {{ t('instructor.questionImageUrlLabel') }}
+          {{ t('instructor.questionImageLabel') }}
         </label>
-        <InputText id="question-image-input" v-model="imageUrl" size="small" class="w-full" />
+        <input
+          id="question-image-input"
+          type="file"
+          accept="image/*"
+          class="block w-full text-xs"
+          @change="handleImageSelected"
+        />
+        <p v-if="selectedImageFile" class="text-xs text-surface-500">
+          {{ selectedImageFile.name }}
+        </p>
+        <p
+          v-else-if="currentImageId && !clearExistingImage"
+          class="text-xs text-surface-500"
+        >
+          {{ t('instructor.questionImageAttached', { id: currentImageId }) }}
+        </p>
+        <Button
+          v-if="(currentImageId && !clearExistingImage) || selectedImageFile"
+          type="button"
+          :label="t('instructor.clearQuestionImage')"
+          severity="secondary"
+          text
+          size="small"
+          @click="
+            () => {
+              selectedImageFile = null
+              clearExistingImage = true
+            }
+          "
+        />
       </div>
     </div>
 
@@ -156,7 +222,8 @@ async function handleSave() {
         :label="editingQuestion ? t('common.save') : t('instructor.addQuestion')"
         icon="oi oi-check"
         size="small"
-        :loading="createQuestionMutation.isPending.value || updateQuestionMutation.isPending.value"
+        :loading="isSaving"
+        :disabled="isSaving"
       />
     </div>
   </form>
