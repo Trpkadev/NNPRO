@@ -12,8 +12,10 @@ const courseId = computed(() => parsePositiveId(route.params.id))
 const {
   data: course,
   isLoading: courseLoading,
+  isFetching: courseFetching,
   isError: courseError,
   error: courseErrorObj,
+  refetch: refetchCourse,
 } = useCourseDetailQuery(courseId)
 
 const unenrollMutation = useUnenrollCourseMutation()
@@ -81,15 +83,23 @@ function handleUnenroll() {
         @click="router.push({ name: 'home' })"
       />
 
-      <Button
-        v-if="canManageCourses && canViewContent && courseId > 0 && course"
-        :label="t('courses.manageInStudio')"
-        icon="oi oi-cog"
-        severity="warn"
-        outlined
-        size="small"
-        @click="router.push({ name: 'instructor-course-editor', params: { id: courseId } })"
-      />
+      <div class="flex items-center gap-2">
+        <RefreshButton
+          v-if="courseId > 0"
+          :loading="courseFetching"
+          @refresh="refetchCourse()"
+        />
+
+        <Button
+          v-if="canManageCourses && canViewContent && courseId > 0 && course"
+          :label="t('courses.manageInStudio')"
+          icon="oi oi-cog"
+          severity="warn"
+          outlined
+          size="small"
+          @click="router.push({ name: 'instructor-course-editor', params: { id: courseId } })"
+        />
+      </div>
     </div>
 
     <Message v-if="courseId === 0" severity="error" :closable="false">

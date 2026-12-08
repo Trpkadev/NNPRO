@@ -231,16 +231,7 @@ function confirmRemoveStudent(student: UserResponseDto) {
           {{ t('instructor.enrolledStudentsTitle') }}
         </h3>
 
-        <Button
-          :label="t('common.refresh')"
-          icon="oi oi-refresh"
-          severity="secondary"
-          outlined
-          size="small"
-          :loading="isFetching"
-          :disabled="isFetching"
-          @click="handleRefresh"
-        />
+        <RefreshButton :loading="isFetching" @refresh="handleRefresh" />
       </div>
 
       <Message v-if="isError" severity="error" :closable="false">

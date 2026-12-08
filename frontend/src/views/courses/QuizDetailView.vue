@@ -18,6 +18,7 @@ const attemptEnabled = computed(
 const {
   data: quiz,
   isLoading: quizLoading,
+  isFetching: quizFetching,
   isError: quizError,
   error: quizErrorObj,
   refetch: refetchQuiz,
@@ -28,8 +29,10 @@ const attemptsPage = ref(1)
 const {
   data: myAttemptsResponse,
   isLoading: attemptsLoading,
+  isFetching: attemptsFetching,
   isError: attemptsError,
   error: attemptsErrorObj,
+  refetch: refetchAttempts,
 } = useMyQuizAttemptsQuery(
   quizId,
   computed(() => ({
@@ -38,6 +41,12 @@ const {
   })),
   attemptEnabled,
 )
+
+const isRefreshing = computed(() => quizFetching.value || attemptsFetching.value)
+
+async function handleRefresh() {
+  await Promise.all([refetchQuiz(), refetchAttempts()])
+}
 
 const startAttemptMutation = useStartQuizAttemptMutation()
 
@@ -190,7 +199,7 @@ function handleBackToOverview() {
 
 <template>
   <div class="space-y-6">
-    <div>
+    <div class="flex items-center justify-between gap-3">
       <Button
         :label="t('lessons.backToCourse')"
         icon="oi oi-arrow-left"
@@ -204,6 +213,12 @@ function handleBackToOverview() {
             params: { id: courseId },
           })
         "
+      />
+
+      <RefreshButton
+        v-if="validIds"
+        :loading="isRefreshing"
+        @refresh="handleRefresh"
       />
     </div>
 

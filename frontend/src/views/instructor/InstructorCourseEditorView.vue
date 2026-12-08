@@ -10,16 +10,29 @@ const courseId = computed(() => parsePositiveId(route.params.id))
 const {
   data: course,
   isLoading: courseLoading,
+  isFetching: courseFetching,
   isError: courseError,
   error: courseErrorObj,
+  refetch: refetchCourse,
 } = useCourseDetailQuery(courseId)
 
-const { data: sectionsResponse, isLoading: sectionsLoading } = useCourseSectionsQuery(courseId, {
+const {
+  data: sectionsResponse,
+  isLoading: sectionsLoading,
+  isFetching: sectionsFetching,
+  refetch: refetchSections,
+} = useCourseSectionsQuery(courseId, {
   Page: 1,
   PageSize: 50,
   SortBy: 'Order',
   Descending: false,
 })
+
+const isRefreshing = computed(() => courseFetching.value || sectionsFetching.value)
+
+async function handleRefresh() {
+  await Promise.all([refetchCourse(), refetchSections()])
+}
 
 const deleteSectionMutation = useDeleteSectionMutation()
 
@@ -78,6 +91,12 @@ function confirmDeleteSection(section: SectionDetailResponseDto) {
       />
 
       <div class="flex items-center gap-2">
+        <RefreshButton
+          v-if="courseId > 0"
+          :loading="isRefreshing"
+          @refresh="handleRefresh"
+        />
+
         <Button
           :label="t('courses.openCourse')"
           icon="oi oi-eye"

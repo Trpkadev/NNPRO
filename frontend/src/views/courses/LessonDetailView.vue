@@ -7,7 +7,14 @@ const toast = useToast()
 const courseId = computed(() => parsePositiveId(route.params.courseId))
 const lessonId = computed(() => parsePositiveId(route.params.lessonId))
 
-const { data: lesson, isLoading, isError, error } = useLessonDetailQuery(lessonId)
+const {
+  data: lesson,
+  isLoading,
+  isFetching,
+  isError,
+  error,
+  refetch: refetchLesson,
+} = useLessonDetailQuery(lessonId)
 
 const updateProgressMutation = useUpdateLessonProgressMutation()
 
@@ -90,6 +97,12 @@ async function handleToggleComplete() {
         text
         size="small"
         @click="router.push({ name: 'course-detail', params: { id: courseId } })"
+      />
+
+      <RefreshButton
+        v-if="lessonId > 0"
+        :loading="isFetching"
+        @refresh="refetchLesson()"
       />
     </div>
 

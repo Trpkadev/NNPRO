@@ -46,16 +46,7 @@ async function handleRefresh() {
     <div class="space-y-4">
       <!-- Manuální obnovení seznamu pokusů -->
       <div class="flex justify-end">
-        <Button
-          :label="t('common.refresh')"
-          icon="oi oi-refresh"
-          severity="secondary"
-          outlined
-          size="small"
-          :loading="isFetching"
-          :disabled="isFetching || !quiz"
-          @click="handleRefresh"
-        />
+        <RefreshButton :loading="isFetching" :disabled="!quiz" @refresh="handleRefresh" />
       </div>
 
       <!-- Chyba při načítání -->
