@@ -1,6 +1,5 @@
 <script setup lang="ts">
 defineProps<{
-  enrolledCourseIds: Set<number>
   canEnrollAsStudent: boolean
 }>()
 
@@ -163,7 +162,7 @@ function clearFilters() {
                 {{ course.title }}
               </h3>
               <Tag
-                v-if="enrolledCourseIds.has(course.id)"
+                v-if="course.isEnrolled"
                 :value="t('courses.enrolledBadge')"
                 severity="success"
                 class="shrink-0"
@@ -188,7 +187,7 @@ function clearFilters() {
               @click="router.push({ name: 'course-detail', params: { id: course.id } })"
             />
             <Button
-              v-if="canEnrollAsStudent && !enrolledCourseIds.has(course.id)"
+              v-if="canEnrollAsStudent && !course.isEnrolled"
               :label="t('courses.enrollBtn')"
               icon="oi oi-plus"
               size="small"

@@ -3,12 +3,10 @@ const { t } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 
-// Načtení zapsaných kurzů přihlášeného uživatele (včetně souhrnného postupu)
+// Jen pro statistiky v banneru (katalog už používá thumbnail.isEnrolled)
 const { data: myCoursesAllResponse } = useMyCoursesQuery({ Page: 1, PageSize: 100 })
 
-const enrolledCourseIds = computed(
-  () => new Set((myCoursesAllResponse.value?.data ?? []).map((c) => c.id)),
-)
+const enrolledCoursesCount = computed(() => myCoursesAllResponse.value?.data?.length ?? 0)
 const completedLessonsTotal = computed(() =>
   (myCoursesAllResponse.value?.data ?? []).reduce(
     (sum, course) => sum + (course.completedLessons ?? 0),
@@ -39,9 +37,7 @@ function openEnrollDialog(course: { id: number; title: string }) {
           {{ t('app.subtitle') }} &bull;
           <span>
             {{ t('admin.enrollmentsCount') }}:
-            <strong class="text-surface-900 dark:text-surface-0">{{
-              enrolledCourseIds.size
-            }}</strong>
+            <strong class="text-surface-900 dark:text-surface-0">{{ enrolledCoursesCount }}</strong>
           </span>
           &bull;
           <span>
@@ -90,7 +86,6 @@ function openEnrollDialog(course: { id: number; title: string }) {
 
     <!-- Sekce: Katalog všech kurzů (vyhledávání, řazení, infinite scroll) -->
     <CourseCatalogSection
-      :enrolled-course-ids="enrolledCourseIds"
       :can-enroll-as-student="authStore.isStudent"
       @request-enroll="openEnrollDialog"
     />

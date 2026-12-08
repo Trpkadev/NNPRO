@@ -225,12 +225,12 @@ export interface CourseThumbnailResponseDto {
   id: number
   title: string
   shortDescription: string
-  hasAccess?: boolean
-  isEnrolled?: boolean
-  instructors?: CourseInstructorResponseDto[]
-  totalLessons?: number
-  completedLessons?: number
-  progressPercent?: number
+  hasAccess: boolean
+  isEnrolled: boolean
+  instructors: CourseInstructorResponseDto[]
+  totalLessons: number
+  completedLessons: number
+  progressPercent: number
 }
 
 // ============================================================================
