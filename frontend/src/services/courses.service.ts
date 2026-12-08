@@ -27,8 +27,8 @@ export const coursesService = {
   /**
    * Detail kurzu podle ID (GET /api/courses/{id})
    */
-  async getById(id: number): Promise<CourseResponseDto> {
-    const { data } = await api.get<WrapperOfCourseResponseDto>(`/api/courses/${id}`)
+  async getById(id: number): Promise<CourseDetailResponseDto> {
+    const { data } = await api.get<WrapperOfCourseDetailResponseDto>(`/api/courses/${id}`)
     return data.data
   },
 
@@ -71,8 +71,8 @@ export const coursesService = {
   async getSections(
     courseId: number,
     params?: QueryParameters,
-  ): Promise<WrapperOfSectionResponseDtoList> {
-    const { data } = await api.get<WrapperOfSectionResponseDtoList>(
+  ): Promise<WrapperOfSectionDetailResponseDtoList> {
+    const { data } = await api.get<WrapperOfSectionDetailResponseDtoList>(
       `/api/courses/${courseId}/sections`,
       {
         params: serializeQueryParams(params),

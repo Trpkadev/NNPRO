@@ -3,7 +3,7 @@ const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
   courseId: number
-  section?: SectionResponseDto | null
+  section?: Pick<SectionResponseDto, 'id' | 'title' | 'order' | 'courseId'> | null
   defaultOrder?: number
 }>()
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  course: CourseResponseDto
+  course: CourseDetailResponseDto | CourseResponseDto
   instructors: CourseInstructorResponseDto[]
   isEnrolled: boolean
   isStudent: boolean

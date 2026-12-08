@@ -16,123 +16,25 @@ const {
   error: courseErrorObj,
 } = useCourseDetailQuery(courseId)
 
-const { data: instructorsResponse } = useCourseInstructorsQuery(courseId, {
-  Page: 1,
-  PageSize: 20,
-})
-
-const sectionsPage = ref(1)
+const unenrollMutation = useUnenrollCourseMutation()
 
 // Přístup k obsahu určuje backend.
 const canViewContent = computed(() => course.value?.hasAccess === true)
 
-const {
-  data: sectionsResponse,
-  isLoading: sectionsLoading,
-  isError: sectionsError,
-  error: sectionsErrorObj,
-} = useCourseSectionsQuery(
-  courseId,
-  computed(() => ({
-    Page: sectionsPage.value,
-    PageSize: 20,
-    SortBy: 'Order',
-    Descending: false,
-  })),
-  canViewContent,
-)
+const instructors = computed(() => course.value?.instructors ?? [])
 
-const { data: myProgressResponse } = useMyProgressQuery(
-  courseId,
-  {
-    Page: 1,
-    PageSize: 100,
-  },
-  computed(() => authStore.isStudent && canViewContent.value),
-)
-
-const unenrollMutation = useUnenrollCourseMutation()
-
-const instructors = computed(() => instructorsResponse.value?.data ?? [])
-
-const sections = computed(() =>
-  [...(sectionsResponse.value?.data ?? [])].sort((a, b) => a.order - b.order),
-)
-
-const sectionsPagination = computed(() => sectionsResponse.value?.metadata?.pagination ?? null)
+const sections = computed(() => {
+  if (!canViewContent.value) return []
+  return [...(course.value?.sections ?? [])].sort((a, b) => a.order - b.order)
+})
 
 // Student má přístup ke kurzu prostřednictvím zápisu.
 // Pro lektory a adminy používáme hasAccess pouze pro přístup k obsahu.
 const isEnrolled = computed(() => authStore.isStudent && canViewContent.value)
 
-const completedLessonIds = computed(() => {
-  const ids = new Set<number>()
-
-  for (const item of myProgressResponse.value?.data ?? []) {
-    if (item.courseId === courseId.value && item.isCompleted) {
-      ids.add(item.lessonId)
-    }
-  }
-
-  return ids
-})
-
-const sectionLessonIdsMap = reactive<Record<number, number[]>>({})
-
-function handleSectionLessonsLoaded(sectionId: number, lessonIds: number[]) {
-  sectionLessonIdsMap[sectionId] = lessonIds
-}
-
-watch(courseId, () => {
-  sectionsPage.value = 1
-
-  for (const key of Object.keys(sectionLessonIdsMap)) {
-    delete sectionLessonIdsMap[Number(key)]
-  }
-})
-
-const areAllSectionsLoaded = computed(
-  () =>
-    canViewContent.value &&
-    sections.value.length > 0 &&
-    sections.value.every((s) => sectionLessonIdsMap[s.id] !== undefined),
-)
-
-const courseLessonIds = computed(() => {
-  const allIds = new Set<number>()
-
-  if (!canViewContent.value) return allIds
-
-  for (const section of sections.value) {
-    for (const id of sectionLessonIdsMap[section.id] ?? []) {
-      allIds.add(id)
-    }
-  }
-
-  return allIds
-})
-
-const totalCourseLessons = computed(() => courseLessonIds.value.size)
-
-const completedCount = computed(() => {
-  let count = 0
-
-  for (const id of courseLessonIds.value) {
-    if (completedLessonIds.value.has(id)) {
-      count += 1
-    }
-  }
-
-  return count
-})
-
-const progressPercent = computed(() => {
-  if (!areAllSectionsLoaded.value || totalCourseLessons.value === 0) {
-    return 0
-  }
-
-  return Math.min(100, Math.round((completedCount.value / totalCourseLessons.value) * 100))
-})
+const completedCount = computed(() => course.value?.completedLessons ?? 0)
+const totalCourseLessons = computed(() => course.value?.totalLessons ?? 0)
+const progressPercent = computed(() => Math.round(Number(course.value?.progressPercent ?? 0)))
 
 const enrollDialogVisible = ref(false)
 
@@ -211,7 +113,7 @@ function handleUnenroll() {
         :is-enrolled="isEnrolled"
         :is-student="authStore.isStudent"
         :unenroll-pending="unenrollMutation.isPending.value"
-        :show-progress="canViewContent && areAllSectionsLoaded && totalCourseLessons > 0"
+        :show-progress="canViewContent && totalCourseLessons > 0"
         :completed-count="completedCount"
         :total-course-lessons="totalCourseLessons"
         :progress-percent="progressPercent"
@@ -249,16 +151,6 @@ function handleUnenroll() {
           />
         </div>
 
-        <!-- Načítání obsahu -->
-        <div v-else-if="sectionsLoading" class="space-y-3">
-          <Skeleton v-for="n in 3" :key="n" height="5rem" class="rounded-2xl" />
-        </div>
-
-        <!-- Chyba API -->
-        <Message v-else-if="sectionsError" severity="error" :closable="false">
-          {{ getApiErrorMessage(sectionsErrorObj) }}
-        </Message>
-
         <!-- Kurz nemá žádné sekce -->
         <div
           v-else-if="sections.length === 0"
@@ -274,15 +166,7 @@ function handleUnenroll() {
             :key="section.id"
             :section="section"
             :course-id="courseId"
-            :completed-lesson-ids="completedLessonIds"
             :initially-expanded="idx === 0"
-            @lessons-loaded="handleSectionLessonsLoaded"
-          />
-
-          <PaginationControls
-            :pagination="sectionsPagination"
-            :loading="sectionsLoading"
-            @update:page="sectionsPage = $event"
           />
         </div>
       </section>

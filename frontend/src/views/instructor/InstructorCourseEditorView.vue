@@ -30,19 +30,19 @@ const sections = computed(() =>
 const activeTab = ref<'curriculum' | 'students' | 'instructors'>('curriculum')
 const editCourseDialogVisible = ref(false)
 const sectionDialogVisible = ref(false)
-const editingSection = ref<SectionResponseDto | null>(null)
+const editingSection = ref<SectionDetailResponseDto | null>(null)
 
 function openAddSection() {
   editingSection.value = null
   sectionDialogVisible.value = true
 }
 
-function openEditSection(section: SectionResponseDto) {
+function openEditSection(section: SectionDetailResponseDto) {
   editingSection.value = section
   sectionDialogVisible.value = true
 }
 
-function confirmDeleteSection(section: SectionResponseDto) {
+function confirmDeleteSection(section: SectionDetailResponseDto) {
   confirm.require({
     header: t('common.confirmDeleteTitle'),
     message: t('instructor.deleteSectionConfirm', { title: section.title }),

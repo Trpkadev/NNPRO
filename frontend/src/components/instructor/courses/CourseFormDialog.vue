@@ -2,7 +2,7 @@
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
-  course?: CourseResponseDto | null
+  course?: Pick<CourseResponseDto, 'id' | 'title' | 'description'> | null
 }>()
 
 const emit = defineEmits<{

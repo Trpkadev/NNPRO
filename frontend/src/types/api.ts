@@ -185,22 +185,45 @@ export interface CourseUpdateInstructorsRequestDto {
   instructorIds: number[]
 }
 
+export interface CourseInstructorResponseDto {
+  id: number
+  username: string
+  email?: string
+}
+
 export interface CourseResponseDto {
   id: number
   title: string
   description: string
   hasAccess: boolean
+  instructors: CourseInstructorResponseDto[]
+  enrolledStudentsCount: number
+  sectionsCount: number
+  lessonsCount: number
+}
+
+export interface CourseDetailResponseDto {
+  id: number
+  title: string
+  description: string
+  hasAccess: boolean
+  instructors: CourseInstructorResponseDto[]
+  sections: SectionDetailResponseDto[]
+  completedLessons: number
+  totalLessons: number
+  progressPercent: number
 }
 
 export interface CourseThumbnailResponseDto {
   id: number
   title: string
   shortDescription: string
-}
-
-export interface CourseInstructorResponseDto {
-  id: number
-  username: string
+  hasAccess?: boolean
+  isEnrolled?: boolean
+  instructors?: CourseInstructorResponseDto[]
+  totalLessons?: number
+  completedLessons?: number
+  progressPercent?: number
 }
 
 // ============================================================================
@@ -234,6 +257,19 @@ export interface SectionResponseDto {
   title: string
   order: number
   courseId: number
+  totalLessons: number
+  completedLessons: number
+}
+
+export interface SectionDetailResponseDto {
+  id: number
+  title: string
+  order: number
+  courseId: number
+  totalLessons: number
+  completedLessons: number
+  lessons: LessonSummaryResponseDto[]
+  quizzes: QuizSummaryResponseDto[]
 }
 
 // ============================================================================
@@ -249,6 +285,17 @@ export interface CreateLessonRequestDto {
 }
 
 export type UpdateLessonRequestDto = CreateLessonRequestDto
+
+export interface LessonSummaryResponseDto {
+  id: number
+  title: string
+  order: number
+  sectionId: number
+  hasVideo: boolean
+  attachmentsCount: number
+  isCompleted: boolean
+  completedAtUtc: string | null
+}
 
 export interface LessonResponseDto {
   id: number
@@ -295,6 +342,19 @@ export interface CreateQuizRequestDto {
 }
 
 export type UpdateQuizRequestDto = CreateQuizRequestDto
+
+export interface QuizSummaryResponseDto {
+  id: number
+  title: string
+  maxAttempts: number | null
+  timeLimitSeconds: number | null
+  passingThresholdPercent: number
+  sectionId: number
+  questionsCount: number
+  myAttemptsCount: number
+  bestScorePercent: number | null
+  isPassed: boolean
+}
 
 export interface QuizResponseDto {
   id: number
@@ -407,11 +467,13 @@ export type WrapperOfAnswerOptionResponseDtoList = ApiWrapper<AnswerOptionRespon
 export type WrapperOfAttachmentResponseDtoList = ApiWrapper<AttachmentResponseDto[]>
 export type WrapperOfAuthResponseDto = ApiWrapper<AuthResponseDto>
 export type WrapperOfCourseInstructorResponseDtoList = ApiWrapper<CourseInstructorResponseDto[]>
+export type WrapperOfCourseDetailResponseDto = ApiWrapper<CourseDetailResponseDto>
 export type WrapperOfCourseResponseDto = ApiWrapper<CourseResponseDto>
 export type WrapperOfCourseResponseDtoList = ApiWrapper<CourseResponseDto[]>
 export type WrapperOfCourseThumbnailResponseDtoList = ApiWrapper<CourseThumbnailResponseDto[]>
 export type WrapperOfLessonResponseDto = ApiWrapper<LessonResponseDto>
 export type WrapperOfLessonResponseDtoList = ApiWrapper<LessonResponseDto[]>
+export type WrapperOfLessonSummaryResponseDtoList = ApiWrapper<LessonSummaryResponseDto[]>
 export type WrapperOfMyQuizAttemptResponseDtoList = ApiWrapper<MyQuizAttemptResponseDto[]>
 export type WrapperOfQuestionResponseDto = ApiWrapper<QuestionResponseDto>
 export type WrapperOfQuestionResponseDtoList = ApiWrapper<QuestionResponseDto[]>
@@ -420,6 +482,8 @@ export type WrapperOfQuizAttemptDetailResponseDto = ApiWrapper<QuizAttemptDetail
 export type WrapperOfQuizAttemptResponseDtoList = ApiWrapper<QuizAttemptResponseDto[]>
 export type WrapperOfQuizResponseDto = ApiWrapper<QuizResponseDto>
 export type WrapperOfQuizResponseDtoList = ApiWrapper<QuizResponseDto[]>
+export type WrapperOfQuizSummaryResponseDtoList = ApiWrapper<QuizSummaryResponseDto[]>
+export type WrapperOfSectionDetailResponseDtoList = ApiWrapper<SectionDetailResponseDto[]>
 export type WrapperOfSectionResponseDto = ApiWrapper<SectionResponseDto>
 export type WrapperOfSectionResponseDtoList = ApiWrapper<SectionResponseDto[]>
 export type WrapperOfUserCourseResponseDtoList = ApiWrapper<UserCourseResponseDto[]>

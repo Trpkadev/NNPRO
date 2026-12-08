@@ -1,65 +1,22 @@
 <script setup lang="ts">
 const props = defineProps<{
-  section: SectionResponseDto
+  section: SectionDetailResponseDto
   courseId: number
-  completedLessonIds: Set<number>
   initiallyExpanded?: boolean
-}>()
-
-const emit = defineEmits<{
-  lessonsLoaded: [sectionId: number, lessonIds: number[]]
 }>()
 
 const { t } = useI18n()
 
 const isExpanded = ref(props.initiallyExpanded ?? true)
 
-// Lekce načítáme pro všechny sekce kurzu
-const {
-  data: lessonsResponse,
-  isLoading: lessonsLoading,
-  isError: lessonsError,
-  error: lessonsErrorObj,
-} = useSectionLessonsQuery(
-  computed(() => props.section.id),
-  { Page: 1, PageSize: 50, SortBy: 'Order', Descending: false },
+const lessons = computed(() =>
+  [...(props.section.lessons ?? [])].sort((a, b) => a.order - b.order),
 )
 
-// Kvízy načítáme až při rozbalení sekce
-const {
-  data: quizzesResponse,
-  isLoading: quizzesLoading,
-  isError: quizzesError,
-  error: quizzesErrorObj,
-} = useSectionQuizzesQuery(
-  computed(() => props.section.id),
-  { Page: 1, PageSize: 50 },
-  isExpanded,
-)
-
-const lessons = computed(() => {
-  const list = [...(lessonsResponse.value?.data ?? [])]
-  return list.sort((a, b) => a.order - b.order)
-})
+const quizzes = computed(() => props.section.quizzes ?? [])
 
 const completedInSectionCount = computed(
-  () => lessons.value.filter((l) => props.completedLessonIds.has(l.id)).length,
-)
-
-const quizzes = computed(() => quizzesResponse.value?.data ?? [])
-
-watch(
-  [lessonsResponse, lessons],
-  ([res, list]) => {
-    if (res && !lessonsError.value) {
-      emit(
-        'lessonsLoaded',
-        props.section.id,
-        list.map((l) => l.id),
-      )
-    }
-  },
-  { immediate: true },
+  () => lessons.value.filter((lesson) => lesson.isCompleted).length,
 )
 </script>
 
@@ -87,7 +44,7 @@ watch(
 
       <div class="flex items-center gap-3 shrink-0">
         <span
-          v-if="!lessonsLoading && !lessonsError && lessons.length > 0"
+          v-if="lessons.length > 0"
           class="text-xs font-medium text-surface-500"
         >
           {{ completedInSectionCount }} / {{ lessons.length }}
@@ -110,15 +67,7 @@ watch(
           {{ t('lessons.lessons') }}
         </p>
 
-        <div v-if="lessonsLoading" class="space-y-2">
-          <Skeleton v-for="n in 2" :key="n" height="2.75rem" class="rounded-xl" />
-        </div>
-
-        <Message v-else-if="lessonsError" severity="error" :closable="false">
-          {{ getApiErrorMessage(lessonsErrorObj, t('courses.loadError')) }}
-        </Message>
-
-        <p v-else-if="lessons.length === 0" class="text-xs text-surface-500 italic py-1">
+        <p v-if="lessons.length === 0" class="text-xs text-surface-500 italic py-1">
           {{ t('lessons.noLessons') }}
         </p>
 
@@ -136,7 +85,7 @@ watch(
               <i
                 class="oi text-base shrink-0"
                 :class="
-                  completedLessonIds.has(lesson.id)
+                  lesson.isCompleted
                     ? 'oi-check-circle text-emerald-500'
                     : 'oi-file text-surface-400'
                 "
@@ -144,12 +93,12 @@ watch(
               <span class="text-sm font-medium truncate">
                 {{ lesson.order }}. {{ lesson.title }}
               </span>
-              <Tag v-if="lesson.videoUrl" value="Video" severity="info" class="text-xs" />
+              <Tag v-if="lesson.hasVideo" value="Video" severity="info" class="text-xs" />
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
               <Tag
-                v-if="completedLessonIds.has(lesson.id)"
+                v-if="lesson.isCompleted"
                 :value="t('lessons.completed')"
                 severity="success"
                 class="text-xs"
@@ -166,15 +115,7 @@ watch(
           {{ t('quizzes.quizzes') }}
         </p>
 
-        <div v-if="quizzesLoading" class="space-y-2">
-          <Skeleton height="2.75rem" class="rounded-xl" />
-        </div>
-
-        <Message v-else-if="quizzesError" severity="error" :closable="false">
-          {{ getApiErrorMessage(quizzesErrorObj, t('courses.loadError')) }}
-        </Message>
-
-        <p v-else-if="quizzes.length === 0" class="text-xs text-surface-500 italic py-1">
+        <p v-if="quizzes.length === 0" class="text-xs text-surface-500 italic py-1">
           {{ t('quizzes.noQuizzes') }}
         </p>
 

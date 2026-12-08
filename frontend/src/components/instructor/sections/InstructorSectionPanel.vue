@@ -1,11 +1,11 @@
 <script setup lang="ts">
 const props = defineProps<{
-  section: SectionResponseDto
+  section: SectionDetailResponseDto | SectionResponseDto
 }>()
 
 const emit = defineEmits<{
-  editSection: [section: SectionResponseDto]
-  deleteSection: [section: SectionResponseDto]
+  editSection: [section: SectionDetailResponseDto | SectionResponseDto]
+  deleteSection: [section: SectionDetailResponseDto | SectionResponseDto]
 }>()
 
 const { t } = useI18n()
