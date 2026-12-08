@@ -241,7 +241,8 @@ api.interceptors.response.use(
       } catch (refreshError) {
         processQueue(refreshError, null)
         const authStore = useAuthStore()
-        if (!authStore.token || isAuthInvalidError(refreshError)) {
+        // Nemazat relaci, pokud mezitím jiný požadavek token už obnovil
+        if (!authStore.isAuthenticated) {
           authStore.clearAuth()
           const currentRoute = router.currentRoute.value
           if (currentRoute.name !== 'login') {

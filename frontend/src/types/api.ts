@@ -81,10 +81,18 @@ export interface RegisterRequestDto {
   deviceName?: string | null
 }
 
+export interface AuthUserDto {
+  id: number
+  username: string
+  email: string
+  role: UserRole | string
+}
+
 export interface AuthResponseDto {
   accessToken: string
   expiresAtUtc: string
   tokenType?: string
+  user: AuthUserDto
 }
 
 // ============================================================================
