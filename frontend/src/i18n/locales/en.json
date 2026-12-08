@@ -184,6 +184,7 @@
     "failed": "Failed",
     "maxAttemptsReached": "You have reached the maximum number of allowed attempts.",
     "pointsLabel": "{points} pts",
+    "pointsAwarded": "{awarded}/{total} pts",
     "questionType": {
       "SingleChoice": "Single choice",
       "MultipleChoice": "Multiple choice",

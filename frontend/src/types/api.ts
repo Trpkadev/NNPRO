@@ -375,15 +375,39 @@ export interface QuizSummaryResponseDto {
   isPassed: boolean
 }
 
+export interface MyQuizAttemptResponseDto {
+  id: number
+  startedAtUtc: string
+  submittedAtUtc: string | null
+  scorePercent: number
+  isPassed: boolean
+}
+
 export interface QuizResponseDto {
   id: number
   title: string
   maxAttempts: number | null
   timeLimitSeconds: number | null
   passingThresholdPercent: number
+  randomizeQuestions: boolean
+  randomizeAnswers: boolean
   sectionId: number
-  randomizeQuestions?: boolean
-  randomizeAnswers?: boolean
+  sectionTitle: string
+  courseId: number
+  questions: QuestionWithOptionsResponseDto[]
+  myAttempts: MyQuizAttemptResponseDto[]
+}
+
+export interface QuizEditorResponseDto {
+  id: number
+  title: string
+  maxAttempts: number | null
+  timeLimitSeconds: number | null
+  passingThresholdPercent: number
+  randomizeQuestions: boolean
+  randomizeAnswers: boolean
+  sectionId: number
+  questions: QuestionEditorResponseDto[]
 }
 
 export interface StartAttemptRequestDto {
@@ -399,21 +423,46 @@ export interface QuizAttemptResponseDto {
   id: number
   quizId: number
   studentId: number
+  studentUsername: string
+  studentEmail: string
   startedAtUtc: string
   submittedAtUtc: string | null
   scorePercent: number
   isPassed: boolean
-}
-export interface QuizAttemptDetailResponseDto extends QuizAttemptResponseDto {
-  answerIdsByQuestionId: Record<string, number[] | null>
 }
 
-export interface MyQuizAttemptResponseDto {
+export interface QuizAttemptOptionResponseDto {
   id: number
+  text: string
+  imageId: number | null
+  isCorrect: boolean | null
+  questionId: number
+}
+
+export interface QuizAttemptQuestionResultDto {
+  id: number
+  text: string
+  imageId: number | null
+  type: QuestionType
+  points: number
+  awardedPoints: number
+  isFullyCorrect: boolean
+  selectedOptionIds: number[] | null
+  options: QuizAttemptOptionResponseDto[]
+}
+
+export interface QuizAttemptDetailResponseDto {
+  id: number
+  quizId: number
+  quizTitle: string
+  passingThresholdPercent: number
+  studentId: number
   startedAtUtc: string
   submittedAtUtc: string | null
   scorePercent: number
   isPassed: boolean
+  answerIdsByQuestionId: Record<string, number[] | null>
+  questions: QuizAttemptQuestionResultDto[]
 }
 
 // ============================================================================
@@ -445,6 +494,14 @@ export interface QuestionResponseDto {
   type: QuestionType
   points: number
   quizId: number
+}
+
+export interface QuestionWithOptionsResponseDto extends QuestionResponseDto {
+  options: AnswerOptionResponseDto[]
+}
+
+export interface QuestionEditorResponseDto extends QuestionResponseDto {
+  options: AnswerOptionEditorResponseDto[]
 }
 
 export interface CreateAnswerOptionRequestDto {
@@ -497,9 +554,12 @@ export type WrapperOfLessonSummaryResponseDtoList = ApiWrapper<LessonSummaryResp
 export type WrapperOfMyQuizAttemptResponseDtoList = ApiWrapper<MyQuizAttemptResponseDto[]>
 export type WrapperOfQuestionResponseDto = ApiWrapper<QuestionResponseDto>
 export type WrapperOfQuestionResponseDtoList = ApiWrapper<QuestionResponseDto[]>
+export type WrapperOfQuestionWithOptionsResponseDtoList =
+  ApiWrapper<QuestionWithOptionsResponseDto[]>
 export type WrapperOfQuizAttemptResponseDto = ApiWrapper<QuizAttemptResponseDto>
 export type WrapperOfQuizAttemptDetailResponseDto = ApiWrapper<QuizAttemptDetailResponseDto>
 export type WrapperOfQuizAttemptResponseDtoList = ApiWrapper<QuizAttemptResponseDto[]>
+export type WrapperOfQuizEditorResponseDto = ApiWrapper<QuizEditorResponseDto>
 export type WrapperOfQuizResponseDto = ApiWrapper<QuizResponseDto>
 export type WrapperOfQuizResponseDtoList = ApiWrapper<QuizResponseDto[]>
 export type WrapperOfQuizSummaryResponseDtoList = ApiWrapper<QuizSummaryResponseDto[]>

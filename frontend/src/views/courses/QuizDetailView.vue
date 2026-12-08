@@ -3,6 +3,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const queryClient = useQueryClient()
 
 const courseId = computed(() => parsePositiveId(route.params.courseId))
 const quizId = computed(() => parsePositiveId(route.params.quizId))
@@ -19,14 +20,8 @@ const {
   isLoading: quizLoading,
   isError: quizError,
   error: quizErrorObj,
+  refetch: refetchQuiz,
 } = useQuizDetailQuery(quizId, validIds)
-
-const {
-  data: questionsResponse,
-  isLoading: questionsLoading,
-  isError: questionsError,
-  error: questionsErrorObj,
-} = useQuizQuestionsQuery(quizId, { Page: 1, PageSize: 100 }, attemptEnabled)
 
 const attemptsPage = ref(1)
 
@@ -46,9 +41,7 @@ const {
 
 const startAttemptMutation = useStartQuizAttemptMutation()
 
-const questions = computed(() => questionsResponse.value?.data ?? [])
-const myAttempts = computed(() => myAttemptsResponse.value?.data ?? [])
-
+const myAttempts = computed(() => myAttemptsResponse.value?.data ?? quiz.value?.myAttempts ?? [])
 const attemptsPagination = computed(() => myAttemptsResponse.value?.metadata?.pagination ?? null)
 
 const totalMyAttempts = computed(
@@ -67,21 +60,20 @@ const canStartQuiz = computed(
     !!quiz.value &&
     !quizLoading.value &&
     !quizError.value &&
-    !questionsLoading.value &&
-    !questionsError.value &&
-    questions.value.length > 0 &&
     !attemptsLoading.value &&
     !attemptsError.value &&
-    !!myAttemptsResponse.value &&
     !hasReachedMaxAttempts.value,
 )
 
 const activeAttemptId = ref<number | null>(null)
 const activeAttemptStartedAt = ref<string | null>(null)
+const activeQuestions = ref<QuestionWithOptionsResponseDto[]>([])
 
 const viewedAttemptId = ref<number | null>(null)
+const lastResult = ref<QuizAttemptDetailResponseDto | null>(null)
 const isResumingAttempt = ref(false)
 const isStartingAttempt = ref(false)
+const startError = ref<string | null>(null)
 
 const {
   data: viewedAttempt,
@@ -93,45 +85,13 @@ const {
   computed(() => attemptEnabled.value && viewedAttemptId.value !== null),
 )
 
-// Texty odpovědí historického pokusu.
-const questionIds = computed(() => questions.value.map((question) => question.id))
-
-const {
-  data: historicalOptions,
-  isLoading: historicalOptionsLoading,
-  isError: historicalOptionsError,
-  error: historicalOptionsErrorObj,
-} = useQuizAnswerOptionsQuery(
-  quizId,
-  questionIds,
-  computed(
-    () =>
-      attemptEnabled.value &&
-      viewedAttemptId.value !== null &&
-      viewedAttempt.value?.quizId === quizId.value &&
-      !!viewedAttempt.value?.submittedAtUtc,
-  ),
-)
-
-const historicalSelectedAnswers = computed<Record<number, number[]>>(() => {
-  const result: Record<number, number[]> = {}
-
-  for (const [questionId, selectedIds] of Object.entries(
-    viewedAttempt.value?.answerIdsByQuestionId ?? {},
-  )) {
-    result[Number(questionId)] = selectedIds ?? []
-  }
-
-  return result
-})
-
-const lastResult = ref<{
-  attempt: QuizAttemptResponseDto
-  selectedAnswers: Record<number, number[]>
-  optionsByQuestion: Record<number, AnswerOptionResponseDto[]>
-} | null>(null)
-
-const startError = ref<string | null>(null)
+async function loadAttemptQuestions(): Promise<QuestionWithOptionsResponseDto[]> {
+  const response = await quizzesService.getQuestions(quizId.value, {
+    Page: 1,
+    PageSize: 100,
+  })
+  return response.data
+}
 
 async function handleStartQuiz() {
   if (
@@ -139,8 +99,9 @@ async function handleStartQuiz() {
     isStartingAttempt.value ||
     isResumingAttempt.value ||
     startAttemptMutation.isPending.value
-  )
+  ) {
     return
+  }
 
   startError.value = null
   lastResult.value = null
@@ -159,8 +120,10 @@ async function handleStartQuiz() {
       return
     }
 
+    activeQuestions.value = await loadAttemptQuestions()
     activeAttemptStartedAt.value = attempt.startedAtUtc
     activeAttemptId.value = attempt.id
+    await refetchQuiz()
   } catch (err) {
     startError.value = getApiErrorMessage(err)
   } finally {
@@ -192,6 +155,7 @@ async function handleResumeAttempt(attemptId: number) {
     viewedAttemptId.value = null
     lastResult.value = null
 
+    activeQuestions.value = await loadAttemptQuestions()
     activeAttemptStartedAt.value = attempt.startedAtUtc
     activeAttemptId.value = attempt.id
   } catch (err) {
@@ -201,14 +165,12 @@ async function handleResumeAttempt(attemptId: number) {
   }
 }
 
-function handleAttemptCompleted(payload: {
-  attempt: QuizAttemptResponseDto
-  selectedAnswers: Record<number, number[]>
-  optionsByQuestion: Record<number, AnswerOptionResponseDto[]>
-}) {
+function handleAttemptCompleted(attempt: QuizAttemptDetailResponseDto) {
   activeAttemptId.value = null
   activeAttemptStartedAt.value = null
-  lastResult.value = payload
+  activeQuestions.value = []
+  lastResult.value = attempt
+  void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.detail(quizId.value) })
 }
 
 function handleViewAttempt(attemptId: number) {
@@ -253,17 +215,13 @@ function handleBackToOverview() {
       {{ t('quizzes.quizNotFound') }}
     </Message>
 
-    <div v-else-if="quizLoading || (attemptEnabled && questionsLoading)" class="space-y-4">
+    <div v-else-if="quizLoading" class="space-y-4">
       <Skeleton height="8rem" class="rounded-2xl" />
       <Skeleton height="14rem" class="rounded-2xl" />
     </div>
 
     <Message v-else-if="quizError" severity="error" :closable="false">
       {{ getApiErrorMessage(quizErrorObj) }}
-    </Message>
-
-    <Message v-else-if="attemptEnabled && questionsError" severity="error" :closable="false">
-      {{ getApiErrorMessage(questionsErrorObj) }}
     </Message>
 
     <template v-else-if="quiz">
@@ -273,42 +231,32 @@ function handleBackToOverview() {
         :quiz="quiz"
         :attempt-id="activeAttemptId"
         :started-at-utc="activeAttemptStartedAt"
-        :questions="questions"
+        :questions="activeQuestions"
         :key="activeAttemptId"
         @completed="handleAttemptCompleted"
         @cancel="
           activeAttemptId = null;
-          activeAttemptStartedAt = null
+          activeAttemptStartedAt = null;
+          activeQuestions = []
         "
       />
 
       <!-- Výsledek právě dokončeného pokusu -->
       <QuizResultSummary
         v-else-if="attemptEnabled && lastResult"
-        :quiz="quiz"
-        :attempt="lastResult.attempt"
-        :questions="questions"
-        :selected-answers="lastResult.selectedAnswers"
-        :options-by-question="lastResult.optionsByQuestion"
+        :attempt="lastResult"
         @back="handleBackToOverview"
       />
 
       <!-- Detail historického pokusu -->
       <div v-else-if="attemptEnabled && viewedAttemptId !== null" class="space-y-4">
-        <div
-          v-if="viewedAttemptLoading || (viewedAttempt?.submittedAtUtc && historicalOptionsLoading)"
-          class="space-y-3"
-        >
+        <div v-if="viewedAttemptLoading" class="space-y-3">
           <Skeleton height="8rem" class="rounded-2xl" />
           <Skeleton height="6rem" class="rounded-2xl" />
         </div>
 
         <Message v-else-if="viewedAttemptError" severity="error" :closable="false">
           {{ getApiErrorMessage(viewedAttemptErrorObj) }}
-        </Message>
-
-        <Message v-else-if="historicalOptionsError" severity="error" :closable="false">
-          {{ getApiErrorMessage(historicalOptionsErrorObj) }}
         </Message>
 
         <Message
@@ -320,23 +268,18 @@ function handleBackToOverview() {
         </Message>
 
         <QuizResultSummary
-          v-else-if="viewedAttempt.submittedAtUtc && historicalOptions"
-          :quiz="quiz"
+          v-else-if="viewedAttempt.submittedAtUtc"
           :attempt="viewedAttempt"
-          :questions="questions"
-          :selected-answers="historicalSelectedAnswers"
-          :options-by-question="historicalOptions"
           @back="handleBackToOverview"
         />
 
-        <Message v-else-if="!viewedAttempt.submittedAtUtc" severity="info" :closable="false">
+        <Message v-else severity="info" :closable="false">
           {{ t('quizzes.inProgress') }}
         </Message>
 
         <Button
           v-if="
             viewedAttemptError ||
-            historicalOptionsError ||
             !viewedAttempt ||
             !viewedAttempt.submittedAtUtc ||
             viewedAttempt.quizId !== quizId
@@ -391,6 +334,10 @@ function handleBackToOverview() {
             <h1 class="text-2xl font-bold">
               {{ quiz.title }}
             </h1>
+
+            <p v-if="quiz.sectionTitle" class="text-xs text-surface-500">
+              {{ quiz.sectionTitle }}
+            </p>
           </div>
 
           <!-- Spuštění kvízu pro povolené role -->

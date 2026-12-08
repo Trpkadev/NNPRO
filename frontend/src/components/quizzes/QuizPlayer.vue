@@ -1,26 +1,13 @@
 <script setup lang="ts">
-import type {
-  AnswerOptionResponseDto,
-  QuestionResponseDto,
-  QuizAttemptResponseDto,
-  QuizResponseDto,
-} from '@/types/api'
-
 const props = defineProps<{
-  quiz: QuizResponseDto
+  quiz: Pick<QuizResponseDto, 'id' | 'title' | 'passingThresholdPercent' | 'timeLimitSeconds'>
   attemptId: number
   startedAtUtc: string | null
-  questions: QuestionResponseDto[]
+  questions: QuestionWithOptionsResponseDto[]
 }>()
 
 const emit = defineEmits<{
-  completed: [
-    payload: {
-      attempt: QuizAttemptResponseDto
-      selectedAnswers: Record<number, number[]>
-      optionsByQuestion: Record<number, AnswerOptionResponseDto[]>
-    },
-  ]
+  completed: [attempt: QuizAttemptDetailResponseDto]
   cancel: []
 }>()
 
@@ -52,7 +39,17 @@ function loadSavedAnswers(): Record<number, number[]> {
         Array.isArray(answerIds) &&
         answerIds.every((answerId) => Number.isSafeInteger(answerId) && answerId > 0)
       ) {
-        result[id] = answerIds
+        // SingleChoice / TrueFalse: nejvýše 1 odpověď
+        const question = props.questions.find((item) => item.id === id)
+        if (
+          question &&
+          (question.type === QuestionTypes.SingleChoice ||
+            question.type === QuestionTypes.TrueFalse)
+        ) {
+          result[id] = answerIds.slice(0, 1)
+        } else {
+          result[id] = answerIds
+        }
       }
     }
 
@@ -63,7 +60,6 @@ function loadSavedAnswers(): Record<number, number[]> {
 }
 
 const selectedAnswers = reactive<Record<number, number[]>>(loadSavedAnswers())
-const optionsByQuestion = reactive<Record<number, AnswerOptionResponseDto[]>>({})
 const errorMessage = ref<string | null>(null)
 
 watch(
@@ -114,18 +110,23 @@ function formatTime(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
-function handleOptionsLoaded(questionId: number, options: AnswerOptionResponseDto[]) {
-  optionsByQuestion[questionId] = options
-}
-
 async function submitAttempt() {
   if (endAttemptMutation.isPending.value) return
 
   errorMessage.value = null
 
-  // Odpovědi ve formátu { questionId: [selectedOptionIds] }
-  const answersPayload: Record<QuestionResponseDto['id'], AnswerOptionResponseDto['id'][]> =
-    Object.fromEntries(props.questions.map((q) => [q.id, selectedAnswers[q.id] ?? []]))
+  const answersPayload: Record<number, number[]> = Object.fromEntries(
+    props.questions.map((q) => {
+      const selected = selectedAnswers[q.id] ?? []
+      if (
+        q.type === QuestionTypes.SingleChoice ||
+        q.type === QuestionTypes.TrueFalse
+      ) {
+        return [q.id, selected.slice(0, 1)]
+      }
+      return [q.id, selected]
+    }),
+  )
 
   try {
     const result = await endAttemptMutation.mutateAsync({
@@ -139,11 +140,7 @@ async function submitAttempt() {
       // Pokud úložiště není dostupné, pokračujeme.
     }
 
-    emit('completed', {
-      attempt: result,
-      selectedAnswers: { ...selectedAnswers },
-      optionsByQuestion: { ...optionsByQuestion },
-    })
+    emit('completed', result)
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
   }
@@ -247,7 +244,6 @@ watch(
         :index="idx"
         :selected-option-ids="selectedAnswers[question.id] ?? []"
         @update:selected-option-ids="selectedAnswers[question.id] = $event"
-        @options-loaded="handleOptionsLoaded"
       />
     </div>
 

@@ -1,34 +1,17 @@
 <script setup lang="ts">
 const props = defineProps<{
-  question: QuestionResponseDto
+  question: QuestionWithOptionsResponseDto
   index: number
   selectedOptionIds: number[]
 }>()
 
 const emit = defineEmits<{
   'update:selectedOptionIds': [optionIds: number[]]
-  optionsLoaded: [questionId: number, options: AnswerOptionResponseDto[]]
 }>()
 
 const { t } = useI18n()
 
-const { data: optionsResponse, isLoading } = useQuestionOptionsQuery(
-  computed(() => props.question.id),
-  { Page: 1, PageSize: 50 },
-)
-
-const options = computed(() => optionsResponse.value?.data ?? [])
-
-watch(
-  options,
-  (loaded) => {
-    if (loaded.length > 0) {
-      emit('optionsLoaded', props.question.id, loaded)
-    }
-  },
-  { immediate: true },
-)
-
+const options = computed(() => props.question.options ?? [])
 const isMultiple = computed(() => props.question.type === QuestionTypes.MultipleChoice)
 
 function toggleOption(optionId: number) {
@@ -38,9 +21,11 @@ function toggleOption(optionId: number) {
       ? props.selectedOptionIds.filter((id) => id !== optionId)
       : [...props.selectedOptionIds, optionId]
     emit('update:selectedOptionIds', next)
-  } else {
-    emit('update:selectedOptionIds', [optionId])
+    return
   }
+
+  // SingleChoice a TrueFalse: nejvýše 1 odpověď
+  emit('update:selectedOptionIds', [optionId])
 }
 </script>
 
@@ -81,11 +66,7 @@ function toggleOption(optionId: number) {
     </p>
 
     <!-- Možnosti odpovědí -->
-    <div v-if="isLoading" class="space-y-2">
-      <Skeleton v-for="n in 3" :key="n" height="3rem" class="rounded-xl" />
-    </div>
-
-    <div v-else class="space-y-2">
+    <div class="space-y-2">
       <button
         v-for="option in options"
         :key="option.id"

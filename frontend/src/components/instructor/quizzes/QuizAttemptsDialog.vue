@@ -83,6 +83,15 @@ async function handleRefresh() {
         striped-rows
         responsive-layout="scroll"
       >
+        <Column :header="t('instructor.studentIdColumn')">
+          <template #body="{ data }">
+            <div class="min-w-0">
+              <p class="font-medium truncate">{{ data.studentUsername }}</p>
+              <p class="text-xs text-surface-500 truncate">{{ data.studentEmail }}</p>
+            </div>
+          </template>
+        </Column>
+
         <Column :header="t('quizzes.startedAt')">
           <template #body="{ data }">
             {{ formatDateTime(data.startedAtUtc) }}

@@ -184,6 +184,7 @@
     "failed": "Nesplněno",
     "maxAttemptsReached": "Vyčerpali jste maximální povolený počet pokusů.",
     "pointsLabel": "{points} b.",
+    "pointsAwarded": "{awarded}/{total} b.",
     "questionType": {
       "SingleChoice": "Jedna správná odpověď",
       "MultipleChoice": "Více správných odpovědí",

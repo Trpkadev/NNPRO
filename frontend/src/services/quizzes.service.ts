@@ -10,19 +10,19 @@ export const quizzesService = {
   /**
    * Detail kvízu pro editor (GET /api/quizzes/{quizId}/editor)
    */
-  async getEditorData(quizId: number): Promise<QuizResponseDto> {
-    const { data } = await api.get<WrapperOfQuizResponseDto>(`/api/quizzes/${quizId}/editor`)
+  async getEditorData(quizId: number): Promise<QuizEditorResponseDto> {
+    const { data } = await api.get<WrapperOfQuizEditorResponseDto>(`/api/quizzes/${quizId}/editor`)
     return data.data
   },
 
   /**
-   * Seznam otázek kvízu (GET /api/quizzes/{quizId}/questions)
+   * Seznam otázek kvízu včetně možností (GET /api/quizzes/{quizId}/questions)
    */
   async getQuestions(
     quizId: number,
     params?: QueryParameters,
-  ): Promise<WrapperOfQuestionResponseDtoList> {
-    const { data } = await api.get<WrapperOfQuestionResponseDtoList>(
+  ): Promise<WrapperOfQuestionWithOptionsResponseDtoList> {
+    const { data } = await api.get<WrapperOfQuestionWithOptionsResponseDtoList>(
       `/api/quizzes/${quizId}/questions`,
       {
         params: serializeQueryParams(params),
@@ -106,8 +106,8 @@ export const quizzesService = {
   /**
    * Odevzdání a ukončení pokusu o kvíz (POST /api/quizzes/attempt/end)
    */
-  async endAttempt(payload: EndAttemptRequestDto): Promise<QuizAttemptResponseDto> {
-    const { data } = await api.post<WrapperOfQuizAttemptResponseDto>(
+  async endAttempt(payload: EndAttemptRequestDto): Promise<QuizAttemptDetailResponseDto> {
+    const { data } = await api.post<WrapperOfQuizAttemptDetailResponseDto>(
       '/api/quizzes/attempt/end',
       payload,
     )

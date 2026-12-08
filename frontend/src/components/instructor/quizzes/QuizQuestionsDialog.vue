@@ -10,17 +10,13 @@ const { t } = useI18n()
 const quizId = computed(() => props.quiz?.id ?? 0)
 const isEnabled = computed(() => visible.value && quizId.value > 0)
 
-const { data: questionsResponse, isLoading } = useQuizQuestionsQuery(
-  quizId,
-  { Page: 1, PageSize: 50 },
-  isEnabled,
-)
+const { data: editor, isLoading, refetch } = useQuizEditorQuery(quizId, isEnabled)
 
 const deleteQuestionMutation = useDeleteQuestionMutation()
 
-const questions = computed(() => questionsResponse.value?.data ?? [])
+const questions = computed(() => editor.value?.questions ?? [])
 
-const editingQuestion = ref<QuestionResponseDto | null>(null)
+const editingQuestion = ref<QuestionEditorResponseDto | null>(null)
 const deletingQuestionId = ref<number | null>(null)
 const errorMessage = ref<string | null>(null)
 
@@ -32,6 +28,7 @@ async function handleDeleteQuestion(questionId: number) {
     if (editingQuestion.value?.id === questionId) {
       editingQuestion.value = null
     }
+    await refetch()
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
   } finally {
@@ -56,7 +53,10 @@ async function handleDeleteQuestion(questionId: number) {
         v-if="quiz"
         :quiz-id="quiz.id"
         :editing-question="editingQuestion"
-        @saved="editingQuestion = null"
+        @saved="
+          editingQuestion = null;
+          refetch()
+        "
         @cancel-edit="editingQuestion = null"
       />
 

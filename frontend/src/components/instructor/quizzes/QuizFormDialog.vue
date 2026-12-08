@@ -3,7 +3,16 @@ const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
   sectionId: number
-  quiz?: QuizResponseDto | null
+  quiz?: Pick<
+    QuizResponseDto,
+    | 'id'
+    | 'title'
+    | 'maxAttempts'
+    | 'timeLimitSeconds'
+    | 'passingThresholdPercent'
+    | 'randomizeQuestions'
+    | 'randomizeAnswers'
+  > | null
 }>()
 
 const { t } = useI18n()
