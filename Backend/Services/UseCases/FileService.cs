@@ -36,6 +36,9 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
             throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
 
         string safeOriginalName = Path.GetFileName(fileName);
+        if (string.IsNullOrWhiteSpace(safeOriginalName) || safeOriginalName.Length > StoredFile.MaxFileNameLength)
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
+
         string extension = Path.GetExtension(safeOriginalName);
         string normalizedContentType = NormalizeContentType(contentType);
 
@@ -62,6 +65,13 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         {
             long actualSizeBytes = await WriteWithLimitAsync(content, headerBuffer.AsMemory(0, headerBytesRead), fullPath, options.MaxFileSizeBytes, ct);
 
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            bool userExists = await db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {currentUser.Id} FOR UPDATE")
+                .AsNoTracking()
+                .AnyAsync(ct);
+            if (!userExists)
+                throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
             StoredFile storedFile = new() {
                 FileName = safeOriginalName,
                 StoragePath = storageFileName,
@@ -73,6 +83,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
 
             db.StoredFiles.Add(storedFile);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
 
             logger.StoredFileUploaded(currentUser.Id, storedFile.Id, storedFile.SizeBytes);
             return storedFile.Id;
@@ -98,7 +109,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         if (!File.Exists(fullPath))
             throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
-        FileStream stream = new(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+        FileStream stream = new(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920, true);
         return new FileDownloadResult(stream, file.ContentType, file.FileName);
     }
 
@@ -108,8 +119,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
                        .Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
                        .Select(candidate => new {
                            candidate.Id,
-                           candidate.OwnerId,
-                           candidate.StoragePath
+                           candidate.OwnerId
                        })
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
@@ -127,6 +137,16 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
+        bool lockedActiveFile = await db.StoredFiles.FromSqlInterpolated($"SELECT * FROM StoredFiles WHERE Id = {fileId} AND DeletedAtUtc IS NULL FOR UPDATE")
+            .AsNoTracking()
+            .AnyAsync(ct);
+
+        if (!lockedActiveFile)
+        {
+            await transaction.RollbackAsync(ct);
+            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        }
+
         int updated = await db.StoredFiles.Where(candidate => candidate.Id == fileId
                                                               && candidate.DeletedAtUtc == null
                                                               && !db.Lessons.Any(lesson => lesson.VideoId == fileId || lesson.Attachments.Any(attachment => attachment.Id == fileId))
@@ -136,20 +156,11 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
 
         if (updated == 0)
         {
-            bool stillExists = await db.StoredFiles.AsNoTracking()
-                .AnyAsync(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null, ct);
             await transaction.RollbackAsync(ct);
-
-            if (!stillExists)
-                throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
-
             throw ServiceException.Conflict(Resources.ErrorStoredFileInUse);
         }
 
         await transaction.CommitAsync(ct);
-
-        string fullPath = ResolveSafePath(storageOptions.Value.RootPath, file.StoragePath);
-        TryDeletePhysicalFile(fullPath, fileId);
 
         logger.StoredFileDeleted(currentUser.Id, fileId);
     }
@@ -256,7 +267,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.StoredFilePhysicalDeleteFailed(ex, fileId, fullPath);
+            logger.StoredFilePhysicalDeleteFailedDetailed(ex, fileId, fullPath);
         }
     }
 

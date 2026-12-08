@@ -352,9 +352,6 @@
   <data name="ErrorResponseWrapperCreationFailed" xml:space="preserve">
     <value>Could not create response wrapper for type '{0}'.</value>
   </data>
-  <data name="ErrorSectionCourseChangeNotAllowed" xml:space="preserve">
-    <value>Moving a section to a different course is not allowed.</value>
-  </data>
   <data name="ErrorSectionHasQuizAttempts" xml:space="preserve">
   <value>Section cannot be deleted because it contains quizzes with student attempts.</value>
 </data>

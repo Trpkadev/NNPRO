@@ -85,7 +85,12 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
         }
 
         if (authHttpContext.RefreshToken is not {} refreshToken)
+        {
+            if (authHttpContext.HasRefreshTokenCookie)
+                authHttpContext.DeleteRefreshTokenCookie();
+
             return Unauthorized();
+        }
 
         var refreshTokenRequest = new RefreshTokenRequestDto(refreshToken);
         var result = await refreshTokenService.RefreshAsync(refreshTokenRequest, authHttpContext.ClientIp, ct);

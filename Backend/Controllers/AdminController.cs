@@ -2,6 +2,7 @@ using Backend.Extensions;
 using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
+using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,7 @@ namespace Backend.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [Route("api/admin")]
 [Tags("Administration")]
-public class AdminController(IAdminService adminService, ILogger<AdminController> logger) : ApiControllerBase {
+public class AdminController(IAdminService adminService, IAuthHttpContext authHttpContext, ILogger<AdminController> logger) : ApiControllerBase {
     [HttpGet("users/{userId:uint}")]
     [EndpointSummary("Get user details")]
     [ProducesResponseType<Wrapper<AdminUserDetailsDto>>(StatusCodes.Status200OK)]
@@ -59,7 +60,7 @@ public class AdminController(IAdminService adminService, ILogger<AdminController
     public async Task<IActionResult> UpdateUserRole(uint userId, [FromBody] UpdateUserRoleRequestDto request, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateUserRole), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await adminService.UpdateUserRoleAsync(userId, request.Role, GetClientIp(), ct);
+        await adminService.UpdateUserRoleAsync(userId, request.Role, authHttpContext.ClientIp, ct);
         return NoContent();
     }
 
@@ -83,7 +84,7 @@ public class AdminController(IAdminService adminService, ILogger<AdminController
     public async Task<IActionResult> RevokeSession(uint userId, Guid sessionId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(RevokeSession), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await adminService.RevokeSessionAsync(userId, sessionId, GetClientIp(), ct);
+        await adminService.RevokeSessionAsync(userId, sessionId, authHttpContext.ClientIp, ct);
         return NoContent();
     }
 
@@ -95,9 +96,7 @@ public class AdminController(IAdminService adminService, ILogger<AdminController
     public async Task<IActionResult> RevokeAllSessions(uint userId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(RevokeAllSessions), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await adminService.RevokeAllSessionsAsync(userId, GetClientIp(), ct);
+        await adminService.RevokeAllSessionsAsync(userId, authHttpContext.ClientIp, ct);
         return NoContent();
     }
-
-    private string? GetClientIp() => HttpContext.Connection.RemoteIpAddress?.ToString();
 }

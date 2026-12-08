@@ -25,9 +25,10 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [RequiresPaging]
     [EndpointSummary("Get quiz questions")]
     [EndpointDescription("Returns the questions belonging to a quiz without answer keys.")]
-    [ProducesResponseType<Wrapper<QuestionResponseDto[]>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<QuestionWithOptionsResponseDto[]>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuestionResponseDto[]>> GetQuestions(uint quizId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
+    public async Task<ActionResult<QuestionWithOptionsResponseDto[]>> GetQuestions(uint quizId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
         var (questions, metadata) = await quizService.GetQuestionsAsync(quizId, requestQuery, ct);
         return Ok(questions, metadata);

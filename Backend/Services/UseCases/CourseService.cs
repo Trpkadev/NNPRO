@@ -191,7 +191,7 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 HasAccess = isAdmin || item.IsInstructor || item.IsEnrolled,
                 item.TotalLessons,
                 item.CompletedLessons,
-                ProgressPercent = item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons
+                ProgressPercent = Math.Round(item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons, 2)
             })
             .Filter(requestDto.Filters)
             .OrderByProperty(requestDto.Sorting)
@@ -214,7 +214,7 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                     instructors,
                     course.TotalLessons,
                     course.CompletedLessons,
-                    Math.Round(course.ProgressPercent, 2));
+                    course.ProgressPercent);
             })
         ];
 
@@ -223,13 +223,13 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
 
     public async Task<uint> CreateAsync(CourseCreateRequestDto requestDto, CancellationToken ct)
     {
-        var role = await db.Users.AsNoTracking()
-                       .Where(candidate => candidate.Id == currentUser.Id)
-                       .Select(candidate => (UserRole?)candidate.Role)
-                       .FirstOrDefaultAsync(ct)
-                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        if (role is not (UserRole.Admin or UserRole.Instructor))
+        var creator = await db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {currentUser.Id} FOR UPDATE")
+                          .FirstOrDefaultAsync(ct)
+                      ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        if (creator.Role is not (UserRole.Admin or UserRole.Instructor))
             throw ServiceException.Forbidden(Resources.ErrorCreateCourseForbidden);
 
         Course course = new() {
@@ -238,20 +238,12 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
             Title = requestDto.Title
         };
 
-        if (role == UserRole.Instructor)
-        {
-            var instructor = db.Users.Local.FirstOrDefault(u => u.Id == currentUser.Id);
-            if (instructor is null)
-            {
-                instructor = new User { Id = currentUser.Id, Role = role };
-                db.Attach(instructor);
-            }
-
-            course.Instructors.Add(instructor);
-        }
+        if (creator.Role == UserRole.Instructor)
+            course.Instructors.Add(creator);
 
         db.Courses.Add(course);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         logger.CourseCreated(currentUser.Id, course.Id);
         return course.Id;
@@ -263,7 +255,7 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
-        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.Quiz.Section.CourseId == id, ct))
+        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.Quiz.Section.CourseId == id && attempt.Attempter.Role == UserRole.Student, ct))
             throw ServiceException.Conflict(Resources.ErrorCourseHasQuizAttempts);
 
         await db.Courses.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
@@ -276,6 +268,8 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
     {
         await courseAuthorization.EnsureCanManageAsync(id, ct);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
         var course = await db.Courses
                          .Include(c => c.Instructors)
                          .FirstOrDefaultAsync(c => c.Id == id, ct)
@@ -283,9 +277,7 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
 
         uint[] distinctInstructorIds = [.. requestDto.InstructorIds.Distinct()];
         var validInstructors = distinctInstructorIds.Length > 0
-            ? await db.Users.AsNoTracking()
-                .Where(x => distinctInstructorIds.Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
-                .Select(x => new { x.Id, x.Role })
+            ? await db.Users.Where(x => distinctInstructorIds.Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
                 .ToArrayAsync(ct)
             : [];
 
@@ -296,19 +288,12 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         }
 
         course.Instructors.Clear();
-        foreach (var validInstructor in validInstructors)
-        {
-            var instructor = db.Users.Local.FirstOrDefault(u => u.Id == validInstructor.Id);
-            if (instructor is null)
-            {
-                instructor = new User { Id = validInstructor.Id, Role = validInstructor.Role };
-                db.Attach(instructor);
-            }
-
+        foreach (var instructor in validInstructors)
             course.Instructors.Add(instructor);
-        }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
         logger.CourseInstructorsUpdated(currentUser.Id, id, validInstructors.Length);
     }
 
@@ -446,22 +431,43 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         if (sectionIds.Length == 0)
             return [];
 
-        var rows = await db.Lessons.AsNoTracking()
+        var lessons = await db.Lessons.AsNoTracking()
             .Where(lesson => sectionIds.Contains(lesson.SectionId))
             .OrderBy(lesson => lesson.Order)
             .ThenBy(lesson => lesson.Id)
-            .Select(lesson => new LessonSummaryResponseDto(
+            .Select(lesson => new {
                 lesson.Id,
                 lesson.Title,
                 lesson.Order,
                 lesson.SectionId,
-                lesson.VideoId != null,
-                lesson.Attachments.Count(file => file.DeletedAtUtc == null),
-                db.StudentLessonProgresses.Any(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id && progress.IsCompleted),
-                db.StudentLessonProgresses.Where(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id).Select(progress => progress.CompletedAtUtc).FirstOrDefault()))
+                HasVideo = lesson.VideoId != null,
+                AttachmentsCount = lesson.Attachments.Count(file => file.DeletedAtUtc == null)
+            })
             .ToListAsync(ct);
 
-        return rows.GroupBy(lesson => lesson.SectionId)
+        if (lessons.Count == 0)
+            return [];
+
+        uint[] lessonIds = [.. lessons.Select(lesson => lesson.Id)];
+        var progressByLesson = (await db.StudentLessonProgresses.AsNoTracking()
+                .Where(progress => progress.StudentId == currentUser.Id && lessonIds.Contains(progress.LessonId))
+                .Select(progress => new { progress.LessonId, progress.IsCompleted, progress.CompletedAtUtc })
+                .ToListAsync(ct))
+            .ToDictionary(progress => progress.LessonId);
+
+        return lessons.Select(lesson => {
+                var progress = progressByLesson.GetValueOrDefault(lesson.Id);
+                return new LessonSummaryResponseDto(
+                    lesson.Id,
+                    lesson.Title,
+                    lesson.Order,
+                    lesson.SectionId,
+                    lesson.HasVideo,
+                    lesson.AttachmentsCount,
+                    progress?.IsCompleted ?? false,
+                    progress?.CompletedAtUtc);
+            })
+            .GroupBy(lesson => lesson.SectionId)
             .ToDictionary(group => group.Key, group => group.ToArray());
     }
 
@@ -470,23 +476,51 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         if (sectionIds.Length == 0)
             return [];
 
-        var rows = await db.Quizzes.AsNoTracking()
+        var quizzes = await db.Quizzes.AsNoTracking()
             .Where(quiz => sectionIds.Contains(quiz.SectionId))
             .OrderBy(quiz => quiz.Id)
-            .Select(quiz => new QuizSummaryResponseDto(
+            .Select(quiz => new {
                 quiz.Id,
                 quiz.Title,
                 quiz.MaxAttempts,
                 quiz.TimeLimitSeconds,
                 quiz.PassingThresholdPercent,
                 quiz.SectionId,
-                quiz.Questions.Count,
-                db.QuizAttempts.Count(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id),
-                db.QuizAttempts.Where(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id && attempt.SubmittedAtUtc != null).Select(attempt => (decimal?)attempt.ScorePercent).Max(),
-                db.QuizAttempts.Any(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id && attempt.IsPassed)))
+                QuestionsCount = quiz.Questions.Count
+            })
             .ToListAsync(ct);
 
-        return rows.GroupBy(quiz => quiz.SectionId).ToDictionary(group => group.Key, group => group.ToArray());
+        if (quizzes.Count == 0)
+            return [];
+
+        uint[] quizIds = [.. quizzes.Select(quiz => quiz.Id)];
+        var attemptsByQuiz = (await db.QuizAttempts.AsNoTracking()
+                .Where(attempt => attempt.AttempterId == currentUser.Id && quizIds.Contains(attempt.QuizId))
+                .Select(attempt => new { attempt.QuizId, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed })
+                .ToListAsync(ct))
+            .GroupBy(attempt => attempt.QuizId)
+            .ToDictionary(group => group.Key, group => new {
+                Count = group.Count(),
+                BestScore = group.Where(a => a.SubmittedAtUtc != null).Select(a => (decimal?)a.ScorePercent).Max(),
+                IsPassed = group.Any(a => a.IsPassed)
+            });
+
+        return quizzes.Select(quiz => {
+                var stats = attemptsByQuiz.GetValueOrDefault(quiz.Id);
+                return new QuizSummaryResponseDto(
+                    quiz.Id,
+                    quiz.Title,
+                    quiz.MaxAttempts,
+                    quiz.TimeLimitSeconds,
+                    quiz.PassingThresholdPercent,
+                    quiz.SectionId,
+                    quiz.QuestionsCount,
+                    stats?.Count ?? 0,
+                    stats?.BestScore,
+                    stats?.IsPassed ?? false);
+            })
+            .GroupBy(quiz => quiz.SectionId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
     }
 
     private static decimal CalculateProgressPercent(uint completedLessons, uint totalLessons) => totalLessons == 0 ? 0m : Math.Round((decimal)completedLessons * 100 / totalLessons, 2);

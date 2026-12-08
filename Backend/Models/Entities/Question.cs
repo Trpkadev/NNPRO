@@ -49,7 +49,8 @@ public class Question : IValidatableObject {
                 break;
         }
 
-        bool hasDuplicates = AnswerOptions.Select(x => x.Text.Trim()).Distinct(StringComparer.Ordinal).Count() != AnswerOptions.Count;
+        var textComparer = Type == QuestionType.TrueFalse ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        bool hasDuplicates = AnswerOptions.Select(x => x.Text.Trim()).Distinct(textComparer).Count() != AnswerOptions.Count;
         if (hasDuplicates)
             yield return new ValidationResult(Resources.ErrorQuestionDuplicateAnswerOptions, [nameof(AnswerOptions)]);
 

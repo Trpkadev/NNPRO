@@ -118,6 +118,9 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
+        if (request.VideoId is {} attachedVideoId)
+            await EnsureFileStillActiveAsync(attachedVideoId, transaction, ct);
+
         Lesson lesson = new() {
             Title = request.Title,
             Content = request.Content,
@@ -127,9 +130,6 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         };
         db.Lessons.Add(lesson);
         await db.SaveChangesAsync(ct);
-
-        if (request.VideoId is {} attachedVideoId)
-            await EnsureFileStillActiveAsync(attachedVideoId, transaction, ct);
 
         await transaction.CommitAsync(ct);
 
@@ -157,6 +157,8 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
             await EnsureAuthorizedVideoFileAsync(request.VideoId!.Value, ct);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (videoChanged)
+            await EnsureFileStillActiveAsync(request.VideoId!.Value, transaction, ct);
 
         data.Lesson.Title = request.Title;
         data.Lesson.Content = request.Content;
@@ -164,9 +166,6 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         data.Lesson.Order = request.Order;
         data.Lesson.SectionId = request.SectionId;
         await db.SaveChangesAsync(ct);
-
-        if (videoChanged)
-            await EnsureFileStillActiveAsync(request.VideoId!.Value, transaction, ct);
 
         await transaction.CommitAsync(ct);
 
@@ -218,6 +217,15 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
     {
         await courseAuthorization.EnsureCanManageLessonAsync(request.LessonId, ct);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await EnsureFileStillActiveAsync(request.FileId, transaction, ct);
+
+        bool lessonExists = await db.Lessons.FromSqlInterpolated($"SELECT * FROM Lessons WHERE Id = {request.LessonId} FOR UPDATE")
+            .AsNoTracking()
+            .AnyAsync(ct);
+        if (!lessonExists)
+            throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
+
         var state = await db.Lessons.AsNoTracking()
                         .Where(candidate => candidate.Id == request.LessonId)
                         .Select(candidate => new {
@@ -244,8 +252,6 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
             if (state.AttachmentsCount >= Lesson.MaxAttachmentsCount)
                 throw ServiceException.BadRequest(Resources.ErrorLessonMaxAttachmentsExceeded);
 
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-
             var lesson = db.Lessons.Local.FirstOrDefault(candidate => candidate.Id == request.LessonId);
             if (lesson is null)
             {
@@ -262,10 +268,9 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
 
             lesson.Attachments.Add(file);
             await db.SaveChangesAsync(ct);
-
-            await EnsureFileStillActiveAsync(request.FileId, transaction, ct);
-            await transaction.CommitAsync(ct);
         }
+
+        await transaction.CommitAsync(ct);
 
         logger.AttachmentAdded(currentUser.Id, request.FileId, request.LessonId);
         return request.FileId;
@@ -308,8 +313,7 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
 
     private async Task EnsureFileStillActiveAsync(uint fileId, IDbContextTransaction transaction, CancellationToken ct)
     {
-        bool isActive = await db.StoredFiles
-            .FromSqlInterpolated($"SELECT * FROM StoredFiles WHERE Id = {fileId} AND DeletedAtUtc IS NULL FOR UPDATE")
+        bool isActive = await db.StoredFiles.FromSqlInterpolated($"SELECT * FROM StoredFiles WHERE Id = {fileId} AND DeletedAtUtc IS NULL FOR UPDATE")
             .AsNoTracking()
             .AnyAsync(ct);
 

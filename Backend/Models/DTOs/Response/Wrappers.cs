@@ -36,7 +36,7 @@ public record PaginationMetadata {
     public int TotalItems { get; init; }
     public int TotalPages => PageSize > 0 && TotalItems > 0 ? 1 + (TotalItems - 1) / PageSize : 0;
     public bool HasNextPage => Page < TotalPages;
-    public bool HasPreviousPage => Page > 1;
+    public bool HasPreviousPage => Page > 1 && TotalPages > 0;
 }
 
 public record SortingMetadata {

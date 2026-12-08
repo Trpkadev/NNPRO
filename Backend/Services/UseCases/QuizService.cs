@@ -15,7 +15,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IOptions<Config> config, TimeProvider timeProvider, ILogger<QuizService> logger, ICourseAuthorization courseAuthorization) : IQuizService {
+public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IOptions<Config> config, TimeProvider timeProvider, ILogger<QuizService> logger, ICourseAuthorization courseAuthorization, IQuizShuffler quizShuffler) : IQuizService {
     public async Task<(QuestionWithOptionsResponseDto[] Questions, Metadata Metadata)> GetQuestionsAsync(uint quizId, RequestQuery requestQuery, CancellationToken ct)
     {
         var quizInfo = await db.Quizzes.AsNoTracking()
@@ -45,12 +45,10 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
             })
             .Filter(requestQuery.Filters);
 
+        bool useRandomOrder = string.IsNullOrWhiteSpace(requestQuery.SortBy);
         uint shuffleKey = activeAttemptId ?? currentUser.Id;
-        if (quizInfo.RandomizeQuestions && string.IsNullOrWhiteSpace(requestQuery.SortBy))
-        {
-            long questionSeed = (shuffleKey * 1103515245L + 12345L) % 2147483647L;
-            query = query.OrderBy(question => ((question.Id % 2147483647L) * 2654435761L + questionSeed) % 2147483647L);
-        }
+        if (quizInfo.RandomizeQuestions && useRandomOrder)
+            query = quizShuffler.OrderQuestions(query, question => question.Id, shuffleKey);
         else
             query = query.OrderByProperty(requestQuery.Sorting);
 
@@ -65,13 +63,10 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
                 .Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))
                 .ToListAsync(ct))
             .GroupBy(option => option.QuestionId)
-            .ToDictionary(group => group.Key, group => {
-                if (!quizInfo.RandomizeAnswers)
-                    return [.. group];
-
-                long optionSeed = (shuffleKey * 1103515245L + group.Key * 22695477L + 12345L) % 2147483647L;
-                return group.OrderBy(option => ((option.Id % 2147483647L) * 2654435761L + optionSeed) % 2147483647L).ToArray();
-            });
+            .ToDictionary(group => group.Key, group =>
+                quizInfo.RandomizeAnswers && useRandomOrder
+                    ? [.. quizShuffler.OrderOptions(group, option => option.Id, shuffleKey, group.Key)]
+                    : group.ToArray());
 
         QuestionWithOptionsResponseDto[] questions = [
             .. rawQuestions.Select(question => new QuestionWithOptionsResponseDto(
@@ -120,7 +115,7 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
         await EnsureQuizHasNoActiveAttemptsAsync(quizId, ct);
 
         if (data.Quiz.PassingThresholdPercent != request.PassingThresholdPercent
-            && await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.QuizId == quizId && attempt.SubmittedAtUtc != null, ct))
+            && await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.QuizId == quizId && attempt.SubmittedAtUtc != null && attempt.Attempter.Role == UserRole.Student, ct))
             throw ServiceException.Conflict(Resources.ErrorQuizHasAttempts);
 
         if (data.Quiz.SectionId != request.SectionId)
@@ -145,7 +140,7 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
-        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.QuizId == quizId, ct))
+        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.QuizId == quizId && attempt.Attempter.Role == UserRole.Student, ct))
             throw ServiceException.Conflict(Resources.ErrorQuizHasAttempts);
 
         await db.Quizzes.Where(quiz => quiz.Id == quizId).ExecuteDeleteAsync(ct);
@@ -270,10 +265,7 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
 
             uint shuffleKey = activeAttemptId ?? currentUser.Id;
             if (quiz.RandomizeQuestions)
-            {
-                long questionSeed = (shuffleKey * 1103515245L + 12345L) % 2147483647L;
-                rawQuestions = [.. rawQuestions.OrderBy(question => ((question.Id % 2147483647L) * 2654435761L + questionSeed) % 2147483647L)];
-            }
+                rawQuestions = [.. quizShuffler.OrderQuestions(rawQuestions, question => question.Id, shuffleKey)];
 
             uint[] questionIds = [.. rawQuestions.Select(question => question.Id)];
             var optionsByQuestion = questionIds.Length == 0
@@ -284,13 +276,10 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
                     .Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))
                     .ToListAsync(ct))
                 .GroupBy(option => option.QuestionId)
-                .ToDictionary(group => group.Key, group => {
-                    if (!quiz.RandomizeAnswers)
-                        return [.. group];
-
-                    long optionSeed = (shuffleKey * 1103515245L + group.Key * 22695477L + 12345L) % 2147483647L;
-                    return group.OrderBy(option => ((option.Id % 2147483647L) * 2654435761L + optionSeed) % 2147483647L).ToArray();
-                });
+                .ToDictionary(group => group.Key, group =>
+                    quiz.RandomizeAnswers
+                        ? [.. quizShuffler.OrderOptions(group, option => option.Id, shuffleKey, group.Key)]
+                        : group.ToArray());
 
             questions = [
                 .. rawQuestions.Select(question => new QuestionWithOptionsResponseDto(
@@ -334,7 +323,7 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
     {
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var openAttempts = await db.QuizAttempts.AsNoTracking()
-            .Where(attempt => attempt.QuizId == quizId && attempt.SubmittedAtUtc == null)
+            .Where(attempt => attempt.QuizId == quizId && attempt.SubmittedAtUtc == null && attempt.Attempter.Role == UserRole.Student)
             .Select(attempt => new { attempt.StartedAtUtc, attempt.Quiz.TimeLimitSeconds })
             .ToArrayAsync(ct);
 

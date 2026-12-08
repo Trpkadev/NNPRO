@@ -9,6 +9,9 @@ public sealed record Config {
     [Range(1, 3600)]
     public int QuizAttemptCleanupIntervalSeconds { get; init; } = 30;
 
+    [Range(600, 86400)]
+    public int FileCleanupIntervalSeconds { get; init; } = 3600;
+
     [Range(1, 5000)]
     public int QuizAttemptCleanupBatchSize { get; init; } = 500;
 }

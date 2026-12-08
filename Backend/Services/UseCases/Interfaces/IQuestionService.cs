@@ -18,7 +18,7 @@ public interface IQuestionService {
 
     Task<uint> CreateAsync(CreateQuestionRequestDto request, CancellationToken ct);
 
-    Task UpdateAsync(uint questionId, CreateQuestionRequestDto request, CancellationToken ct);
+    Task UpdateAsync(uint questionId, UpdateQuestionRequestDto request, CancellationToken ct);
 
     Task DeleteAsync(uint questionId, CancellationToken ct);
 }

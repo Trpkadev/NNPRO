@@ -352,9 +352,6 @@
   <data name="ErrorResponseWrapperCreationFailed" xml:space="preserve">
     <value>Nepodařilo se vytvořit obálku odpovědi pro typ '{0}'.</value>
   </data>
-  <data name="ErrorSectionCourseChangeNotAllowed" xml:space="preserve">
-    <value>Sekci nelze přesunout do jiného kurzu.</value>
-  </data>
   <data name="ErrorSectionHasQuizAttempts" xml:space="preserve">
   <value>Sekci nelze smazat, protože obsahuje kvízy s pokusy studentů.</value>
 </data>

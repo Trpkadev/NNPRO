@@ -7,6 +7,14 @@ public interface ICurrentUser {
     uint Id { get; }
 }
 
+public static class ClaimsPrincipalExtensions {
+    public static uint GetRequiredUserId(this ClaimsPrincipal? principal)
+    {
+        string? rawId = principal?.FindFirstValue("sub");
+        return uint.TryParse(rawId, out uint id) ? id : throw ServiceException.Unauthorized(Resources.ErrorAuthenticatedUserIdentityInvalid);
+    }
+}
+
 public sealed class CurrentUser(IHttpContextAccessor httpContextAccessor) : ICurrentUser {
     private bool _resolved;
 
@@ -15,8 +23,7 @@ public sealed class CurrentUser(IHttpContextAccessor httpContextAccessor) : ICur
             if (_resolved)
                 return field;
 
-            string? rawId = httpContextAccessor.HttpContext?.User.FindFirstValue("sub");
-            field = uint.TryParse(rawId, out uint id) ? id : throw ServiceException.Unauthorized(Resources.ErrorAuthenticatedUserIdentityInvalid);
+            field = httpContextAccessor.HttpContext?.User.GetRequiredUserId() ?? throw ServiceException.Unauthorized(Resources.ErrorAuthenticatedUserIdentityInvalid);
             _resolved = true;
             return field;
         }

@@ -107,7 +107,7 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> UpdateQuestion(uint questionId, [FromBody] CreateQuestionRequestDto requestDto, CancellationToken ct)
+    public async Task<IActionResult> UpdateQuestion(uint questionId, [FromBody] UpdateQuestionRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateQuestion), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await questionService.UpdateAsync(questionId, requestDto, ct);

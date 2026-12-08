@@ -35,7 +35,7 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
                 item.EnrolledAtUtc,
                 item.CompletedLessons,
                 TotalLessons = totalLessons,
-                ProgressPercent = totalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / totalLessons
+                ProgressPercent = Math.Round(totalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / totalLessons, 2)
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
@@ -49,7 +49,7 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
                 user.EnrolledAtUtc,
                 user.CompletedLessons,
                 user.TotalLessons,
-                Math.Round(user.ProgressPercent, 2)))
+                user.ProgressPercent))
         ];
         return (users, new Metadata(metadata, request));
     }

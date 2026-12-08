@@ -11,6 +11,8 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
 
     private HttpContext HttpContext => httpContextAccessor.HttpContext ?? throw new InvalidOperationException(Resources.ErrorHttpContextUnavailable);
 
+    private SameSiteMode RefreshCookieSameSiteMode => corsSettings.Value.AllowedOrigins.Length > 0 ? SameSiteMode.None : SameSiteMode.Strict;
+
     public string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
 
     public string? UserAgent {
@@ -44,13 +46,15 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
 
     public bool IsAllowedOrigin(bool requireOrigin = false)
     {
-        string secFetchSite = HttpContext.Request.Headers["Sec-Fetch-Site"].ToString();
-        if (string.Equals(secFetchSite, "cross-site", StringComparison.OrdinalIgnoreCase))
-            return false;
-
         string origin = HttpContext.Request.Headers.Origin.ToString();
         if (string.IsNullOrWhiteSpace(origin))
+        {
+            string secFetchSite = HttpContext.Request.Headers["Sec-Fetch-Site"].ToString();
+            if (string.Equals(secFetchSite, "cross-site", StringComparison.OrdinalIgnoreCase))
+                return false;
+
             return !requireOrigin;
+        }
 
         string requestOrigin = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}";
         return string.Equals(origin, requestOrigin, StringComparison.OrdinalIgnoreCase)
@@ -62,7 +66,7 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
         HttpContext.Response.Cookies.Append(RefreshCookieName, refreshToken, new CookieOptions {
             HttpOnly = true,
             Secure = true,
-            SameSite = SameSiteMode.Strict,
+            SameSite = RefreshCookieSameSiteMode,
             Path = RefreshCookiePath,
             MaxAge = TimeSpan.FromDays(jwtOptions.Value.RefreshTokenExpirationDays)
         });
@@ -73,7 +77,7 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
         HttpContext.Response.Cookies.Delete(RefreshCookieName, new CookieOptions {
             HttpOnly = true,
             Secure = true,
-            SameSite = SameSiteMode.Strict,
+            SameSite = RefreshCookieSameSiteMode,
             Path = RefreshCookiePath
         });
     }

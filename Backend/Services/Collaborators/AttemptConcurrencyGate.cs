@@ -1,5 +1,6 @@
 using System.Data;
 using Backend.Data;
+using Backend.Exceptions;
 using Backend.Services.Collaborators.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -64,7 +65,7 @@ public sealed class AttemptConcurrencyGate(IDbContextFactory<AppDbContext> dbCon
             long acquired = result is null or DBNull ? -1 : Convert.ToInt64(result);
 
             return acquired != 1
-                ? throw new TimeoutException($"Timed out waiting for distributed attempt lock '{lockName}'.")
+                ? throw ServiceException.Conflict(Resources.ErrorActiveAttempt)
                 : new Lease(this, key, entry, dbContext, lockName);
 
         }

@@ -83,14 +83,20 @@ public sealed class AdminService(AppDbContext db, ICurrentUser currentUser, ILog
         if (!Enum.IsDefined(role))
             throw ServiceException.BadRequest(Resources.ErrorInvalidUserRole);
 
+        var currentRole = await db.Users.Where(candidate => candidate.Id == userId)
+                              .Select(candidate => (UserRole?)candidate.Role)
+                              .FirstOrDefaultAsync(ct)
+                          ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        if (currentRole == role)
+            return;
+
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
         var user = await db.Users.Include(candidate => candidate.TeachingCourses)
                        .FirstOrDefaultAsync(candidate => candidate.Id == userId, ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
-        if (user.Role == role)
-            return;
 
         if (user.Role == UserRole.Admin && role != UserRole.Admin)
         {

@@ -23,7 +23,7 @@ public interface IRefreshTokenService {
 
     Task<bool> RevokeAllSessionsAsync(uint userId, string? clientIp, string reason, CancellationToken ct);
 
-    Task BlacklistAccessTokensAsync(IEnumerable<(string JwtId, DateTime CreatedAtUtc, DateTime? AccessTokenExpiresAtUtc)> tokens, CancellationToken ct) => Task.CompletedTask;
+    Task BlacklistAccessTokensAsync(IEnumerable<(string JwtId, DateTime CreatedAtUtc, DateTime? AccessTokenExpiresAtUtc)> tokens, CancellationToken ct);
 
     public sealed record RefreshTokenResult(
         RefreshTokenStatus Status,

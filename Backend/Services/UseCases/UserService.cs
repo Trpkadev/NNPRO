@@ -205,14 +205,14 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
-        if (await db.StoredFiles.AsNoTracking().AnyAsync(file => file.OwnerId == userId && file.DeletedAtUtc == null, ct))
-            throw ServiceException.Conflict(Resources.ErrorCannotDeleteUserWhoOwnsFile);
-
-        var targetUser = await db.Users.AsNoTracking()
-                             .Where(user => user.Id == userId)
+        var targetUser = await db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {userId} FOR UPDATE")
+                             .AsNoTracking()
                              .Select(user => new { user.Role })
                              .FirstOrDefaultAsync(ct)
                          ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        if (await db.StoredFiles.AsNoTracking().AnyAsync(file => file.OwnerId == userId && file.DeletedAtUtc == null, ct))
+            throw ServiceException.Conflict(Resources.ErrorCannotDeleteUserWhoOwnsFile);
 
         if (targetUser.Role == UserRole.Admin)
         {
