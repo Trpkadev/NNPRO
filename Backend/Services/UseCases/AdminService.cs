@@ -11,24 +11,70 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public class AdminService(AppDbContext db, ICurrentUser currentUser, ILogger<AdminService> logger, TimeProvider timeProvider, IUserService userService, IAdminSessionService adminSessionService) : IAdminService {
+public sealed class AdminService(AppDbContext db, ICurrentUser currentUser, ILogger<AdminService> logger, TimeProvider timeProvider, IUserService userService, IAdminSessionService adminSessionService) : IAdminService {
     public async Task<AdminUserDetailsDto> GetUserAsync(uint userId, CancellationToken ct)
     {
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var user = await db.Users.AsNoTracking()
-            .Where(candidate => candidate.Id == userId)
-            .Select(candidate => new AdminUserDetailsDto(
-                candidate.Id,
-                candidate.Username,
-                candidate.Email,
-                candidate.Role.ToString(),
-                candidate.Enrollments.Count,
-                candidate.LessonProgresses.Count(progress => progress.IsCompleted),
-                candidate.QuizAttempts.Count,
-                candidate.RefreshTokens.Count(token => token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)))
-            .FirstOrDefaultAsync(ct);
+                       .Where(candidate => candidate.Id == userId)
+                       .Select(candidate => new {
+                           candidate.Id,
+                           candidate.Username,
+                           candidate.Email,
+                           candidate.Role,
+                           EnrollmentCount = candidate.Enrollments.Count,
+                           LessonProgressCount = candidate.LessonProgresses.Count(progress => progress.IsCompleted),
+                           QuizAttemptCount = candidate.QuizAttempts.Count
+                       })
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
-        return user ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        var sessions = await db.RefreshTokens.AsNoTracking()
+            .Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
+            .OrderByDescending(token => token.CreatedAtUtc)
+            .Select(token => new AdminSessionResponseDto(
+                token.TokenFamilyId,
+                token.DeviceName,
+                token.UserAgent,
+                token.CreatedByIp,
+                token.CreatedAtUtc,
+                token.ExpiresAtUtc))
+            .ToArrayAsync(ct);
+
+        var rawEnrolledCourses = await db.Enrollments.AsNoTracking()
+            .Where(enrollment => enrollment.StudentId == userId)
+            .OrderBy(enrollment => enrollment.CourseId)
+            .Select(enrollment => new {
+                enrollment.CourseId,
+                enrollment.Course.Title,
+                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress =>
+                    progress.StudentId == userId
+                    && progress.IsCompleted
+                    && progress.Lesson.Section.CourseId == enrollment.CourseId),
+                TotalLessons = (uint)db.Lessons.Count(lesson => lesson.Section.CourseId == enrollment.CourseId)
+            })
+            .ToListAsync(ct);
+
+        AdminUserCourseSummaryDto[] enrolledCourses = [
+            .. rawEnrolledCourses.Select(course => new AdminUserCourseSummaryDto(
+                course.CourseId,
+                course.Title,
+                course.CompletedLessons,
+                course.TotalLessons,
+                course.TotalLessons == 0 ? 0m : Math.Round((decimal)course.CompletedLessons * 100 / course.TotalLessons, 2)))
+        ];
+
+        return new AdminUserDetailsDto(
+            user.Id,
+            user.Username,
+            user.Email,
+            user.Role.ToString(),
+            user.EnrollmentCount,
+            user.LessonProgressCount,
+            user.QuizAttemptCount,
+            sessions.Length,
+            sessions,
+            enrolledCourses);
     }
 
     public async Task UpdateUserRoleAsync(uint userId, UserRole role, string? adminIp, CancellationToken ct)

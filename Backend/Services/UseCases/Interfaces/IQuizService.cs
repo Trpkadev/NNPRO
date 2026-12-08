@@ -6,7 +6,7 @@ namespace Backend.Services.UseCases.Interfaces;
 public interface IQuizService {
     Task<QuizResponseDto> GetByIdAsync(uint quizId, CancellationToken ct);
 
-    Task<(QuestionResponseDto[] Questions, Metadata Metadata)> GetQuestionsAsync(uint quizId, RequestQuery requestQuery, CancellationToken ct);
+    Task<(QuestionWithOptionsResponseDto[] Questions, Metadata Metadata)> GetQuestionsAsync(uint quizId, RequestQuery requestQuery, CancellationToken ct);
 
     Task<uint> CreateAsync(CreateQuizRequestDto request, CancellationToken ct);
 
@@ -14,5 +14,5 @@ public interface IQuizService {
 
     Task DeleteAsync(uint quizId, CancellationToken ct);
 
-    Task<QuizResponseDto> GetForEditorAsync(uint quizId, CancellationToken ct);
+    Task<QuizEditorResponseDto> GetForEditorAsync(uint quizId, CancellationToken ct);
 }

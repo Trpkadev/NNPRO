@@ -11,21 +11,67 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<LessonService> logger, TimeProvider timeProvider, ICourseAuthorization courseAuthorization) : ILessonService {
+public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<LessonService> logger, TimeProvider timeProvider, ICourseAuthorization courseAuthorization) : ILessonService {
     public async Task<LessonResponseDto> GetByIdAsync(uint id, CancellationToken ct)
     {
         var data = await db.Lessons.AsNoTracking()
-                       .AsSplitQuery()
-                       .Where(l => l.Id == id)
-                       .Select(l => new {
-                           l.Section.CourseId,
-                           Dto = new LessonResponseDto(l.Id, l.Title, l.Content, l.VideoId, l.Attachments.OrderBy(x => x.Id).Select(x => x.Id).ToArray(), l.Order, l.SectionId)
+                       .Where(lesson => lesson.Id == id)
+                       .Select(lesson => new {
+                           lesson.Id,
+                           lesson.Title,
+                           lesson.Content,
+                           lesson.VideoId,
+                           lesson.Order,
+                           lesson.SectionId,
+                           SectionTitle = lesson.Section.Title,
+                           lesson.Section.CourseId,
+                           CourseTitle = lesson.Section.Course.Title
                        })
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
         await courseAuthorization.EnsureCanAccessAsync(data.CourseId, ct);
-        return data.Dto;
+
+        var attachments = await db.Lessons.AsNoTracking()
+            .Where(lesson => lesson.Id == id)
+            .SelectMany(lesson => lesson.Attachments)
+            .OrderBy(file => file.Id)
+            .Select(file => new AttachmentResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, id))
+            .ToArrayAsync(ct);
+
+        var progress = await db.StudentLessonProgresses.AsNoTracking()
+            .Where(candidate => candidate.StudentId == currentUser.Id && candidate.LessonId == id)
+            .Select(candidate => new { candidate.IsCompleted, candidate.CompletedAtUtc })
+            .FirstOrDefaultAsync(ct);
+
+        var orderedCourseLessons = await db.Lessons.AsNoTracking()
+            .Where(lesson => lesson.Section.CourseId == data.CourseId)
+            .OrderBy(lesson => lesson.Section.Order)
+            .ThenBy(lesson => lesson.Section.Id)
+            .ThenBy(lesson => lesson.Order)
+            .ThenBy(lesson => lesson.Id)
+            .Select(lesson => new LessonNeighborDto(lesson.Id, lesson.Title, lesson.SectionId))
+            .ToListAsync(ct);
+
+        int currentIndex = orderedCourseLessons.FindIndex(lesson => lesson.Id == id);
+        var previousLesson = currentIndex > 0 ? orderedCourseLessons[currentIndex - 1] : null;
+        var nextLesson = currentIndex >= 0 && currentIndex < orderedCourseLessons.Count - 1 ? orderedCourseLessons[currentIndex + 1] : null;
+
+        return new LessonResponseDto(
+            data.Id,
+            data.Title,
+            data.Content,
+            data.VideoId,
+            data.Order,
+            data.SectionId,
+            data.SectionTitle,
+            data.CourseId,
+            data.CourseTitle,
+            progress?.IsCompleted ?? false,
+            progress?.CompletedAtUtc,
+            attachments,
+            previousLesson,
+            nextLesson);
     }
 
     public async Task<(AttachmentResponseDto[] Attachments, Metadata Metadata)> GetAttachmentsAsync(uint lessonId, RequestQuery request, CancellationToken ct)

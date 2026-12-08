@@ -12,5 +12,5 @@ public interface IQuizAttemptService {
 
     Task<uint> StartAttemptAsync(StartAttemptRequestDto request, CancellationToken ct);
 
-    Task<QuizAttemptResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct);
+    Task<QuizAttemptDetailResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct);
 }

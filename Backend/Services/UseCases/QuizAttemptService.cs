@@ -25,6 +25,8 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                 attempt.Id,
                 attempt.QuizId,
                 StudentId = attempt.AttempterId,
+                StudentUsername = attempt.Attempter.Username,
+                StudentEmail = attempt.Attempter.Email,
                 attempt.StartedAtUtc,
                 attempt.SubmittedAtUtc,
                 attempt.ScorePercent,
@@ -34,7 +36,18 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        QuizAttemptResponseDto[] attempts = [.. rawAttempts.Select(attempt => new QuizAttemptResponseDto(attempt.Id, attempt.QuizId, attempt.StudentId, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed))];
+        QuizAttemptResponseDto[] attempts = [
+            .. rawAttempts.Select(attempt => new QuizAttemptResponseDto(
+                attempt.Id,
+                attempt.QuizId,
+                attempt.StudentId,
+                attempt.StudentUsername,
+                attempt.StudentEmail,
+                attempt.StartedAtUtc,
+                attempt.SubmittedAtUtc,
+                attempt.ScorePercent,
+                attempt.IsPassed))
+        ];
         return (attempts, new Metadata(metadata, request));
     }
 
@@ -53,7 +66,14 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        MyQuizAttemptResponseDto[] attempts = [.. rawAttempts.Select(attempt => new MyQuizAttemptResponseDto(attempt.Id, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed))];
+        MyQuizAttemptResponseDto[] attempts = [
+            .. rawAttempts.Select(attempt => new MyQuizAttemptResponseDto(
+                attempt.Id,
+                attempt.StartedAtUtc,
+                attempt.SubmittedAtUtc,
+                attempt.ScorePercent,
+                attempt.IsPassed))
+        ];
         if (metadata.TotalItems == 0 && !await db.Quizzes.AsNoTracking().AnyAsync(quiz => quiz.Id == quizId, ct))
             throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
@@ -67,7 +87,9 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                           .Select(candidate => new {
                               candidate.Id,
                               candidate.QuizId,
-                              candidate.AttempterId,
+                              QuizTitle = candidate.Quiz.Title,
+                              candidate.Quiz.PassingThresholdPercent,
+                              StudentId = candidate.AttempterId,
                               candidate.StartedAtUtc,
                               candidate.SubmittedAtUtc,
                               candidate.ScorePercent,
@@ -77,16 +99,69 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                           .FirstOrDefaultAsync(ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
-        if (attempt.AttempterId != currentUser.Id)
+        if (attempt.StudentId != currentUser.Id)
             await courseAuthorization.EnsureCanManageAsync(attempt.CourseId, ct);
 
-        var answers = (await db.AttempterAnswers.AsNoTracking()
-                .Where(candidate => candidate.QuizAttemptId == attemptId)
-                .Select(candidate => new { candidate.QuestionId, candidate.SelectedOptionIds })
-                .ToListAsync(ct))
-            .ToDictionary(answer => answer.QuestionId, answer => answer.SelectedOptionIds);
+        var questions = await db.Questions.AsNoTracking()
+            .AsSplitQuery()
+            .Where(question => question.QuizId == attempt.QuizId)
+            .OrderBy(question => question.Id)
+            .Include(question => question.AnswerOptions)
+            .ToListAsync(ct);
 
-        return new QuizAttemptDetailResponseDto(attempt.Id, attempt.QuizId, attempt.AttempterId, attempt.StartedAtUtc, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed, answers);
+        bool isSubmitted = attempt.SubmittedAtUtc.HasValue;
+
+        var answersByQuestionId = isSubmitted
+            ? (await db.AttempterAnswers.AsNoTracking()
+                .Where(candidate => candidate.QuizAttemptId == attemptId)
+                .Select(candidate => new {
+                    candidate.QuestionId,
+                    candidate.SelectedOptionIds,
+                    candidate.IsFullyCorrect,
+                    candidate.AwardedPoints
+                })
+                .ToListAsync(ct))
+            .ToDictionary(answer => answer.QuestionId)
+            : [];
+
+        var answerIdsByQuestionId = isSubmitted
+            ? questions.ToDictionary(question => question.Id, uint[]? (question) => answersByQuestionId.GetValueOrDefault(question.Id)?.SelectedOptionIds ?? [])
+            : [];
+
+        QuizAttemptQuestionResultDto[] questionResults = [
+            .. questions.Select(question => {
+                var answer = isSubmitted ? answersByQuestionId.GetValueOrDefault(question.Id) : null;
+                uint[]? selectedOptionIds = isSubmitted ? answer?.SelectedOptionIds ?? [] : null;
+
+                QuizAttemptOptionResponseDto[] options = [
+                    .. question.AnswerOptions.OrderBy(option => option.Id)
+                        .Select(option => new QuizAttemptOptionResponseDto(option.Id, option.Text, option.ImageId, isSubmitted ? option.IsCorrect : null, question.Id))
+                ];
+
+                return new QuizAttemptQuestionResultDto(
+                    question.Id,
+                    question.Text,
+                    question.ImageId,
+                    question.Type,
+                    question.Points,
+                    isSubmitted
+                        ? answer?.AwardedPoints ?? 0
+                        : (ushort)0, isSubmitted && (answer?.IsFullyCorrect ?? false), selectedOptionIds, options);
+            })
+        ];
+
+        return new QuizAttemptDetailResponseDto(
+            attempt.Id,
+            attempt.QuizId,
+            attempt.QuizTitle,
+            attempt.PassingThresholdPercent,
+            attempt.StudentId,
+            attempt.StartedAtUtc,
+            attempt.SubmittedAtUtc,
+            attempt.ScorePercent,
+            attempt.IsPassed,
+            answerIdsByQuestionId,
+            questionResults);
     }
 
     public async Task<uint> StartAttemptAsync(StartAttemptRequestDto request, CancellationToken ct)
@@ -157,7 +232,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         return attempt.Id;
     }
 
-    public async Task<QuizAttemptResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct)
+    public async Task<QuizAttemptDetailResponseDto> EndAttemptAsync(EndAttemptRequestDto request, CancellationToken ct)
     {
         var attemptMeta = await db.QuizAttempts.AsNoTracking()
                               .Where(attempt => attempt.Id == request.AttemptId && attempt.AttempterId == currentUser.Id)
@@ -170,6 +245,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                        .Where(candidate => candidate.Id == request.AttemptId && candidate.AttempterId == currentUser.Id)
                        .Select(candidate => new {
                            Attempt = candidate,
+                           QuizTitle = candidate.Quiz.Title,
                            candidate.Quiz.TimeLimitSeconds,
                            candidate.Quiz.PassingThresholdPercent
                        })
@@ -192,6 +268,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         var questions = await db.Questions.AsNoTracking()
             .AsSplitQuery()
             .Where(question => question.QuizId == attempt.QuizId)
+            .OrderBy(question => question.Id)
             .Include(question => question.AnswerOptions)
             .ToListAsync(ct);
 
@@ -242,7 +319,47 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         await transaction.CommitAsync(ct);
 
         logger.AttemptSubmitted(currentUser.Id, attempt.Id, attempt.QuizId, score.ScorePercent, score.IsPassed);
-        return new QuizAttemptResponseDto(attempt.Id, attempt.QuizId, attempt.AttempterId, attempt.StartedAtUtc, nowUtc, score.ScorePercent, score.IsPassed);
+
+        var answerIdsByQuestionId = questions.ToDictionary(question => question.Id, uint[]? (question) => score.Answers[question.Id].SelectedOptionIds);
+
+        QuizAttemptQuestionResultDto[] questionResults = [
+            .. questions.Select(question => {
+                var answer = score.Answers[question.Id];
+                QuizAttemptOptionResponseDto[] options = [
+                    .. question.AnswerOptions.OrderBy(option => option.Id)
+                        .Select(option => new QuizAttemptOptionResponseDto(
+                            option.Id,
+                            option.Text,
+                            option.ImageId,
+                            option.IsCorrect,
+                            question.Id))
+                ];
+
+                return new QuizAttemptQuestionResultDto(
+                    question.Id,
+                    question.Text,
+                    question.ImageId,
+                    question.Type,
+                    question.Points,
+                    answer.AwardedPoints,
+                    answer.IsFullyCorrect,
+                    answer.SelectedOptionIds,
+                    options);
+            })
+        ];
+
+        return new QuizAttemptDetailResponseDto(
+            attempt.Id,
+            attempt.QuizId,
+            data.QuizTitle,
+            data.PassingThresholdPercent,
+            attempt.AttempterId,
+            attempt.StartedAtUtc,
+            nowUtc,
+            score.ScorePercent,
+            score.IsPassed,
+            answerIdsByQuestionId,
+            questionResults);
     }
 
     private ServiceException? MapSubmissionException(QuizAttempt attempt, QuizSubmissionException exception) => exception.Error switch {

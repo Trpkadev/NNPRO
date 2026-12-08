@@ -5,7 +5,7 @@ namespace Backend.Models.DTOs.Request;
 public sealed record LoginRequestDto(
     [MinLength(3)] [MaxLength(32)] string? Username,
     [EmailAddress] [MaxLength(128)] string? Email,
-    [Required] string Password,
+    [Required] [MaxLength(256)] string Password,
     [MaxLength(100)] string? DeviceName = null) : IValidatableObject {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<FileStorageOptions> storageOptions, TimeProvider timeProvider, ILogger<FileService> logger) : IFileService {
+public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<FileStorageOptions> storageOptions, TimeProvider timeProvider, ILogger<FileService> logger) : IFileService {
 
     private static readonly Dictionary<string, SupportedFileFormat> SupportedFormats = new(StringComparer.OrdinalIgnoreCase) {
         ["image/jpeg"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg" }, h => h.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])),
@@ -38,7 +38,17 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
         string extension = Path.GetExtension(safeOriginalName);
         string normalizedContentType = NormalizeContentType(contentType);
 
-        if (!IsSupportedFile(content, normalizedContentType, extension))
+        if (string.IsNullOrWhiteSpace(extension)
+            || !SupportedFormats.TryGetValue(normalizedContentType, out var format)
+            || !format.Extensions.Contains(extension))
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
+
+        byte[] headerBuffer = new byte[12];
+        int headerBytesRead = await content.ReadAtLeastAsync(headerBuffer, headerBuffer.Length, false, ct);
+        if (headerBytesRead == 0)
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileEmpty);
+
+        if (!format.IsValidHeader(headerBuffer.AsSpan(0, headerBytesRead)))
             throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
 
         string rootPath = Path.GetFullPath(options.RootPath);
@@ -49,14 +59,13 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
 
         try
         {
-            await using (FileStream targetStream = new(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
-                await content.CopyToAsync(targetStream, ct);
+            long actualSizeBytes = await WriteWithLimitAsync(content, headerBuffer.AsMemory(0, headerBytesRead), fullPath, options.MaxFileSizeBytes, ct);
 
             StoredFile storedFile = new() {
                 FileName = safeOriginalName,
                 StoragePath = storageFileName,
                 ContentType = normalizedContentType,
-                SizeBytes = sizeBytes,
+                SizeBytes = actualSizeBytes,
                 OwnerId = currentUser.Id
             };
 
@@ -135,6 +144,29 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
         logger.StoredFileDeleted(currentUser.Id, fileId);
     }
 
+    private async static Task<long> WriteWithLimitAsync(Stream source, ReadOnlyMemory<byte> initialChunk, string fullPath, long maxBytes, CancellationToken ct)
+    {
+        await using FileStream targetStream = new(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+        await targetStream.WriteAsync(initialChunk, ct);
+        long totalWritten = initialChunk.Length;
+
+        if (totalWritten > maxBytes)
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
+
+        byte[] buffer = new byte[81920];
+        int bytesRead;
+        while ((bytesRead = await source.ReadAsync(buffer, ct)) > 0)
+        {
+            totalWritten += bytesRead;
+            if (totalWritten > maxBytes)
+                throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
+
+            await targetStream.WriteAsync(buffer.AsMemory(0, bytesRead), ct);
+        }
+
+        return totalWritten;
+    }
+
     private async Task<AuthorizedFileRecord> GetAuthorizedFileAsync(uint fileId, CancellationToken ct)
     {
         uint userId = currentUser.Id;
@@ -178,24 +210,6 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
 
         int semicolonIndex = contentType.IndexOf(';');
         return (semicolonIndex >= 0 ? contentType[..semicolonIndex] : contentType).Trim();
-    }
-
-    private static bool IsSupportedFile(Stream stream, string contentType, string extension)
-    {
-        if (string.IsNullOrWhiteSpace(extension))
-            return false;
-
-        if (!SupportedFormats.TryGetValue(contentType, out var format) || !format.Extensions.Contains(extension))
-            return false;
-
-        if (!stream.CanSeek)
-            return true;
-
-        Span<byte> buffer = stackalloc byte[12];
-        int bytesRead = stream.ReadAtLeast(buffer, buffer.Length, false);
-        stream.Position = 0;
-
-        return format.IsValidHeader(buffer[..bytesRead]);
     }
 
     private static string ResolveSafePath(string rootPath, string storagePath)

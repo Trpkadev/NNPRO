@@ -11,21 +11,42 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<QuestionService> logger, IAnswerShuffler answerShuffler, ICourseAuthorization courseAuthorization) : IQuestionService {
-    public async Task<QuestionResponseDto> GetByIdAsync(uint questionId, CancellationToken ct)
+public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<QuestionService> logger, IAnswerShuffler answerShuffler, ICourseAuthorization courseAuthorization) : IQuestionService {
+    public async Task<QuestionWithOptionsResponseDto> GetByIdAsync(uint questionId, CancellationToken ct)
     {
-        var result = await db.Questions.AsNoTracking()
-                         .Where(question => question.Id == questionId)
-                         .Select(question => new {
-                             Dto = new QuestionResponseDto(question.Id, question.Text, question.ImageId, question.Type, question.Points, question.QuizId),
-                             question.Quiz.Section.CourseId
-                         })
-                         .FirstOrDefaultAsync(ct)
-                     ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
+        var question = await db.Questions.AsNoTracking()
+                           .Where(candidate => candidate.Id == questionId)
+                           .Select(candidate => new {
+                               candidate.Id,
+                               candidate.Text,
+                               candidate.ImageId,
+                               candidate.Type,
+                               candidate.Points,
+                               candidate.QuizId,
+                               candidate.Quiz.Section.CourseId,
+                               candidate.Quiz.RandomizeAnswers
+                           })
+                           .FirstOrDefaultAsync(ct)
+                       ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
 
-        await courseAuthorization.EnsureCanAccessAsync(result.CourseId, ct);
+        await courseAuthorization.EnsureCanAccessAsync(question.CourseId, ct);
 
-        return result.Dto;
+        var options = await db.AnswerOptions.AsNoTracking()
+            .Where(option => option.QuestionId == questionId)
+            .OrderBy(option => option.Id)
+            .Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))
+            .ToArrayAsync(ct);
+
+        if (question.RandomizeAnswers)
+            answerShuffler.Shuffle(options);
+
+        return new QuestionWithOptionsResponseDto(question.Id,
+            question.Text,
+            question.ImageId,
+            question.Type,
+            question.Points,
+            question.QuizId,
+            options);
     }
 
     public async Task<(AnswerOptionResponseDto[] Options, Metadata metadata)> GetOptionsAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
@@ -83,6 +104,7 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task<uint> CreateAnswerOptionAsync(uint questionId, CreateAnswerOptionRequestDto request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
+        await EnsureQuestionHasNoSubmittedAnswersAsync(questionId, ct);
 
         if (request.ImageId is {} imageId)
             await EnsureValidImageFileAsync(imageId, Resources.ErrorAnswerOptionImageInvalidType, ct);
@@ -115,6 +137,8 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task UpdateAnswerOptionAsync(uint questionId, uint optionId, UpdateAnswerOptionRequestDto request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
+        await EnsureQuestionHasNoSubmittedAnswersAsync(questionId, ct);
+
         var option = await db.AnswerOptions.FirstOrDefaultAsync(candidate => candidate.Id == optionId && candidate.QuestionId == questionId, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
 
@@ -141,6 +165,8 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task DeleteAnswerOptionAsync(uint questionId, uint optionId, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
+        await EnsureQuestionHasNoSubmittedAnswersAsync(questionId, ct);
+
         int deleted = await db.AnswerOptions.Where(option => option.Id == optionId && option.QuestionId == questionId)
             .ExecuteDeleteAsync(ct);
         if (deleted == 0)
@@ -187,6 +213,8 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
 
         await courseAuthorization.EnsureCanManageAsync(courseId, ct);
 
+        await EnsureQuestionHasNoSubmittedAnswersAsync(questionId, ct);
+
         if (question.QuizId != request.QuizId)
             await courseAuthorization.EnsureQuizBelongsToCourseAsync(request.QuizId, courseId, ct);
 
@@ -209,15 +237,21 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task DeleteAsync(uint questionId, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
+
+        await EnsureQuestionHasNoSubmittedAnswersAsync(questionId, ct);
+
+        await db.Questions.Where(question => question.Id == questionId)
+            .ExecuteDeleteAsync(ct);
+        logger.QuestionDeleted(currentUser.Id, questionId);
+    }
+
+    private async Task EnsureQuestionHasNoSubmittedAnswersAsync(uint questionId, CancellationToken ct)
+    {
         if (await db.AttempterAnswers.AsNoTracking().AnyAsync(answer => answer.QuestionId == questionId, ct))
         {
             logger.QuestionDeletionBlocked(questionId, currentUser.Id);
             throw ServiceException.Conflict(Resources.ErrorQuestionHasSubmittedAnswers);
         }
-
-        await db.Questions.Where(question => question.Id == questionId)
-            .ExecuteDeleteAsync(ct);
-        logger.QuestionDeleted(currentUser.Id, questionId);
     }
 
     private async Task EnsureValidImageFileAsync(uint fileId, string invalidTypeError, CancellationToken ct)
