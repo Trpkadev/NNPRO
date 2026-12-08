@@ -1,9 +1,9 @@
 namespace Backend.Services.Collaborators.Interfaces;
 
 public interface IPasswordHasher {
-    string Hash(string password);
+    Task<string> HashAsync(string password, CancellationToken ct = default);
 
-    PasswordCheckResult Verify(string password, string passwordHash);
+    Task<PasswordCheckResult> VerifyAsync(string password, string passwordHash, CancellationToken ct = default);
 
     string HashPasswordForTimingEqualization();
 }

@@ -19,7 +19,7 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [EndpointDescription("Returns the full details of a course including its title and description.")]
     [ProducesResponseType<Wrapper<CourseDetailResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<CourseDetailResponseDto>> GetCourseById(uint id, CancellationToken cancellationToken) => Ok(await courseService.GetByIdAsync(id, cancellationToken));
+    public async Task<ActionResult<CourseDetailResponseDto>> GetCourseById(uint id, CancellationToken ct) => Ok(await courseService.GetByIdAsync(id, ct));
 
     [HttpGet]
     [RequiresPaging]
@@ -28,9 +28,9 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [EndpointDescription("Returns a list of courses including their details and assigned instructors.")]
     [ProducesResponseType<Wrapper<CourseResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<CourseResponseDto[]>> GetCourses([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<CourseResponseDto[]>> GetCourses([FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (courses, metadata) = await courseService.GetAsync(requestQuery, cancellationToken);
+        var (courses, metadata) = await courseService.GetAsync(requestQuery, ct);
         return Ok(courses, metadata);
     }
 
@@ -40,9 +40,9 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [EndpointSummary("Get course instructors")]
     [ProducesResponseType<Wrapper<CourseInstructorResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<CourseInstructorResponseDto[]>> GetCourseInstructors(uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<CourseInstructorResponseDto[]>> GetCourseInstructors(uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (instructors, metadata) = await courseService.GetInstructorsAsync(courseId, requestQuery, cancellationToken);
+        var (instructors, metadata) = await courseService.GetInstructorsAsync(courseId, requestQuery, ct);
         return Ok(instructors, metadata);
     }
 
@@ -52,9 +52,9 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [EndpointSummary("Get course sections")]
     [ProducesResponseType<Wrapper<SectionDetailResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SectionDetailResponseDto[]>> GetCourseSections(uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<SectionDetailResponseDto[]>> GetCourseSections(uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (sections, metadata) = await courseService.GetSectionsAsync(courseId, requestQuery, cancellationToken);
+        var (sections, metadata) = await courseService.GetSectionsAsync(courseId, requestQuery, ct);
         return Ok(sections, metadata);
     }
 
@@ -63,9 +63,9 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [RequiresPaging]
     [EndpointSummary("Get manageable courses")]
     [ProducesResponseType<Wrapper<CourseResponseDto[]>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<CourseResponseDto[]>> GetManageableCourses([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<CourseResponseDto[]>> GetManageableCourses([FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (courses, metadata) = await courseService.GetManageableCoursesAsync(requestQuery, cancellationToken);
+        var (courses, metadata) = await courseService.GetManageableCoursesAsync(requestQuery, ct);
         return Ok(courses, metadata);
     }
 
@@ -75,10 +75,10 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [EndpointDescription("Creates a new course and returns the created course id.")]
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<uint>> AddCourse([FromBody] CourseCreateRequestDto courseCreateRequestDto, CancellationToken cancellationToken)
+    public async Task<ActionResult<uint>> AddCourse([FromBody] CourseCreateRequestDto courseCreateRequestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(AddCourse), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint newCourseId = await courseService.CreateAsync(courseCreateRequestDto, cancellationToken);
+        uint newCourseId = await courseService.CreateAsync(courseCreateRequestDto, ct);
         return CreatedAtAction(nameof(GetCourseById), new { id = newCourseId }, newCourseId);
     }
 
@@ -88,10 +88,11 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [EndpointDescription("Removes a course from the system by its ID.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> RemoveCourse(uint id, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteCourse(uint id, CancellationToken ct)
     {
-        logger.EndpointInvoked(nameof(RemoveCourse), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await courseService.RemoveAsync(id, cancellationToken);
+        logger.EndpointInvoked(nameof(DeleteCourse), AuthenticatedUserId, HttpContext.TraceIdentifier);
+        await courseService.DeleteAsync(id, ct);
         return NoContent();
     }
 
@@ -102,10 +103,10 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateCourse(uint id, [FromBody] CourseUpdateRequestDto courseUpdateRequestDto, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdateCourse(uint id, [FromBody] CourseUpdateRequestDto courseUpdateRequestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateCourse), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await courseService.UpdateAsync(id, courseUpdateRequestDto, cancellationToken);
+        await courseService.UpdateAsync(id, courseUpdateRequestDto, ct);
         return NoContent();
     }
 
@@ -116,10 +117,10 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateCourseInstructors(uint id, [FromBody] CourseUpdateInstructorsRequestDto courseUpdateRequestDto, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdateCourseInstructors(uint id, [FromBody] CourseUpdateInstructorsRequestDto courseUpdateRequestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateCourseInstructors), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await courseService.UpdateInstructorsAsync(id, courseUpdateRequestDto, cancellationToken);
+        await courseService.UpdateInstructorsAsync(id, courseUpdateRequestDto, ct);
         return NoContent();
     }
 
@@ -130,9 +131,9 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [EndpointDescription("Returns a lightweight collection of courses for catalog or card display. Supports pagination, text search, description trimming, and sorting.")]
     [ProducesResponseType<Wrapper<CourseThumbnailResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<CourseThumbnailResponseDto[]>> GetCourseThumbnails([FromQuery] CourseThumbnailRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<ActionResult<CourseThumbnailResponseDto[]>> GetCourseThumbnails([FromQuery] CourseThumbnailRequestDto requestDto, CancellationToken ct)
     {
-        var (thumbnails, metadata) = await courseService.GetCourseThumbnailsAsync(requestDto, cancellationToken);
+        var (thumbnails, metadata) = await courseService.GetCourseThumbnailsAsync(requestDto, ct);
         return Ok(thumbnails, metadata);
     }
 }

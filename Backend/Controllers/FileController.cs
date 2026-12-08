@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Backend.Logging;
 using Backend.Models.DTOs.Response;
 using Backend.Services.UseCases.Interfaces;
@@ -18,11 +19,11 @@ public class FileController(IFileService fileService, ILogger<FileController> lo
     [EndpointDescription("Uploads a file and returns the created file id.")]
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<uint>> Upload(IFormFile file, CancellationToken cancellationToken)
+    public async Task<ActionResult<uint>> Upload([Required] IFormFile file, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(Upload), AuthenticatedUserId, HttpContext.TraceIdentifier);
         await using var stream = file.OpenReadStream();
-        uint newFileId = await fileService.UploadAsync(stream, file.FileName, file.ContentType, file.Length, cancellationToken);
+        uint newFileId = await fileService.UploadAsync(stream, file.FileName, file.ContentType, file.Length, ct);
         return CreatedAtAction(nameof(GetById), new { fileId = newFileId }, newFileId);
     }
 
@@ -32,7 +33,7 @@ public class FileController(IFileService fileService, ILogger<FileController> lo
     [EndpointDescription("Returns metadata of a stored file.")]
     [ProducesResponseType<Wrapper<FileResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<FileResponseDto>> GetById(uint fileId, CancellationToken cancellationToken) => Ok(await fileService.GetByIdAsync(fileId, cancellationToken));
+    public async Task<ActionResult<FileResponseDto>> GetById(uint fileId, CancellationToken ct) => Ok(await fileService.GetByIdAsync(fileId, ct));
 
     [HttpGet("{fileId:uint}/download")]
     [Authorize]
@@ -41,9 +42,9 @@ public class FileController(IFileService fileService, ILogger<FileController> lo
     [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status206PartialContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Download(uint fileId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Download(uint fileId, CancellationToken ct)
     {
-        var download = await fileService.OpenDownloadAsync(fileId, cancellationToken);
+        var download = await fileService.OpenDownloadAsync(fileId, ct);
         return File(download.Stream, download.ContentType, download.FileName, true);
     }
 
@@ -54,10 +55,10 @@ public class FileController(IFileService fileService, ILogger<FileController> lo
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Delete(uint fileId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(uint fileId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(Delete), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await fileService.DeleteAsync(fileId, cancellationToken);
+        await fileService.DeleteAsync(fileId, ct);
         return NoContent();
     }
 }

@@ -24,9 +24,9 @@ public class ApiResponseWrapperFilter(TimeProvider timeProvider) : IAsyncActionF
 
         var valueType = objectResult.Value.GetType();
         var wrapperType = typeof(Wrapper<>).MakeGenericType(valueType);
-        var metadata = CreateMetadata(stopwatch.ElapsedMilliseconds);
-        object wrappedValue = Activator.CreateInstance(wrapperType, objectResult.Value, metadata)
-                              ?? throw new InvalidOperationException(string.Format(Resources.ErrorResponseWrapperCreationFailed, valueType));
+        var metadata = CreateMetadata(timeProvider.GetUtcNow().UtcDateTime, stopwatch.ElapsedMilliseconds);
+
+        object wrappedValue = Activator.CreateInstance(wrapperType, objectResult.Value, metadata) ?? throw new InvalidOperationException(string.Format(Resources.ErrorResponseWrapperCreationFailed, valueType));
 
         executedContext.Result = new ObjectResult(wrappedValue) {
             ContentTypes = objectResult.ContentTypes,
@@ -35,5 +35,5 @@ public class ApiResponseWrapperFilter(TimeProvider timeProvider) : IAsyncActionF
         };
     }
 
-    private static Metadata CreateMetadata(long executionTimeMs) => new() { ServerInfo = new ServerMetadata { ExecutionTimeMs = executionTimeMs } };
+    private static Metadata CreateMetadata(DateTimeOffset timestamp, long executionTimeMs) => new() { ServerInfo = new ServerMetadata { Timestamp = timestamp, ExecutionTimeMs = executionTimeMs } };
 }

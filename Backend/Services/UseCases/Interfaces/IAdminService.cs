@@ -15,7 +15,7 @@ public interface IAdminService {
 
     Task RevokeAllSessionsAsync(uint userId, string? adminIp, CancellationToken ct);
 
-    Task UpdateAsync(uint userId, UpdateUserRequestDto request, CancellationToken ct);
+    Task UpdateAsync(uint userId, AdminUpdateUserRequestDto request, CancellationToken ct);
 
     Task DeleteAsync(uint userId, CancellationToken ct);
 }

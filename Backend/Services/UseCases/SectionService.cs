@@ -1,3 +1,4 @@
+using System.Data;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
@@ -49,7 +50,7 @@ public sealed class SectionService(AppDbContext db, ICurrentUser currentUser, IP
                 lesson.Order,
                 lesson.SectionId,
                 HasVideo = lesson.VideoId != null,
-                AttachmentsCount = lesson.Attachments.Count,
+                AttachmentsCount = lesson.Attachments.Count(file => file.DeletedAtUtc == null),
                 IsCompleted = db.StudentLessonProgresses.Any(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id && progress.IsCompleted),
                 CompletedAtUtc = db.StudentLessonProgresses.Where(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id)
                     .Select(progress => progress.CompletedAtUtc)
@@ -137,18 +138,15 @@ public sealed class SectionService(AppDbContext db, ICurrentUser currentUser, IP
         return section.Id;
     }
 
-    public async Task UpdateAsync(uint sectionId, CreateSectionRequestDto request, CancellationToken ct)
+    public async Task UpdateAsync(uint sectionId, UpdateSectionRequestDto request, CancellationToken ct)
     {
         var section = await db.Sections.FirstOrDefaultAsync(candidate => candidate.Id == sectionId, ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
         await courseAuthorization.EnsureCanManageAsync(section.CourseId, ct);
-        if (section.CourseId != request.CourseId)
-            await courseAuthorization.EnsureCanManageAsync(request.CourseId, ct);
 
         section.Title = request.Title;
         section.Order = request.Order;
-        section.CourseId = request.CourseId;
         await db.SaveChangesAsync(ct);
 
         logger.SectionUpdated(currentUser.Id, section.Id, section.CourseId);
@@ -156,6 +154,8 @@ public sealed class SectionService(AppDbContext db, ICurrentUser currentUser, IP
 
     public async Task DeleteAsync(uint sectionId, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
         var section = await db.Sections.AsNoTracking()
                           .Where(candidate => candidate.Id == sectionId)
                           .Select(candidate => new { candidate.Id, candidate.CourseId })
@@ -163,7 +163,12 @@ public sealed class SectionService(AppDbContext db, ICurrentUser currentUser, IP
                       ?? throw ServiceException.NotFound(Resources.ErrorSectionNotFound);
 
         await courseAuthorization.EnsureCanManageAsync(section.CourseId, ct);
+
+        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.Quiz.SectionId == sectionId, ct))
+            throw ServiceException.Conflict(Resources.ErrorSectionHasQuizAttempts);
+
         await db.Sections.Where(candidate => candidate.Id == sectionId).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
 
         logger.SectionDeleted(currentUser.Id, section.Id, section.CourseId);
     }

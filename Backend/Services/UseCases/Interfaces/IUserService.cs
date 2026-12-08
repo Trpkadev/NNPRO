@@ -14,7 +14,7 @@ public interface IUserService {
 
     Task UpdateAsync(UpdateUserRequestDto request, CancellationToken ct);
 
-    Task UpdateAsync(uint userId, UpdateUserRequestDto request, CancellationToken ct);
+    Task UpdateAsync(uint userId, AdminUpdateUserRequestDto request, CancellationToken ct);
 
     Task DeleteAsync(CancellationToken ct);
 

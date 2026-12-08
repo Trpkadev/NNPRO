@@ -202,6 +202,9 @@
   <data name="ErrorCourseEnrollmentRequiredForProgress" xml:space="preserve">
     <value>Pro zaznamenání postupu v lekci je vyžadován zápis do kurzu.</value>
   </data>
+  <data name="ErrorCourseHasQuizAttempts" xml:space="preserve">
+  <value>Kurz nelze smazat, protože obsahuje kvízy s pokusy studentů.</value>
+</data>
   <data name="ErrorCourseManagementForbidden" xml:space="preserve">
     <value>Nemáte oprávnění spravovat tento kurz.</value>
   </data>
@@ -229,6 +232,9 @@
   <data name="ErrorInvalidFilter" xml:space="preserve">
     <value>Parametr {0} je ve filtru neplatný.</value>
   </data>
+  <data name="ErrorInvalidPassword" xml:space="preserve">
+    <value>Zadané heslo není platné.</value>
+  </data>
   <data name="ErrorInvalidSort" xml:space="preserve">
     <value>Vlastnost řazení {0} je neplatná.</value>
   </data>
@@ -237,6 +243,9 @@
   </data>
   <data name="ErrorJwtSigningKeyTooShort" xml:space="preserve">
     <value>Podpisový klíč JWT musí mít alespoň 32 bajtů.</value>
+  </data>
+  <data name="ErrorLastAdminCannotBeRemoved" xml:space="preserve">
+    <value>Posledního administrátora v systému nelze smazat ani mu odebrat roli.</value>
   </data>
   <data name="ErrorLessonAttachmentDeleted" xml:space="preserve">
     <value>Příloha lekce byla odstraněna.</value>
@@ -316,14 +325,23 @@
   <data name="ErrorQuestionTypeInvalid" xml:space="preserve">
     <value>Typ otázky je neplatný.</value>
   </data>
+  <data name="ErrorQuizActiveAttemptRequired" xml:space="preserve">
+    <value>K zobrazení otázek kvízu je nutné nejprve zahájit pokus.</value>
+  </data>
   <data name="ErrorQuizAttemptNotFound" xml:space="preserve">
     <value>Pokus o splnění kvízu nebyl nalezen.</value>
   </data>
+  <data name="ErrorQuizHasAttempts" xml:space="preserve">
+  <value>Kvíz nelze smazat, protože již má pokusy studentů.</value>
+</data>
   <data name="ErrorQuizMaxAttemptsReached" xml:space="preserve">
     <value>Byl dosažen maximální počet pokusů pro tento kvíz.</value>
   </data>
   <data name="ErrorQuizNotFound" xml:space="preserve">
     <value>Kvíz nebyl nalezen.</value>
+  </data>
+  <data name="ErrorQuizNotReadyForAttempt" xml:space="preserve">
+    <value>Kvíz nemá správně nakonfigurované otázky nebo možnosti odpovědí.</value>
   </data>
   <data name="ErrorRedisConnectionStringMissing" xml:space="preserve">
     <value>Neexistuje connection string pro Redis.</value>
@@ -334,6 +352,12 @@
   <data name="ErrorResponseWrapperCreationFailed" xml:space="preserve">
     <value>Nepodařilo se vytvořit obálku odpovědi pro typ '{0}'.</value>
   </data>
+  <data name="ErrorSectionCourseChangeNotAllowed" xml:space="preserve">
+    <value>Sekci nelze přesunout do jiného kurzu.</value>
+  </data>
+  <data name="ErrorSectionHasQuizAttempts" xml:space="preserve">
+  <value>Sekci nelze smazat, protože obsahuje kvízy s pokusy studentů.</value>
+</data>
   <data name="ErrorSectionNotFound" xml:space="preserve">
     <value>Sekce nebyla nalezena.</value>
   </data>

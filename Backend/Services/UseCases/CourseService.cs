@@ -1,3 +1,4 @@
+using System.Data;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
@@ -24,13 +25,14 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
             case CourseAuthorizationResult.Allowed:
-
             case CourseAuthorizationResult.Forbidden:
                 break;
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(id), id, Resources.ErrorUnexpectedCourseAccessAuthorizationResult);
         }
+
+        bool hasAccess = authorization == CourseAuthorizationResult.Allowed;
 
         var course = await db.Courses.AsNoTracking()
                          .Where(candidate => candidate.Id == id)
@@ -45,8 +47,22 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         var instructors = await db.Users.AsNoTracking()
             .Where(instructor => instructor.TeachingCourses.Any(teachingCourse => teachingCourse.Id == id))
             .OrderBy(instructor => instructor.Id)
-            .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, instructor.Email))
+            .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, hasAccess ? instructor.Email : string.Empty))
             .ToArrayAsync(ct);
+
+        if (!hasAccess)
+        {
+            return new CourseDetailResponseDto(
+                course.Id,
+                course.Title,
+                course.Description,
+                false,
+                instructors,
+                [],
+                0,
+                0,
+                0m);
+        }
 
         var rawSections = await db.Sections.AsNoTracking()
             .Where(section => section.CourseId == id)
@@ -60,8 +76,9 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
             })
             .ToListAsync(ct);
 
-        var lessonsBySection = await LoadLessonSummariesBySectionAsync([.. rawSections.Select(section => section.Id)], ct);
-        var quizzesBySection = await LoadQuizSummariesBySectionAsync([.. rawSections.Select(section => section.Id)], ct);
+        uint[] sectionIds = [.. rawSections.Select(section => section.Id)];
+        var lessonsBySection = await LoadLessonSummariesBySectionAsync(sectionIds, ct);
+        var quizzesBySection = await LoadQuizSummariesBySectionAsync(sectionIds, ct);
 
         SectionDetailResponseDto[] sections = [
             .. rawSections.Select(section => {
@@ -89,7 +106,7 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
             course.Id,
             course.Title,
             course.Description,
-            authorization == CourseAuthorizationResult.Allowed,
+            true,
             instructors,
             sections,
             completedLessons,
@@ -145,9 +162,10 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         int maxLength = requestDto.MaxDescriptionLength ?? 0;
 
         var role = await db.Users.AsNoTracking()
-            .Where(user => user.Id == currentUser.Id)
-            .Select(user => (UserRole?)user.Role)
-            .FirstOrDefaultAsync(ct);
+                       .Where(user => user.Id == currentUser.Id)
+                       .Select(user => (UserRole?)user.Role)
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
         bool isAdmin = role == UserRole.Admin;
 
@@ -161,22 +179,19 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
 #pragma warning restore CA1845
                     : course.Description,
                 IsEnrolled = db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == course.Id),
-                HasAccess = isAdmin
-                            || role == UserRole.Instructor && course.Instructors.Any(instructor => instructor.Id == currentUser.Id)
-                            || db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == course.Id),
+                IsInstructor = role == UserRole.Instructor && course.Instructors.Any(instructor => instructor.Id == currentUser.Id),
                 TotalLessons = (uint)course.Sections.SelectMany(section => section.Lessons).Count(),
-                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress =>
-                    progress.StudentId == currentUser.Id
-                    && progress.IsCompleted
-                    && progress.Lesson.Section.CourseId == course.Id),
-                ProgressPercent = !course.Sections.SelectMany(section => section.Lessons).Any()
-                    ? 0m
-                    : (decimal)db.StudentLessonProgresses.Count(progress =>
-                          progress.StudentId == currentUser.Id
-                          && progress.IsCompleted
-                          && progress.Lesson.Section.CourseId == course.Id)
-                      * 100
-                      / course.Sections.SelectMany(section => section.Lessons).Count()
+                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.Section.CourseId == course.Id)
+            })
+            .Select(item => new {
+                item.Id,
+                item.Title,
+                item.ShortDescription,
+                item.IsEnrolled,
+                HasAccess = isAdmin || item.IsInstructor || item.IsEnrolled,
+                item.TotalLessons,
+                item.CompletedLessons,
+                ProgressPercent = item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons
             })
             .Filter(requestDto.Filters)
             .OrderByProperty(requestDto.Sorting)
@@ -185,16 +200,22 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         var instructorsByCourse = await LoadInstructorsByCourseAsync([.. rawCourses.Select(course => course.Id)], ct);
 
         CourseThumbnailResponseDto[] thumbnails = [
-            .. rawCourses.Select(course => new CourseThumbnailResponseDto(
-                course.Id,
-                course.Title,
-                course.ShortDescription,
-                course.HasAccess,
-                course.IsEnrolled,
-                instructorsByCourse.GetValueOrDefault(course.Id, []),
-                course.TotalLessons,
-                course.CompletedLessons,
-                Math.Round(course.ProgressPercent, 2)))
+            .. rawCourses.Select(course => {
+                var instructors = instructorsByCourse.GetValueOrDefault(course.Id, []);
+                if (!course.HasAccess)
+                    instructors = [.. instructors.Select(i => i with { Email = string.Empty })];
+
+                return new CourseThumbnailResponseDto(
+                    course.Id,
+                    course.Title,
+                    course.ShortDescription,
+                    course.HasAccess,
+                    course.IsEnrolled,
+                    instructors,
+                    course.TotalLessons,
+                    course.CompletedLessons,
+                    Math.Round(course.ProgressPercent, 2));
+            })
         ];
 
         return (thumbnails, new Metadata(paginationMetadata, requestDto));
@@ -222,7 +243,7 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
             var instructor = db.Users.Local.FirstOrDefault(u => u.Id == currentUser.Id);
             if (instructor is null)
             {
-                instructor = new User { Id = currentUser.Id };
+                instructor = new User { Id = currentUser.Id, Role = role };
                 db.Attach(instructor);
             }
 
@@ -236,10 +257,17 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         return course.Id;
     }
 
-    public async Task RemoveAsync(uint id, CancellationToken ct)
+    public async Task DeleteAsync(uint id, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageAsync(id, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.Quiz.Section.CourseId == id, ct))
+            throw ServiceException.Conflict(Resources.ErrorCourseHasQuizAttempts);
+
         await db.Courses.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
 
         logger.CourseDeleted(currentUser.Id, id);
     }
@@ -254,26 +282,26 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                      ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
         uint[] distinctInstructorIds = [.. requestDto.InstructorIds.Distinct()];
-        uint[] validInstructorIds = distinctInstructorIds.Length > 0
+        var validInstructors = distinctInstructorIds.Length > 0
             ? await db.Users.AsNoTracking()
                 .Where(x => distinctInstructorIds.Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
-                .Select(x => x.Id)
+                .Select(x => new { x.Id, x.Role })
                 .ToArrayAsync(ct)
             : [];
 
-        if (validInstructorIds.Length != distinctInstructorIds.Length)
+        if (validInstructors.Length != distinctInstructorIds.Length)
         {
             logger.InvalidCourseInstructorsUpdate(currentUser.Id, id);
             throw ServiceException.BadRequest(Resources.ErrorUserNotFound);
         }
 
         course.Instructors.Clear();
-        foreach (uint instructorId in validInstructorIds)
+        foreach (var validInstructor in validInstructors)
         {
-            var instructor = db.Users.Local.FirstOrDefault(u => u.Id == instructorId);
+            var instructor = db.Users.Local.FirstOrDefault(u => u.Id == validInstructor.Id);
             if (instructor is null)
             {
-                instructor = new User { Id = instructorId };
+                instructor = new User { Id = validInstructor.Id, Role = validInstructor.Role };
                 db.Attach(instructor);
             }
 
@@ -281,7 +309,7 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         }
 
         await db.SaveChangesAsync(ct);
-        logger.CourseInstructorsUpdated(currentUser.Id, id, validInstructorIds.Length);
+        logger.CourseInstructorsUpdated(currentUser.Id, id, validInstructors.Length);
     }
 
     public async Task UpdateAsync(uint id, CourseUpdateRequestDto requestDto, CancellationToken ct)
@@ -340,6 +368,8 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
 
     public async Task<(CourseInstructorResponseDto[] Instructors, Metadata Metadata)> GetInstructorsAsync(uint id, RequestQuery request, CancellationToken ct)
     {
+        await courseAuthorization.EnsureCanAccessAsync(id, ct);
+
         var (rawInstructors, metadata) = await db.Users.AsNoTracking()
             .Where(instructor => instructor.TeachingCourses.Any(course => course.Id == id))
             .Select(instructor => new {
@@ -350,9 +380,6 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
-
-        if (metadata.TotalItems == 0 && !await db.Courses.AsNoTracking().AnyAsync(course => course.Id == id, ct))
-            throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
         CourseInstructorResponseDto[] instructors = [
             .. rawInstructors.Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, instructor.Email))
@@ -429,7 +456,7 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 lesson.Order,
                 lesson.SectionId,
                 lesson.VideoId != null,
-                lesson.Attachments.Count,
+                lesson.Attachments.Count(file => file.DeletedAtUtc == null),
                 db.StudentLessonProgresses.Any(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id && progress.IsCompleted),
                 db.StudentLessonProgresses.Where(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id).Select(progress => progress.CompletedAtUtc).FirstOrDefault()))
             .ToListAsync(ct);

@@ -1,3 +1,4 @@
+using System.Data;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
@@ -82,19 +83,31 @@ public sealed class AdminService(AppDbContext db, ICurrentUser currentUser, ILog
         if (!Enum.IsDefined(role))
             throw ServiceException.BadRequest(Resources.ErrorInvalidUserRole);
 
-        var user = await db.Users.FirstOrDefaultAsync(candidate => candidate.Id == userId, ct)
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        var user = await db.Users.Include(candidate => candidate.TeachingCourses)
+                       .FirstOrDefaultAsync(candidate => candidate.Id == userId, ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
         if (user.Role == role)
             return;
 
+        if (user.Role == UserRole.Admin && role != UserRole.Admin)
+        {
+            bool hasAnotherAdmin = await db.Users.AsNoTracking()
+                .AnyAsync(candidate => candidate.Id != userId && candidate.Role == UserRole.Admin, ct);
+            if (!hasAnotherAdmin)
+                throw ServiceException.Conflict(Resources.ErrorLastAdminCannotBeRemoved);
+        }
+
+        if (role == UserRole.Student && user.TeachingCourses.Count > 0)
+            user.TeachingCourses.Clear();
+
         var oldRole = user.Role;
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         user.Role = role;
-        await db.RefreshTokens
-            .Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
+        await db.RefreshTokens.Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
             .ExecuteUpdateAsync(setters => setters
                     .SetProperty(token => token.RevokedAtUtc, nowUtc)
                     .SetProperty(token => token.RevokedByIp, adminIp)
@@ -108,11 +121,7 @@ public sealed class AdminService(AppDbContext db, ICurrentUser currentUser, ILog
         logger.UserRoleUpdated(currentUser.Id, userId, oldRole, role);
     }
 
-    public Task<(AdminSessionResponseDto[] Sessions, Metadata Metadata)> GetSessionsAsync(
-        uint userId,
-        RequestQuery query,
-        CancellationToken ct) =>
-        adminSessionService.GetSessionsAsync(userId, query, ct);
+    public Task<(AdminSessionResponseDto[] Sessions, Metadata Metadata)> GetSessionsAsync(uint userId, RequestQuery query, CancellationToken ct) => adminSessionService.GetSessionsAsync(userId, query, ct);
 
     public async Task RevokeSessionAsync(uint userId, Guid sessionId, string? adminIp, CancellationToken ct)
     {
@@ -131,7 +140,7 @@ public sealed class AdminService(AppDbContext db, ICurrentUser currentUser, ILog
         logger.AllUserSessionsRevoked(currentUser.Id, userId, adminIp);
     }
 
-    public Task UpdateAsync(uint userId, UpdateUserRequestDto request, CancellationToken ct) => userService.UpdateAsync(userId, request, ct);
+    public Task UpdateAsync(uint userId, AdminUpdateUserRequestDto request, CancellationToken ct) => userService.UpdateAsync(userId, request, ct);
 
     public Task DeleteAsync(uint userId, CancellationToken ct) => userService.DeleteAsync(userId, ct);
 }

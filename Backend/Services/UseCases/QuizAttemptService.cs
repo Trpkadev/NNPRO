@@ -53,6 +53,14 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
 
     public async Task<(MyQuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetMyAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct)
     {
+        uint courseId = await db.Quizzes.AsNoTracking()
+                            .Where(quiz => quiz.Id == quizId)
+                            .Select(quiz => (uint?)quiz.Section.CourseId)
+                            .FirstOrDefaultAsync(ct)
+                        ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
+
+        await courseAuthorization.EnsureCanAccessAsync(courseId, ct);
+
         var (rawAttempts, metadata) = await db.QuizAttempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId && attempt.AttempterId == currentUser.Id)
             .Select(attempt => new {
@@ -74,8 +82,6 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                 attempt.ScorePercent,
                 attempt.IsPassed))
         ];
-        if (metadata.TotalItems == 0 && !await db.Quizzes.AsNoTracking().AnyAsync(quiz => quiz.Id == quizId, ct))
-            throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
         return (attempts, new Metadata(metadata, request));
     }
@@ -102,6 +108,10 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         if (attempt.StudentId != currentUser.Id)
             await courseAuthorization.EnsureCanManageAsync(attempt.CourseId, ct);
 
+        bool isOwner = attempt.StudentId == currentUser.Id;
+        if (!isOwner)
+            await courseAuthorization.EnsureCanManageAsync(attempt.CourseId, ct);
+
         var questions = await db.Questions.AsNoTracking()
             .AsSplitQuery()
             .Where(question => question.QuizId == attempt.QuizId)
@@ -124,18 +134,25 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
             .ToDictionary(answer => answer.QuestionId)
             : [];
 
-        var answerIdsByQuestionId = isSubmitted
+        bool canRevealAnswerKeys = isSubmitted && (!isOwner || answersByQuestionId.Count > 0);
+
+        var answerIdsByQuestionId = canRevealAnswerKeys
             ? questions.ToDictionary(question => question.Id, uint[]? (question) => answersByQuestionId.GetValueOrDefault(question.Id)?.SelectedOptionIds ?? [])
             : [];
 
         QuizAttemptQuestionResultDto[] questionResults = [
             .. questions.Select(question => {
-                var answer = isSubmitted ? answersByQuestionId.GetValueOrDefault(question.Id) : null;
-                uint[]? selectedOptionIds = isSubmitted ? answer?.SelectedOptionIds ?? [] : null;
+                var answer = canRevealAnswerKeys ? answersByQuestionId.GetValueOrDefault(question.Id) : null;
+                uint[]? selectedOptionIds = canRevealAnswerKeys ? answer?.SelectedOptionIds ?? [] : null;
 
                 QuizAttemptOptionResponseDto[] options = [
                     .. question.AnswerOptions.OrderBy(option => option.Id)
-                        .Select(option => new QuizAttemptOptionResponseDto(option.Id, option.Text, option.ImageId, isSubmitted ? option.IsCorrect : null, question.Id))
+                        .Select(option => new QuizAttemptOptionResponseDto(
+                            option.Id,
+                            option.Text,
+                            option.ImageId,
+                            canRevealAnswerKeys ? option.IsCorrect : null,
+                            question.Id))
                 ];
 
                 return new QuizAttemptQuestionResultDto(
@@ -144,9 +161,10 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                     question.ImageId,
                     question.Type,
                     question.Points,
-                    isSubmitted
-                        ? answer?.AwardedPoints ?? 0
-                        : (ushort)0, isSubmitted && (answer?.IsFullyCorrect ?? false), selectedOptionIds, options);
+                    canRevealAnswerKeys ? answer?.AwardedPoints ?? 0 : (ushort)0,
+                    canRevealAnswerKeys && (answer?.IsFullyCorrect ?? false),
+                    selectedOptionIds,
+                    options);
             })
         ];
 
@@ -198,6 +216,17 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
             default:
                 throw ServiceException.Forbidden(Resources.ErrorInvalidUserRole);
         }
+
+        var quizQuestions = await db.Questions.AsNoTracking()
+            .Where(q => q.QuizId == startInfo.Id)
+            .Select(q => new {
+                q.Type,
+                Options = q.AnswerOptions.Select(o => new { o.Text, o.IsCorrect }).ToList()
+            })
+            .ToListAsync(ct);
+
+        if (quizQuestions.Count == 0 || quizQuestions.Any(q => !IsQuestionValidForAttempt(q.Type, q.Options.Select(o => (o.Text, o.IsCorrect)).ToList())))
+            throw ServiceException.Conflict(Resources.ErrorQuizNotReadyForAttempt);
 
         await using var attemptLock = await attemptConcurrencyGate.EnterAsync(currentUser.Id, startInfo.Id, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
@@ -253,10 +282,17 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                    ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
         var attempt = data.Attempt;
-        if (attempt.SubmittedAtUtc.HasValue)
-            throw ServiceException.Conflict(Resources.ErrorAttemptAlreadySubmitted);
-
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+
+        if (attempt.SubmittedAtUtc.HasValue)
+        {
+            if (!QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, data.TimeLimitSeconds, nowUtc, config.Value) || await db.AttempterAnswers.AsNoTracking().AnyAsync(answer => answer.QuizAttemptId == attempt.Id, ct))
+                throw ServiceException.Conflict(Resources.ErrorAttemptAlreadySubmitted);
+
+            logger.AttemptTimeLimitExceeded(attempt.Id, currentUser.Id, attempt.QuizId);
+            throw ServiceException.Forbidden(Resources.ErrorAttemptTimeLimitReached);
+        }
+
         if (QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, data.TimeLimitSeconds, nowUtc, config.Value))
         {
             QuizAttemptPolicy.CloseAsExpired(attempt, nowUtc);
@@ -369,8 +405,23 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         QuizSubmissionError.UnknownQuestion => SubmitLogAndBadRequest(attempt, "Contains unknown question ID", Resources.ErrorAnswersContainUnknownQuestion),
         QuizSubmissionError.DuplicateOption when exception.QuestionId.HasValue => QuestionLogAndBadRequest(attempt, exception.QuestionId.Value, "Duplicate option IDs", Resources.ErrorAnswersContainDuplicateOptions),
         QuizSubmissionError.OptionFromAnotherQuestion when exception.QuestionId.HasValue => QuestionLogAndBadRequest(attempt, exception.QuestionId.Value, "Option does not belong to question", Resources.ErrorAnswerOptionDoesNotBelongToQuestion),
+        QuizSubmissionError.SingleChoiceMaxOneOption when exception.QuestionId.HasValue => QuestionLogAndBadRequest(attempt, exception.QuestionId.Value, "Multiple options selected for single-choice question", Resources.ErrorAttempterAnswerSingleChoiceMaxOneOption),
         _ => null
     };
+
+    private static bool IsQuestionValidForAttempt(QuestionType type, IReadOnlyCollection<(string Text, bool IsCorrect)> options)
+    {
+        int correctCount = options.Count(o => o.IsCorrect);
+        return type switch {
+            QuestionType.SingleChoice => options.Count >= 2 && correctCount == 1,
+            QuestionType.MultipleChoice => options.Count >= 2 && correctCount >= 1,
+            QuestionType.TrueFalse => options.Count == 2
+                                      && correctCount == 1
+                                      && options.Any(o => string.Equals(o.Text.Trim(), "TRUE", StringComparison.OrdinalIgnoreCase))
+                                      && options.Any(o => string.Equals(o.Text.Trim(), "FALSE", StringComparison.OrdinalIgnoreCase)),
+            _ => false
+        };
+    }
 
     private void AddAttemptAnswers(uint attemptId, IEnumerable<Question> questions, QuizSubmissionScore score)
     {

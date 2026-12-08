@@ -5,7 +5,7 @@ namespace Backend.Models.DTOs.Request;
 public sealed record CreateQuizRequestDto(
     [Required] [MaxLength(128)] string Title,
     [Range(1, uint.MaxValue)] uint SectionId,
-    [Range(1, 100)] ushort? MaxAttempts,
+    [Range(1, ushort.MaxValue)] ushort? MaxAttempts,
     [Range(1, uint.MaxValue)] uint? TimeLimitSeconds,
     [Range(0, 100)] decimal PassingThresholdPercent,
     bool RandomizeQuestions,

@@ -23,7 +23,7 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
         User user = new() {
             Username = request.Username,
             Email = request.Email,
-            PasswordHash = passwordHasher.Hash(request.Password)
+            PasswordHash = await passwordHasher.HashAsync(request.Password, ct)
         };
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -70,14 +70,14 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
         var user = await userQuery.FirstOrDefaultAsync(ct);
 
         string passwordHash = user?.PasswordHash ?? passwordHasher.HashPasswordForTimingEqualization();
-        var passwordValid = passwordHasher.Verify(request.Password, passwordHash);
+        var passwordValid = await passwordHasher.VerifyAsync(request.Password, passwordHash, ct);
         if (user is null || passwordValid == PasswordCheckResult.Failed)
         {
             logger.LoginFailed(clientIp);
             return null;
         }
 
-        string? rehashedPassword = passwordValid == PasswordCheckResult.SuccessRehashNeeded ? passwordHasher.Hash(request.Password) : null;
+        string? rehashedPassword = passwordValid == PasswordCheckResult.SuccessRehashNeeded ? await passwordHasher.HashAsync(request.Password, ct) : null;
 
         var (response, refreshToken) = refreshTokenService.CreateTokenPair(user, clientIp, userAgent, request.DeviceName);
 

@@ -18,7 +18,7 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [EndpointSummary("Get quiz detail")]
     [ProducesResponseType<Wrapper<QuizResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuizResponseDto>> GetQuiz(uint quizId, CancellationToken cancellationToken) => Ok(await quizService.GetByIdAsync(quizId, cancellationToken));
+    public async Task<ActionResult<QuizResponseDto>> GetQuiz(uint quizId, CancellationToken ct) => Ok(await quizService.GetByIdAsync(quizId, ct));
 
     [HttpGet("{quizId:uint}/questions")]
     [Authorize]
@@ -27,9 +27,9 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [EndpointDescription("Returns the questions belonging to a quiz without answer keys.")]
     [ProducesResponseType<Wrapper<QuestionResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuestionResponseDto[]>> GetQuestions(uint quizId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<QuestionResponseDto[]>> GetQuestions(uint quizId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (questions, metadata) = await quizService.GetQuestionsAsync(quizId, requestQuery, cancellationToken);
+        var (questions, metadata) = await quizService.GetQuestionsAsync(quizId, requestQuery, ct);
         return Ok(questions, metadata);
     }
 
@@ -39,10 +39,10 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<uint>> CreateQuiz([FromBody] CreateQuizRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<ActionResult<uint>> CreateQuiz([FromBody] CreateQuizRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(CreateQuiz), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint newQuizId = await quizService.CreateAsync(requestDto, cancellationToken);
+        uint newQuizId = await quizService.CreateAsync(requestDto, ct);
         return CreatedAtAction(nameof(GetQuiz), new { quizId = newQuizId }, newQuizId);
     }
 
@@ -52,10 +52,11 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateQuiz(uint quizId, [FromBody] CreateQuizRequestDto requestDto, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateQuiz(uint quizId, [FromBody] CreateQuizRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateQuiz), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await quizService.UpdateAsync(quizId, requestDto, cancellationToken);
+        await quizService.UpdateAsync(quizId, requestDto, ct);
         return NoContent();
     }
 
@@ -64,10 +65,11 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [EndpointSummary("Delete a quiz")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteQuiz(uint quizId, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteQuiz(uint quizId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(DeleteQuiz), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await quizService.DeleteAsync(quizId, cancellationToken);
+        await quizService.DeleteAsync(quizId, ct);
         return NoContent();
     }
 
@@ -76,7 +78,7 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [EndpointSummary("Get quiz data for editor")]
     [ProducesResponseType<Wrapper<QuizEditorResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuizEditorResponseDto>> GetQuizEditor(uint quizId, CancellationToken cancellationToken) => Ok(await quizService.GetForEditorAsync(quizId, cancellationToken));
+    public async Task<ActionResult<QuizEditorResponseDto>> GetQuizEditor(uint quizId, CancellationToken ct) => Ok(await quizService.GetForEditorAsync(quizId, ct));
 
     [HttpGet("{quizId:uint}/attempts")]
     [Authorize(Roles = "Instructor,Admin")]
@@ -84,9 +86,9 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [EndpointSummary("Get all attempts for a quiz")]
     [ProducesResponseType<Wrapper<QuizAttemptResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuizAttemptResponseDto[]>> GetAttempts(uint quizId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<QuizAttemptResponseDto[]>> GetAttempts(uint quizId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (attempts, metadata) = await quizAttemptService.GetAttemptsAsync(quizId, requestQuery, cancellationToken);
+        var (attempts, metadata) = await quizAttemptService.GetAttemptsAsync(quizId, requestQuery, ct);
         return Ok(attempts, metadata);
     }
 
@@ -96,9 +98,9 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [EndpointSummary("Get my quiz attempts")]
     [ProducesResponseType<Wrapper<MyQuizAttemptResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<MyQuizAttemptResponseDto[]>> GetMyAttempts(uint quizId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<MyQuizAttemptResponseDto[]>> GetMyAttempts(uint quizId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (attempts, metadata) = await quizAttemptService.GetMyAttemptsAsync(quizId, requestQuery, cancellationToken);
+        var (attempts, metadata) = await quizAttemptService.GetMyAttemptsAsync(quizId, requestQuery, ct);
         return Ok(attempts, metadata);
     }
 
@@ -107,7 +109,7 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [EndpointSummary("Get specific quiz attempt")]
     [ProducesResponseType<Wrapper<QuizAttemptDetailResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuizAttemptDetailResponseDto>> GetAttempt(uint attemptId, CancellationToken cancellationToken) => Ok(await quizAttemptService.GetAttemptByAttemptIdAsync(attemptId, cancellationToken));
+    public async Task<ActionResult<QuizAttemptDetailResponseDto>> GetAttempt(uint attemptId, CancellationToken ct) => Ok(await quizAttemptService.GetAttemptByAttemptIdAsync(attemptId, ct));
 
     [HttpPost("attempt/start")]
     [Authorize]
@@ -116,10 +118,10 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<uint>> StartAttempt([FromBody] StartAttemptRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<ActionResult<uint>> StartAttempt([FromBody] StartAttemptRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(StartAttempt), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint newAttemptId = await quizAttemptService.StartAttemptAsync(requestDto, cancellationToken);
+        uint newAttemptId = await quizAttemptService.StartAttemptAsync(requestDto, ct);
         return CreatedAtAction(nameof(GetAttempt), new { attemptId = newAttemptId }, newAttemptId);
     }
 
@@ -131,9 +133,9 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<QuizAttemptDetailResponseDto>> EndAttempt([FromBody] EndAttemptRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<ActionResult<QuizAttemptDetailResponseDto>> EndAttempt([FromBody] EndAttemptRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(EndAttempt), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        return Ok(await quizAttemptService.EndAttemptAsync(requestDto, cancellationToken));
+        return Ok(await quizAttemptService.EndAttemptAsync(requestDto, ct));
     }
 }

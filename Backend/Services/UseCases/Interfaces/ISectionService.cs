@@ -12,7 +12,7 @@ public interface ISectionService {
 
     Task<uint> CreateAsync(CreateSectionRequestDto request, CancellationToken ct);
 
-    Task UpdateAsync(uint sectionId, CreateSectionRequestDto request, CancellationToken ct);
+    Task UpdateAsync(uint sectionId, UpdateSectionRequestDto request, CancellationToken ct);
 
     Task DeleteAsync(uint sectionId, CancellationToken ct);
 }

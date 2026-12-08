@@ -1,3 +1,5 @@
+using System.Data;
+using Backend.Configuration;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
@@ -8,10 +10,11 @@ using Backend.Models.Entities;
 using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, IPasswordHasher passwordHasher, IAuthHttpContext authCtx, ICourseAuthorization courseAuthorization) : IUserService {
+public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, IPasswordHasher passwordHasher, IAuthHttpContext authCtx, ICourseAuthorization courseAuthorization) : IUserService {
     public async Task<(UserCourseResponseDto[] Courses, Metadata Metadata)> GetMyCoursesAsync(RequestQuery request, CancellationToken ct)
     {
         var (rawCourses, metadata) = await db.Enrollments.AsNoTracking()
@@ -24,12 +27,15 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
                     progress.StudentId == currentUser.Id
                     && progress.IsCompleted
                     && progress.Lesson.Section.CourseId == enrollment.CourseId),
-                TotalLessons = (uint)db.Lessons.Count(lesson => lesson.Section.CourseId == enrollment.CourseId),
-                ProgressPercent = db.Lessons.Any(lesson => lesson.Section.CourseId == enrollment.CourseId)
-                    ? (decimal)db.StudentLessonProgresses.Count(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.Section.CourseId == enrollment.CourseId)
-                      * 100
-                      / db.Lessons.Count(lesson => lesson.Section.CourseId == enrollment.CourseId)
-                    : 0m
+                TotalLessons = (uint)db.Lessons.Count(lesson => lesson.Section.CourseId == enrollment.CourseId)
+            })
+            .Select(item => new {
+                item.Id,
+                item.Title,
+                item.ShortDescription,
+                item.CompletedLessons,
+                item.TotalLessons,
+                ProgressPercent = item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
@@ -52,24 +58,22 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
 
         var nextLessonByCourse = courseIds.Length == 0
             ? new Dictionary<uint, (uint Id, string Title)>()
-            : (await db.Lessons.AsNoTracking()
-                .Where(lesson => courseIds.Contains(lesson.Section.CourseId)
-                                 && !db.StudentLessonProgresses.Any(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.LessonId == lesson.Id))
-                .OrderBy(lesson => lesson.Section.Order)
-                .ThenBy(lesson => lesson.Section.Id)
-                .ThenBy(lesson => lesson.Order)
-                .ThenBy(lesson => lesson.Id)
-                .Select(lesson => new {
-                    lesson.Section.CourseId,
-                    lesson.Id,
-                    lesson.Title
+            : (await db.Courses.AsNoTracking()
+                .Where(course => courseIds.Contains(course.Id))
+                .Select(course => new {
+                    course.Id,
+                    NextLesson = db.Lessons.Where(lesson => lesson.Section.CourseId == course.Id
+                                                            && !db.StudentLessonProgresses.Any(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.LessonId == lesson.Id))
+                        .OrderBy(lesson => lesson.Section.Order)
+                        .ThenBy(lesson => lesson.Section.Id)
+                        .ThenBy(lesson => lesson.Order)
+                        .ThenBy(lesson => lesson.Id)
+                        .Select(lesson => new { lesson.Id, lesson.Title })
+                        .FirstOrDefault()
                 })
+                .Where(item => item.NextLesson != null)
                 .ToListAsync(ct))
-            .GroupBy(lesson => lesson.CourseId)
-            .ToDictionary(group => group.Key, group => {
-                var first = group.First();
-                return (first.Id, first.Title);
-            });
+            .ToDictionary(item => item.Id, item => (item.NextLesson!.Id, item.NextLesson.Title));
 
         UserCourseResponseDto[] courses = [
             .. rawCourses.Select(course => {
@@ -97,10 +101,11 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
+        bool isAdmin = role == UserRole.Admin;
         var query = db.Users.AsNoTracking();
 
-        if (role == UserRole.Instructor)
-            query = query.Where(user => user.Role != UserRole.Admin);
+        if (!isAdmin)
+            query = query.Where(user => user.Role == UserRole.Student && user.Enrollments.Any(enrollment => enrollment.Course.Instructors.Any(instructor => instructor.Id == currentUser.Id)));
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
@@ -111,7 +116,7 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
                 user.Email,
                 user.Role,
                 EnrollmentCount = user.Enrollments.Count,
-                ActiveSessionCount = user.RefreshTokens.Count(token => token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
+                ActiveSessionCount = isAdmin ? user.RefreshTokens.Count(token => token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc) : 0
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
@@ -192,16 +197,79 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
         return (files, new Metadata(metadata, request));
     }
 
-    public async Task UpdateAsync(uint userId, UpdateUserRequestDto request, CancellationToken ct)
+    public Task UpdateAsync(UpdateUserRequestDto request, CancellationToken ct) => UpdateInternalAsync(currentUser.Id, request.Username, request.Email, request.CurrentPassword, request.Password, ct);
+
+    public Task UpdateAsync(uint userId, AdminUpdateUserRequestDto request, CancellationToken ct) => UpdateInternalAsync(userId, request.Username, request.Email, null, request.Password, ct);
+
+    public async Task DeleteAsync(uint userId, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        if (await db.StoredFiles.AsNoTracking().AnyAsync(file => file.OwnerId == userId && file.DeletedAtUtc == null, ct))
+            throw ServiceException.Conflict(Resources.ErrorCannotDeleteUserWhoOwnsFile);
+
+        var targetUser = await db.Users.AsNoTracking()
+                             .Where(user => user.Id == userId)
+                             .Select(user => new { user.Role })
+                             .FirstOrDefaultAsync(ct)
+                         ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        if (targetUser.Role == UserRole.Admin)
+        {
+            bool hasAnotherAdmin = await db.Users.AsNoTracking()
+                .AnyAsync(user => user.Id != userId && user.Role == UserRole.Admin, ct);
+            if (!hasAnotherAdmin)
+                throw ServiceException.Conflict(Resources.ErrorLastAdminCannotBeRemoved);
+        }
+
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var accessTokenLifetime = TimeSpan.FromMinutes(jwtOptions.Value.AccessTokenExpirationMinutes);
+        var accessTokenCutoffUtc = nowUtc - accessTokenLifetime;
+
+        var activeAccessTokens = await db.RefreshTokens.AsNoTracking()
+            .Where(token => token.UserId == userId
+                            && (token.AccessTokenExpiresAtUtc > nowUtc
+                                || token.AccessTokenExpiresAtUtc == null && token.CreatedAtUtc > accessTokenCutoffUtc))
+            .Select(token => new { token.JwtId, token.CreatedAtUtc, token.AccessTokenExpiresAtUtc })
+            .ToListAsync(ct);
+
+        await db.StoredFiles.Where(file => file.OwnerId == userId && file.DeletedAtUtc != null)
+            .ExecuteDeleteAsync(ct);
+
+        int deleted = await db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync(ct);
+        if (deleted == 0)
+            throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        await transaction.CommitAsync(ct);
+
+        await refreshTokenService.BlacklistAccessTokensAsync(activeAccessTokens.Select(token => (token.JwtId, token.CreatedAtUtc, token.AccessTokenExpiresAtUtc)), ct);
+
+        if (userId == currentUser.Id)
+            authCtx.DeleteRefreshTokenCookie();
+
+        logger.UserDeleted(currentUser.Id, userId);
+    }
+
+    public Task DeleteAsync(CancellationToken ct) => DeleteAsync(currentUser.Id, ct);
+
+    private async Task UpdateInternalAsync(uint userId, string username, string email, string? currentPassword, string? newPassword, CancellationToken ct)
     {
         var state = await db.Users.AsNoTracking()
                         .Where(candidate => candidate.Id == userId)
                         .Select(candidate => new {
-                            UsernameTaken = db.Users.Any(other => other.Id != userId && other.Username == request.Username),
-                            EmailTaken = db.Users.Any(other => other.Id != userId && other.Email == request.Email)
+                            candidate.PasswordHash,
+                            UsernameTaken = db.Users.Any(other => other.Id != userId && other.Username == username),
+                            EmailTaken = db.Users.Any(other => other.Id != userId && other.Email == email)
                         })
                         .FirstOrDefaultAsync(ct)
                     ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        if (currentPassword is not null)
+        {
+            var currentPasswordCheck = await passwordHasher.VerifyAsync(currentPassword, state.PasswordHash, ct);
+            if (currentPasswordCheck == PasswordCheckResult.Failed)
+                throw ServiceException.BadRequest(Resources.ErrorInvalidPassword);
+        }
 
         if (state.UsernameTaken || state.EmailTaken)
         {
@@ -209,48 +277,47 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
             throw ServiceException.Conflict(Resources.ErrorUserIdentityAlreadyInUse);
         }
 
-        string passwordHash = passwordHasher.Hash(request.Password);
+        bool updatePassword = !string.IsNullOrWhiteSpace(newPassword);
+        string? passwordHash = updatePassword ? await passwordHasher.HashAsync(newPassword!, ct) : null;
+
         var user = db.Users.Local.FirstOrDefault(candidate => candidate.Id == userId);
         if (user is null)
         {
             user = new User {
                 Id = userId,
-                Username = request.Username,
-                Email = request.Email,
-                PasswordHash = passwordHash
+                Username = username,
+                Email = email,
+                PasswordHash = passwordHash ?? state.PasswordHash
             };
             var entry = db.Attach(user);
             entry.Property(u => u.Username).IsModified = true;
             entry.Property(u => u.Email).IsModified = true;
-            entry.Property(u => u.PasswordHash).IsModified = true;
+            if (updatePassword)
+                entry.Property(u => u.PasswordHash).IsModified = true;
         }
         else
         {
-            user.Username = request.Username;
-            user.Email = request.Email;
-            user.PasswordHash = passwordHash;
+            user.Username = username;
+            user.Email = email;
+            if (updatePassword)
+                user.PasswordHash = passwordHash!;
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            logger.UserIdentityConflict(userId, currentUser.Id);
+            throw ServiceException.Conflict(Resources.ErrorUserIdentityAlreadyInUse);
+        }
+
         await refreshTokenService.RevokeAllSessionsAsync(userId, authCtx.ClientIp, "User profile updated", ct);
+        if (userId == currentUser.Id)
+            authCtx.DeleteRefreshTokenCookie();
 
         logger.UserUpdated(currentUser.Id, userId);
     }
-
-    public Task UpdateAsync(UpdateUserRequestDto request, CancellationToken ct) => UpdateAsync(currentUser.Id, request, ct);
-
-    public async Task DeleteAsync(uint userId, CancellationToken ct)
-    {
-        if (await db.StoredFiles.IgnoreQueryFilters().AsNoTracking().AnyAsync(file => file.OwnerId == userId, ct))
-            throw ServiceException.Conflict(Resources.ErrorCannotDeleteUserWhoOwnsFile);
-
-        if (!await refreshTokenService.RevokeAllSessionsAsync(userId, authCtx.ClientIp, "User account deleted", ct))
-            throw ServiceException.NotFound(Resources.ErrorUserNotFound);
-
-        await db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync(ct);
-
-        logger.UserDeleted(currentUser.Id, userId);
-    }
-
-    public Task DeleteAsync(CancellationToken ct) => DeleteAsync(currentUser.Id, ct);
 }

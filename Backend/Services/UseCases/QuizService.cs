@@ -1,3 +1,5 @@
+using System.Data;
+using Backend.Configuration;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
@@ -5,22 +7,32 @@ using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
+using Backend.Services.Collaborators;
 using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IAnswerShuffler answerShuffler, ILogger<QuizService> logger, ICourseAuthorization courseAuthorization) : IQuizService {
+public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IOptions<Config> config, TimeProvider timeProvider, ILogger<QuizService> logger, ICourseAuthorization courseAuthorization) : IQuizService {
     public async Task<(QuestionWithOptionsResponseDto[] Questions, Metadata Metadata)> GetQuestionsAsync(uint quizId, RequestQuery requestQuery, CancellationToken ct)
     {
         var quizInfo = await db.Quizzes.AsNoTracking()
                            .Where(quiz => quiz.Id == quizId)
-                           .Select(quiz => new { quiz.Section.CourseId, quiz.RandomizeQuestions, quiz.RandomizeAnswers })
+                           .Select(quiz => new { quiz.Section.CourseId, quiz.TimeLimitSeconds, quiz.RandomizeQuestions, quiz.RandomizeAnswers })
                            .FirstOrDefaultAsync(ct)
                        ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await courseAuthorization.EnsureCanAccessAsync(quizInfo.CourseId, ct);
+        var manageAuth = await courseAuthorization.CheckManageAsync(quizInfo.CourseId, ct);
+        uint? activeAttemptId = null;
+        if (manageAuth != CourseAuthorizationResult.Allowed)
+        {
+            await courseAuthorization.EnsureCanAccessAsync(quizInfo.CourseId, ct);
+            activeAttemptId = await GetActiveAttemptIdAsync(quizId, quizInfo.TimeLimitSeconds, ct)
+                              ?? throw ServiceException.Forbidden(Resources.ErrorQuizActiveAttemptRequired);
+        }
+
         var query = db.Questions.AsNoTracking()
             .Where(question => question.QuizId == quizId)
             .Select(question => new {
@@ -33,9 +45,14 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
             })
             .Filter(requestQuery.Filters);
 
-        query = quizInfo.RandomizeQuestions && string.IsNullOrWhiteSpace(requestQuery.SortBy)
-            ? query.OrderBy(question => (question.Id * 2654435761L ^ currentUser.Id) % 2147483647L)
-            : query.OrderByProperty(requestQuery.Sorting);
+        uint shuffleKey = activeAttemptId ?? currentUser.Id;
+        if (quizInfo.RandomizeQuestions && string.IsNullOrWhiteSpace(requestQuery.SortBy))
+        {
+            long questionSeed = (shuffleKey * 1103515245L + 12345L) % 2147483647L;
+            query = query.OrderBy(question => ((question.Id % 2147483647L) * 2654435761L + questionSeed) % 2147483647L);
+        }
+        else
+            query = query.OrderByProperty(requestQuery.Sorting);
 
         var (rawQuestions, metadata) = await query.ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
@@ -49,10 +66,11 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
                 .ToListAsync(ct))
             .GroupBy(option => option.QuestionId)
             .ToDictionary(group => group.Key, group => {
-                var items = group.ToArray();
-                if (quizInfo.RandomizeAnswers)
-                    answerShuffler.Shuffle(items);
-                return items;
+                if (!quizInfo.RandomizeAnswers)
+                    return [.. group];
+
+                long optionSeed = (shuffleKey * 1103515245L + group.Key * 22695477L + 12345L) % 2147483647L;
+                return group.OrderBy(option => ((option.Id % 2147483647L) * 2654435761L + optionSeed) % 2147483647L).ToArray();
             });
 
         QuestionWithOptionsResponseDto[] questions = [
@@ -88,6 +106,8 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
 
     public async Task UpdateAsync(uint quizId, CreateQuizRequestDto request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
         var data = await db.Quizzes.Where(candidate => candidate.Id == quizId)
                        .Select(candidate => new {
                            Quiz = candidate,
@@ -97,6 +117,11 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
                    ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
         await courseAuthorization.EnsureCanManageAsync(data.CourseId, ct);
+        await EnsureQuizHasNoActiveAttemptsAsync(quizId, ct);
+
+        if (data.Quiz.PassingThresholdPercent != request.PassingThresholdPercent
+            && await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.QuizId == quizId && attempt.SubmittedAtUtc != null, ct))
+            throw ServiceException.Conflict(Resources.ErrorQuizHasAttempts);
 
         if (data.Quiz.SectionId != request.SectionId)
             await courseAuthorization.EnsureSectionBelongsToCourseAsync(request.SectionId, data.CourseId, ct);
@@ -109,13 +134,23 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
         data.Quiz.RandomizeQuestions = request.RandomizeQuestions;
         data.Quiz.RandomizeAnswers = request.RandomizeAnswers;
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
         logger.QuizUpdated(currentUser.Id, data.Quiz.Id, data.Quiz.SectionId);
     }
 
     public async Task DeleteAsync(uint quizId, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuizAsync(quizId, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.QuizId == quizId, ct))
+            throw ServiceException.Conflict(Resources.ErrorQuizHasAttempts);
+
         await db.Quizzes.Where(quiz => quiz.Id == quizId).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
+
         logger.QuizDeleted(currentUser.Id, quizId);
     }
 
@@ -210,50 +245,64 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
-        await courseAuthorization.EnsureCanAccessAsync(quiz.CourseId, ct);
+        bool canManage = await courseAuthorization.CheckManageAsync(quiz.CourseId, ct) == CourseAuthorizationResult.Allowed;
+        if (!canManage)
+            await courseAuthorization.EnsureCanAccessAsync(quiz.CourseId, ct);
 
-        var questionQuery = db.Questions.AsNoTracking()
-            .Where(question => question.QuizId == quizId)
-            .Select(question => new {
-                question.Id,
-                question.Text,
-                question.ImageId,
-                question.Type,
-                question.Points,
-                question.QuizId
-            });
+        uint? activeAttemptId = canManage ? null : await GetActiveAttemptIdAsync(quizId, quiz.TimeLimitSeconds, ct);
+        bool canViewQuestions = canManage || activeAttemptId.HasValue;
 
-        var rawQuestions = await (quiz.RandomizeQuestions
-                ? questionQuery.OrderBy(question => (question.Id * 2654435761L ^ currentUser.Id) % 2147483647L)
-                : questionQuery.OrderBy(question => question.Id))
-            .ToListAsync(ct);
+        QuestionWithOptionsResponseDto[] questions = [];
+        if (canViewQuestions)
+        {
+            var rawQuestions = await db.Questions.AsNoTracking()
+                .Where(question => question.QuizId == quizId)
+                .OrderBy(question => question.Id)
+                .Select(question => new {
+                    question.Id,
+                    question.Text,
+                    question.ImageId,
+                    question.Type,
+                    question.Points,
+                    question.QuizId
+                })
+                .ToListAsync(ct);
 
-        uint[] questionIds = [.. rawQuestions.Select(question => question.Id)];
-        var optionsByQuestion = questionIds.Length == 0
-            ? new Dictionary<uint, AnswerOptionResponseDto[]>()
-            : (await db.AnswerOptions.AsNoTracking()
-                .Where(option => questionIds.Contains(option.QuestionId))
-                .OrderBy(option => option.Id)
-                .Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))
-                .ToListAsync(ct))
-            .GroupBy(option => option.QuestionId)
-            .ToDictionary(group => group.Key, group => {
-                var items = group.ToArray();
-                if (quiz.RandomizeAnswers)
-                    answerShuffler.Shuffle(items);
-                return items;
-            });
+            uint shuffleKey = activeAttemptId ?? currentUser.Id;
+            if (quiz.RandomizeQuestions)
+            {
+                long questionSeed = (shuffleKey * 1103515245L + 12345L) % 2147483647L;
+                rawQuestions = [.. rawQuestions.OrderBy(question => ((question.Id % 2147483647L) * 2654435761L + questionSeed) % 2147483647L)];
+            }
 
-        QuestionWithOptionsResponseDto[] questions = [
-            .. rawQuestions.Select(question => new QuestionWithOptionsResponseDto(
-                question.Id,
-                question.Text,
-                question.ImageId,
-                question.Type,
-                question.Points,
-                question.QuizId,
-                optionsByQuestion.GetValueOrDefault(question.Id, [])))
-        ];
+            uint[] questionIds = [.. rawQuestions.Select(question => question.Id)];
+            var optionsByQuestion = questionIds.Length == 0
+                ? new Dictionary<uint, AnswerOptionResponseDto[]>()
+                : (await db.AnswerOptions.AsNoTracking()
+                    .Where(option => questionIds.Contains(option.QuestionId))
+                    .OrderBy(option => option.Id)
+                    .Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))
+                    .ToListAsync(ct))
+                .GroupBy(option => option.QuestionId)
+                .ToDictionary(group => group.Key, group => {
+                    if (!quiz.RandomizeAnswers)
+                        return [.. group];
+
+                    long optionSeed = (shuffleKey * 1103515245L + group.Key * 22695477L + 12345L) % 2147483647L;
+                    return group.OrderBy(option => ((option.Id % 2147483647L) * 2654435761L + optionSeed) % 2147483647L).ToArray();
+                });
+
+            questions = [
+                .. rawQuestions.Select(question => new QuestionWithOptionsResponseDto(
+                    question.Id,
+                    question.Text,
+                    question.ImageId,
+                    question.Type,
+                    question.Points,
+                    question.QuizId,
+                    optionsByQuestion.GetValueOrDefault(question.Id, [])))
+            ];
+        }
 
         var myAttempts = await db.QuizAttempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId && attempt.AttempterId == currentUser.Id)
@@ -279,5 +328,29 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
             quiz.CourseId,
             questions,
             myAttempts);
+    }
+
+    private async Task EnsureQuizHasNoActiveAttemptsAsync(uint quizId, CancellationToken ct)
+    {
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var openAttempts = await db.QuizAttempts.AsNoTracking()
+            .Where(attempt => attempt.QuizId == quizId && attempt.SubmittedAtUtc == null)
+            .Select(attempt => new { attempt.StartedAtUtc, attempt.Quiz.TimeLimitSeconds })
+            .ToArrayAsync(ct);
+
+        if (openAttempts.Any(attempt => !QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, attempt.TimeLimitSeconds, nowUtc, config.Value)))
+            throw ServiceException.Conflict(Resources.ErrorActiveAttempt);
+    }
+
+    private async Task<uint?> GetActiveAttemptIdAsync(uint quizId, uint? timeLimitSeconds, CancellationToken ct)
+    {
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var openAttempts = await db.QuizAttempts.AsNoTracking()
+            .Where(attempt => attempt.QuizId == quizId && attempt.AttempterId == currentUser.Id && attempt.SubmittedAtUtc == null)
+            .OrderByDescending(attempt => attempt.Id)
+            .Select(attempt => new { attempt.Id, attempt.StartedAtUtc })
+            .ToArrayAsync(ct);
+
+        return openAttempts.FirstOrDefault(attempt => !QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, timeLimitSeconds, nowUtc, config.Value))?.Id;
     }
 }

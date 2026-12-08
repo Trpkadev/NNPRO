@@ -26,16 +26,16 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
                 enrollment.Student.Username,
                 enrollment.Student.Email,
                 enrollment.EnrolledAtUtc,
-                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == enrollment.StudentId && progress.IsCompleted && progress.Lesson.Section.CourseId == id),
+                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == enrollment.StudentId && progress.IsCompleted && progress.Lesson.Section.CourseId == id)
+            })
+            .Select(item => new {
+                item.Id,
+                item.Username,
+                item.Email,
+                item.EnrolledAtUtc,
+                item.CompletedLessons,
                 TotalLessons = totalLessons,
-                ProgressPercent = totalLessons == 0
-                    ? 0m
-                    : (decimal)db.StudentLessonProgresses.Count(progress =>
-                          progress.StudentId == enrollment.StudentId
-                          && progress.IsCompleted
-                          && progress.Lesson.Section.CourseId == id)
-                      * 100
-                      / totalLessons
+                ProgressPercent = totalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / totalLessons
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)

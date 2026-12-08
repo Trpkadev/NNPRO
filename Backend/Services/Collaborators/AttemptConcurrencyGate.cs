@@ -71,10 +71,50 @@ public sealed class AttemptConcurrencyGate(IDbContextFactory<AppDbContext> dbCon
         catch
         {
             if (dbContext is not null)
+            {
+                await ReleaseMySqlLockAsync(dbContext, lockName);
                 await dbContext.DisposeAsync();
+            }
 
             ReleaseLocalEntry(key, entry, true);
             throw;
+        }
+    }
+
+    private async static Task ReleaseMySqlLockAsync(AppDbContext dbContext, string lockName)
+    {
+        try
+        {
+            var connection = dbContext.Database.GetDbConnection();
+            if (connection.State == ConnectionState.Open)
+            {
+                using var releaseCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await using var command = connection.CreateCommand();
+                command.CommandText = "SELECT RELEASE_LOCK(@lockName);";
+
+                var nameParam = command.CreateParameter();
+                nameParam.ParameterName = "@lockName";
+                nameParam.Value = lockName;
+                command.Parameters.Add(nameParam);
+
+                object? result = await command.ExecuteScalarAsync(releaseCts.Token);
+                long released = result is null or DBNull ? -1 : Convert.ToInt64(result);
+                if (released == 1)
+                    return;
+            }
+        }
+        catch
+        {
+            // Fall through to closing the connection so the session lock cannot leak via pooling.
+        }
+
+        try
+        {
+            await dbContext.Database.CloseConnectionAsync();
+        }
+        catch
+        {
+            // Ignore close errors; disposal will clean up.
         }
     }
 
@@ -113,23 +153,7 @@ public sealed class AttemptConcurrencyGate(IDbContextFactory<AppDbContext> dbCon
 
             try
             {
-                var connection = dbContext.Database.GetDbConnection();
-                if (connection.State == ConnectionState.Open)
-                {
-                    await using var command = connection.CreateCommand();
-                    command.CommandText = "SELECT RELEASE_LOCK(@lockName);";
-
-                    var nameParam = command.CreateParameter();
-                    nameParam.ParameterName = "@lockName";
-                    nameParam.Value = lockName;
-                    command.Parameters.Add(nameParam);
-
-                    await command.ExecuteScalarAsync(CancellationToken.None);
-                }
-            }
-            catch
-            {
-                // If RELEASE_LOCK fails, DisposeAsync closes connection and MariaDB unlocks the lock on its own.
+                await ReleaseMySqlLockAsync(dbContext, lockName);
             }
             finally
             {

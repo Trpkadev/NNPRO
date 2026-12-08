@@ -9,10 +9,13 @@ using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using static Backend.Services.UseCases.Interfaces.IRefreshTokenService;
 
 namespace Backend.Services.UseCases;
 
 public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenService> logger, IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider, ITokenBlacklistService tokenBlacklistService, IJwtTokenGenerator jwtTokenGenerator, IRefreshTokenHasher refreshTokenHasher) : IRefreshTokenService {
+    private static readonly TimeSpan ConcurrentRotationGraceWindow = TimeSpan.FromSeconds(5);
+
     public (AuthResponseDto Response, RefreshToken RefreshToken) CreateTokenPair(User user, string? clientIp, string? userAgent, string? deviceName)
     {
         string refreshTokenValue = jwtTokenGenerator.GenerateRefreshToken();
@@ -37,12 +40,12 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         return (new AuthResponseDto(accessToken, refreshTokenValue, expiresAtUtc, userDto), refreshToken);
     }
 
-    public async Task<AuthResponseDto?> RefreshAsync(RefreshTokenRequestDto request, string? clientIp, CancellationToken ct)
+    public async Task<RefreshTokenResult> RefreshAsync(RefreshTokenRequestDto request, string? clientIp, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.RefreshToken))
         {
             logger.InvalidRefreshToken(clientIp);
-            return null;
+            return new RefreshTokenResult(RefreshTokenStatus.InvalidOrExpired);
         }
 
         string presentedTokenHash = refreshTokenHasher.Hash(request.RefreshToken);
@@ -62,7 +65,7 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         if (currentToken is null)
         {
             logger.InvalidRefreshToken(clientIp);
-            return null;
+            return new RefreshTokenResult(RefreshTokenStatus.InvalidOrExpired);
         }
 
         string newRefreshTokenValue = jwtTokenGenerator.GenerateRefreshToken();
@@ -99,7 +102,7 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
             await transaction.RollbackAsync(ct);
             await BlacklistAccessTokensAsync([(currentToken.JwtId, currentToken.CreatedAtUtc, currentToken.AccessTokenExpiresAtUtc)], ct);
             logger.InvalidRefreshToken(clientIp);
-            return null;
+            return new RefreshTokenResult(RefreshTokenStatus.InvalidOrExpired);
         }
 
         (string accessToken, string newJwtId, var expiresAtUtc) = jwtTokenGenerator.GenerateAccessToken(user);
@@ -119,11 +122,10 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        await BlacklistAccessTokensAsync([(currentToken.JwtId, currentToken.CreatedAtUtc, currentToken.AccessTokenExpiresAtUtc)], ct);
 
         logger.TokenRefreshed(user.Id, clientIp, currentToken.TokenFamilyId);
         AuthUserDto userDto = new(user.Id, user.Username, user.Email, user.Role.ToString());
-        return new AuthResponseDto(accessToken, newRefreshTokenValue, expiresAtUtc, userDto);
+        return new RefreshTokenResult(RefreshTokenStatus.Success, new AuthResponseDto(accessToken, newRefreshTokenValue, expiresAtUtc, userDto));
     }
 
     public async Task<bool> RevokeByRefreshTokenAsync(string refreshToken, string? clientIp, CancellationToken ct)
@@ -144,14 +146,29 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         if (string.IsNullOrWhiteSpace(jwtId))
             return false;
 
-        var tokenFamilyId = await db.RefreshTokens.AsNoTracking()
-            .Where(token => token.UserId == userId && token.JwtId == jwtId)
-            .Select(token => (Guid?)token.TokenFamilyId)
-            .FirstOrDefaultAsync(ct);
-        if (tokenFamilyId.HasValue && await RevokeSessionFamilyAsync(userId, tokenFamilyId.Value, clientIp, "Session revoked", ct))
-            return true;
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var accessTokenLifetime = TimeSpan.FromMinutes(jwtOptions.Value.AccessTokenExpirationMinutes);
+        var accessTokenCutoffUtc = nowUtc - accessTokenLifetime;
 
-        await tokenBlacklistService.BlacklistTokenAsync(jwtId, TimeSpan.FromMinutes(jwtOptions.Value.AccessTokenExpirationMinutes), ct);
+        var matchingToken = await db.RefreshTokens.AsNoTracking()
+            .Where(token => token.UserId == userId && token.JwtId == jwtId)
+            .Select(token => new {
+                token.TokenFamilyId,
+                IsAccessTokenActive = token.AccessTokenExpiresAtUtc > nowUtc
+                                      || token.AccessTokenExpiresAtUtc == null && token.CreatedAtUtc > accessTokenCutoffUtc
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (matchingToken is not null)
+        {
+            if (await RevokeSessionFamilyAsync(userId, matchingToken.TokenFamilyId, clientIp, "Session revoked", ct))
+                return true;
+
+            if (!matchingToken.IsAccessTokenActive)
+                return false;
+        }
+
+        await tokenBlacklistService.BlacklistTokenAsync(jwtId, accessTokenLifetime, ct);
         logger.AccessTokenBlacklisted(userId, jwtId, clientIp);
         return true;
     }
@@ -180,7 +197,7 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
                     .SetProperty(token => token.ReasonRevoked, reason),
                 ct);
 
-        if (revokedCount == 0)
+        if (revokedCount == 0 && activeAccessTokens.Count == 0)
             return false;
 
         await tokenBlacklistService.BlacklistAccessTokensAsync(activeAccessTokens.Select(token => (token.JwtId, token.CreatedAtUtc, token.AccessTokenExpiresAtUtc)), nowUtc, accessTokenLifetime, ct);
@@ -216,7 +233,9 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         return true;
     }
 
-    private async Task<AuthResponseDto?> HandleReuseAsync(uint tokenId, uint userId, Guid tokenFamilyId, string? clientIp, CancellationToken ct)
+    public Task BlacklistAccessTokensAsync(IEnumerable<(string JwtId, DateTime CreatedAtUtc, DateTime? AccessTokenExpiresAtUtc)> tokens, CancellationToken ct) => tokenBlacklistService.BlacklistAccessTokensAsync(tokens, timeProvider.GetUtcNow().UtcDateTime, TimeSpan.FromMinutes(jwtOptions.Value.AccessTokenExpirationMinutes), ct);
+
+    private async Task<RefreshTokenResult> HandleReuseAsync(uint tokenId, uint userId, Guid tokenFamilyId, string? clientIp, CancellationToken ct)
     {
         var tokenState = await db.RefreshTokens.AsNoTracking()
             .Where(token => token.Id == tokenId)
@@ -226,17 +245,23 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         if (tokenState?.RevokedAtUtc is null)
         {
             logger.InvalidRefreshToken(clientIp);
-            return null;
+            return new RefreshTokenResult(RefreshTokenStatus.InvalidOrExpired);
         }
 
         bool wasRotated = tokenState.ReplacedByTokenHash is not null || string.Equals(tokenState.ReasonRevoked, "Rotated", StringComparison.Ordinal);
         if (!wasRotated)
         {
             logger.InvalidRefreshToken(clientIp);
-            return null;
+            return new RefreshTokenResult(RefreshTokenStatus.InvalidOrExpired);
         }
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        if (nowUtc - tokenState.RevokedAtUtc.Value <= ConcurrentRotationGraceWindow)
+        {
+            logger.InvalidRefreshToken(clientIp);
+            return new RefreshTokenResult(RefreshTokenStatus.ConcurrentRotation);
+        }
+
         var accessTokenLifetime = TimeSpan.FromMinutes(jwtOptions.Value.AccessTokenExpirationMinutes);
         var accessTokenCutoffUtc = nowUtc - accessTokenLifetime;
 
@@ -261,8 +286,6 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         await tokenBlacklistService.BlacklistAccessTokensAsync(familyTokens.Select(token => (token.JwtId, token.CreatedAtUtc, token.AccessTokenExpiresAtUtc)), nowUtc, accessTokenLifetime, ct);
 
         logger.RefreshTokenReuseDetected(userId, tokenFamilyId, clientIp);
-        return null;
+        return new RefreshTokenResult(RefreshTokenStatus.InvalidOrExpired);
     }
-
-    private Task BlacklistAccessTokensAsync(IEnumerable<(string JwtId, DateTime CreatedAtUtc, DateTime? AccessTokenExpiresAtUtc)> tokens, CancellationToken ct) => tokenBlacklistService.BlacklistAccessTokensAsync(tokens, timeProvider.GetUtcNow().UtcDateTime, TimeSpan.FromMinutes(jwtOptions.Value.AccessTokenExpirationMinutes), ct);
 }

@@ -10,7 +10,7 @@ public interface ICourseService {
 
     Task<uint> CreateAsync(CourseCreateRequestDto requestDto, CancellationToken ct);
 
-    Task RemoveAsync(uint id, CancellationToken ct);
+    Task DeleteAsync(uint id, CancellationToken ct);
 
     Task UpdateAsync(uint id, CourseUpdateRequestDto requestDto, CancellationToken ct);
 

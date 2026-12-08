@@ -4,7 +4,7 @@ using Backend.Models.DTOs.Response;
 namespace Backend.Services.UseCases.Interfaces;
 
 public interface IQuestionService {
-    Task<QuestionWithOptionsResponseDto> GetByIdAsync(uint questionId, CancellationToken ct);
+    Task<QuestionEditorResponseDto> GetByIdAsync(uint questionId, CancellationToken ct);
 
     Task<(AnswerOptionResponseDto[] Options, Metadata metadata)> GetOptionsAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct);
 

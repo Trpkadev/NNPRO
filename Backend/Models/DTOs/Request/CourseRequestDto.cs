@@ -3,7 +3,7 @@ using Backend.Models.DTOs.Response;
 
 namespace Backend.Models.DTOs.Request;
 
-public sealed record CourseCreateRequestDto(
+public abstract record CourseUpsertRequestDto(
     [Required] [MaxLength(128)] string Title,
     [Required] [MaxLength(1024)] string Description,
     [MaxLength(128)] string? AccessKey) : IValidatableObject {
@@ -13,19 +13,19 @@ public sealed record CourseCreateRequestDto(
             yield return new ValidationResult(Resources.ValidationCourseAccessKeyWhitespace, [nameof(AccessKey)]);
     }
 }
+
+public sealed record CourseCreateRequestDto(
+    string Title,
+    string Description,
+    string? AccessKey) : CourseUpsertRequestDto(Title, Description, AccessKey);
 
 public sealed record CourseUpdateRequestDto(
-    [Required] [MaxLength(128)] string Title,
-    [Required] [MaxLength(1024)] string Description,
-    [MaxLength(128)] string? AccessKey) : IValidatableObject {
-    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-    {
-        if (AccessKey is not null && string.IsNullOrWhiteSpace(AccessKey))
-            yield return new ValidationResult(Resources.ValidationCourseAccessKeyWhitespace, [nameof(AccessKey)]);
-    }
-}
+    string Title,
+    string Description,
+    string? AccessKey) : CourseUpsertRequestDto(Title, Description, AccessKey);
 
-public sealed record CourseUpdateInstructorsRequestDto(uint[] InstructorIds);
+public sealed record CourseUpdateInstructorsRequestDto(
+    [Required] [MaxLength(50)] uint[] InstructorIds);
 
 public sealed record CourseThumbnailRequestDto(
     [Range(10, 500)] ushort? MaxDescriptionLength) : RequestQuery {

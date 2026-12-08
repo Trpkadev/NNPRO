@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -28,6 +29,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using IPNetwork=System.Net.IPNetwork;
 
 namespace Backend.Middleware;
 
@@ -44,9 +46,18 @@ public static class ServiceCollectionExtensions {
             services.Configure<RouteOptions>(options => options.ConstraintMap.Add("uint", typeof(UintRouteConstraint)));
             services.Configure<ForwardedHeadersOptions>(options => {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                options.ForwardLimit = 1;
                 options.KnownProxies.Clear();
                 options.KnownIPNetworks.Clear();
+                options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+                options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+                options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
+
+                foreach (string proxyIp in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+                    if (IPAddress.TryParse(proxyIp, out var ip))
+                        options.KnownProxies.Add(ip);
             });
+
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
             string dpKeyDirectory = ResolveAndEnsureDataProtectionKeyDirectory(configuration);
@@ -187,6 +198,13 @@ public static class ServiceCollectionExtensions {
                             PermitLimit = 100,
                             Window = TimeSpan.FromMinutes(1)
                         }));
+
+                options.AddPolicy("AuthPolicy",
+                    context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknownIP",
+                        _ => new FixedWindowRateLimiterOptions {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromMinutes(1)
+                        }));
             });
 
             return services;
@@ -259,7 +277,6 @@ public static class ServiceCollectionExtensions {
             services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
             services.AddSingleton<IAttemptConcurrencyGate, AttemptConcurrencyGate>();
-            services.AddSingleton<IAnswerShuffler, AnswerShuffler>();
             services.AddSingleton<IPaginationPolicy, PaginationPolicy>();
 
             services.AddScoped<IAuthHttpContext, AuthHttpContext>();

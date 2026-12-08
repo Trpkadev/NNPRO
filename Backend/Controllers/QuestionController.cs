@@ -18,7 +18,7 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [EndpointSummary("Get question detail")]
     [ProducesResponseType<Wrapper<QuestionEditorResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuestionEditorResponseDto>> GetQuestion(uint questionId, CancellationToken cancellationToken) => Ok(await questionService.GetByIdAsync(questionId, cancellationToken));
+    public async Task<ActionResult<QuestionEditorResponseDto>> GetQuestion(uint questionId, CancellationToken ct) => Ok(await questionService.GetByIdAsync(questionId, ct));
 
     [HttpGet("{questionId:uint}/options")]
     [Authorize]
@@ -27,9 +27,9 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [EndpointDescription("Returns question options without correctness information.")]
     [ProducesResponseType<Wrapper<AnswerOptionResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<AnswerOptionResponseDto[]>> GetAnswerOptions(uint questionId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<AnswerOptionResponseDto[]>> GetAnswerOptions(uint questionId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (options, metadata) = await questionService.GetOptionsAsync(questionId, requestQuery, cancellationToken);
+        var (options, metadata) = await questionService.GetOptionsAsync(questionId, requestQuery, ct);
         return Ok(options, metadata);
     }
 
@@ -39,9 +39,9 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [EndpointSummary("Get answer options for editing")]
     [ProducesResponseType<Wrapper<AnswerOptionEditorResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<AnswerOptionEditorResponseDto[]>> GetAnswerOptionsForEditor(uint questionId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<AnswerOptionEditorResponseDto[]>> GetAnswerOptionsForEditor(uint questionId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (options, metadata) = await questionService.GetOptionsForEditorAsync(questionId, requestQuery, cancellationToken);
+        var (options, metadata) = await questionService.GetOptionsForEditorAsync(questionId, requestQuery, ct);
         return Ok(options, metadata);
     }
 
@@ -51,10 +51,11 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<uint>> CreateAnswerOption(uint questionId, [FromBody] CreateAnswerOptionRequestDto requestDto, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<uint>> CreateAnswerOption(uint questionId, [FromBody] CreateAnswerOptionRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(CreateAnswerOption), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint answerOptionId = await questionService.CreateAnswerOptionAsync(questionId, requestDto, cancellationToken);
+        uint answerOptionId = await questionService.CreateAnswerOptionAsync(questionId, requestDto, ct);
         return CreatedAtAction(nameof(GetAnswerOptionsForEditor), new { questionId, page = 1, pageSize = 10 }, answerOptionId);
     }
 
@@ -64,10 +65,11 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateAnswerOption(uint questionId, uint optionId, [FromBody] UpdateAnswerOptionRequestDto requestDto, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateAnswerOption(uint questionId, uint optionId, [FromBody] UpdateAnswerOptionRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateAnswerOption), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await questionService.UpdateAnswerOptionAsync(questionId, optionId, requestDto, cancellationToken);
+        await questionService.UpdateAnswerOptionAsync(questionId, optionId, requestDto, ct);
         return NoContent();
     }
 
@@ -76,10 +78,11 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [EndpointSummary("Delete an answer option")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteAnswerOption(uint questionId, uint optionId, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteAnswerOption(uint questionId, uint optionId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(DeleteAnswerOption), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await questionService.DeleteAnswerOptionAsync(questionId, optionId, cancellationToken);
+        await questionService.DeleteAnswerOptionAsync(questionId, optionId, ct);
         return NoContent();
     }
 
@@ -89,10 +92,11 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<uint>> CreateQuestion([FromBody] CreateQuestionRequestDto requestDto, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<uint>> CreateQuestion([FromBody] CreateQuestionRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(CreateQuestion), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint newQuestionId = await questionService.CreateAsync(requestDto, cancellationToken);
+        uint newQuestionId = await questionService.CreateAsync(requestDto, ct);
         return CreatedAtAction(nameof(GetQuestion), new { questionId = newQuestionId }, newQuestionId);
     }
 
@@ -102,10 +106,11 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateQuestion(uint questionId, [FromBody] CreateQuestionRequestDto requestDto, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateQuestion(uint questionId, [FromBody] CreateQuestionRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateQuestion), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await questionService.UpdateAsync(questionId, requestDto, cancellationToken);
+        await questionService.UpdateAsync(questionId, requestDto, ct);
         return NoContent();
     }
 
@@ -115,10 +120,10 @@ public class QuestionController(IQuestionService questionService, ILogger<Questi
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> DeleteQuestion(uint questionId, CancellationToken cancellationToken)
+    public async Task<IActionResult> DeleteQuestion(uint questionId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(DeleteQuestion), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await questionService.DeleteAsync(questionId, cancellationToken);
+        await questionService.DeleteAsync(questionId, ct);
         return NoContent();
     }
 }

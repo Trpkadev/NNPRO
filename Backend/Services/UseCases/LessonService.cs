@@ -8,6 +8,7 @@ using Backend.Models.Entities;
 using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Backend.Services.UseCases;
 
@@ -23,6 +24,7 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
                            lesson.VideoId,
                            lesson.Order,
                            lesson.SectionId,
+                           SectionOrder = lesson.Section.Order,
                            SectionTitle = lesson.Section.Title,
                            lesson.Section.CourseId,
                            CourseTitle = lesson.Section.Course.Title
@@ -34,7 +36,7 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
 
         var attachments = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.Id == id)
-            .SelectMany(lesson => lesson.Attachments)
+            .SelectMany(lesson => lesson.Attachments.Where(file => file.DeletedAtUtc == null))
             .OrderBy(file => file.Id)
             .Select(file => new AttachmentResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, id))
             .ToArrayAsync(ct);
@@ -44,18 +46,29 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
             .Select(candidate => new { candidate.IsCompleted, candidate.CompletedAtUtc })
             .FirstOrDefaultAsync(ct);
 
-        var orderedCourseLessons = await db.Lessons.AsNoTracking()
-            .Where(lesson => lesson.Section.CourseId == data.CourseId)
+        var previousLesson = await db.Lessons.AsNoTracking()
+            .Where(lesson => lesson.Section.CourseId == data.CourseId
+                             && (lesson.Section.Order < data.SectionOrder
+                                 || lesson.Section.Order == data.SectionOrder && lesson.SectionId < data.SectionId
+                                 || lesson.SectionId == data.SectionId && (lesson.Order < data.Order || lesson.Order == data.Order && lesson.Id < data.Id)))
+            .OrderByDescending(lesson => lesson.Section.Order)
+            .ThenByDescending(lesson => lesson.SectionId)
+            .ThenByDescending(lesson => lesson.Order)
+            .ThenByDescending(lesson => lesson.Id)
+            .Select(lesson => new LessonNeighborDto(lesson.Id, lesson.Title, lesson.SectionId))
+            .FirstOrDefaultAsync(ct);
+
+        var nextLesson = await db.Lessons.AsNoTracking()
+            .Where(lesson => lesson.Section.CourseId == data.CourseId
+                             && (lesson.Section.Order > data.SectionOrder
+                                 || lesson.Section.Order == data.SectionOrder && lesson.SectionId > data.SectionId
+                                 || lesson.SectionId == data.SectionId && (lesson.Order > data.Order || lesson.Order == data.Order && lesson.Id > data.Id)))
             .OrderBy(lesson => lesson.Section.Order)
-            .ThenBy(lesson => lesson.Section.Id)
+            .ThenBy(lesson => lesson.SectionId)
             .ThenBy(lesson => lesson.Order)
             .ThenBy(lesson => lesson.Id)
             .Select(lesson => new LessonNeighborDto(lesson.Id, lesson.Title, lesson.SectionId))
-            .ToListAsync(ct);
-
-        int currentIndex = orderedCourseLessons.FindIndex(lesson => lesson.Id == id);
-        var previousLesson = currentIndex > 0 ? orderedCourseLessons[currentIndex - 1] : null;
-        var nextLesson = currentIndex >= 0 && currentIndex < orderedCourseLessons.Count - 1 ? orderedCourseLessons[currentIndex + 1] : null;
+            .FirstOrDefaultAsync(ct);
 
         return new LessonResponseDto(
             data.Id,
@@ -80,7 +93,7 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
 
         var (rawAttachments, metadata) = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.Id == lessonId)
-            .SelectMany(lesson => lesson.Attachments)
+            .SelectMany(lesson => lesson.Attachments.Where(file => file.DeletedAtUtc == null))
             .Select(file => new {
                 file.Id,
                 file.FileName,
@@ -101,7 +114,9 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         await courseAuthorization.EnsureCanManageSectionAsync(request.SectionId, ct);
 
         if (request.VideoId is {} videoId)
-            await EnsureValidVideoFileAsync(videoId, ct);
+            await EnsureAuthorizedVideoFileAsync(videoId, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         Lesson lesson = new() {
             Title = request.Title,
@@ -112,6 +127,11 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         };
         db.Lessons.Add(lesson);
         await db.SaveChangesAsync(ct);
+
+        if (request.VideoId is {} attachedVideoId)
+            await EnsureFileStillActiveAsync(attachedVideoId, transaction, ct);
+
+        await transaction.CommitAsync(ct);
 
         logger.LessonCreated(currentUser.Id, lesson.Id, lesson.SectionId);
         return lesson.Id;
@@ -132,8 +152,11 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         if (data.Lesson.SectionId != request.SectionId)
             await courseAuthorization.EnsureSectionBelongsToCourseAsync(request.SectionId, data.CourseId, ct);
 
-        if (request.VideoId is {} videoId && request.VideoId != data.Lesson.VideoId)
-            await EnsureValidVideoFileAsync(videoId, ct);
+        bool videoChanged = request.VideoId is {} newVideoId && newVideoId != data.Lesson.VideoId;
+        if (videoChanged)
+            await EnsureAuthorizedVideoFileAsync(request.VideoId!.Value, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         data.Lesson.Title = request.Title;
         data.Lesson.Content = request.Content;
@@ -141,6 +164,11 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         data.Lesson.Order = request.Order;
         data.Lesson.SectionId = request.SectionId;
         await db.SaveChangesAsync(ct);
+
+        if (videoChanged)
+            await EnsureFileStillActiveAsync(request.VideoId!.Value, transaction, ct);
+
+        await transaction.CommitAsync(ct);
 
         logger.LessonUpdated(currentUser.Id, data.Lesson.Id, data.Lesson.SectionId);
     }
@@ -167,18 +195,19 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
             throw ServiceException.Forbidden(Resources.ErrorCourseEnrollmentRequiredForProgress);
 
         var progress = await db.StudentLessonProgresses.FirstOrDefaultAsync(candidate => candidate.StudentId == currentUser.Id && candidate.LessonId == lessonId, ct);
-        DateTime? completedAtUtc = request.IsCompleted ? timeProvider.GetUtcNow().UtcDateTime : null;
         if (progress is null)
+        {
             db.StudentLessonProgresses.Add(new StudentLessonProgress {
                 StudentId = currentUser.Id,
                 LessonId = lessonId,
                 IsCompleted = request.IsCompleted,
-                CompletedAtUtc = completedAtUtc
+                CompletedAtUtc = request.IsCompleted ? timeProvider.GetUtcNow().UtcDateTime : null
             });
-        else
+        }
+        else if (progress.IsCompleted != request.IsCompleted)
         {
             progress.IsCompleted = request.IsCompleted;
-            progress.CompletedAtUtc = completedAtUtc;
+            progress.CompletedAtUtc = request.IsCompleted ? timeProvider.GetUtcNow().UtcDateTime : null;
         }
 
         await db.SaveChangesAsync(ct);
@@ -192,20 +221,30 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         var state = await db.Lessons.AsNoTracking()
                         .Where(candidate => candidate.Id == request.LessonId)
                         .Select(candidate => new {
-                            FileExists = db.StoredFiles.Any(file => file.Id == request.FileId),
+                            File = db.StoredFiles.Where(file => file.Id == request.FileId && file.DeletedAtUtc == null)
+                                .Select(file => new {
+                                    file.OwnerId,
+                                    IsAdmin = db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Admin)
+                                })
+                                .FirstOrDefault(),
                             AlreadyAttached = candidate.Attachments.Select(file => file.Id).Contains(request.FileId),
                             AttachmentsCount = candidate.Attachments.Count
                         })
                         .FirstOrDefaultAsync(ct)
                     ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        if (!state.FileExists)
+        if (state.File is null)
             throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+
+        if (state.File.OwnerId != currentUser.Id && !state.File.IsAdmin)
+            throw ServiceException.Forbidden(Resources.ErrorStoredFileForbidden);
 
         if (!state.AlreadyAttached)
         {
             if (state.AttachmentsCount >= Lesson.MaxAttachmentsCount)
                 throw ServiceException.BadRequest(Resources.ErrorLessonMaxAttachmentsExceeded);
+
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
             var lesson = db.Lessons.Local.FirstOrDefault(candidate => candidate.Id == request.LessonId);
             if (lesson is null)
@@ -223,6 +262,9 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
 
             lesson.Attachments.Add(file);
             await db.SaveChangesAsync(ct);
+
+            await EnsureFileStillActiveAsync(request.FileId, transaction, ct);
+            await transaction.CommitAsync(ct);
         }
 
         logger.AttachmentAdded(currentUser.Id, request.FileId, request.LessonId);
@@ -245,15 +287,36 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         logger.AttachmentDeleted(currentUser.Id, attachmentId, lessonId);
     }
 
-    private async Task EnsureValidVideoFileAsync(uint fileId, CancellationToken ct)
+    private async Task EnsureAuthorizedVideoFileAsync(uint fileId, CancellationToken ct)
     {
         var file = await db.StoredFiles.AsNoTracking()
-                       .Where(candidate => candidate.Id == fileId)
-                       .Select(candidate => new { candidate.ContentType })
+                       .Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
+                       .Select(candidate => new {
+                           candidate.ContentType,
+                           candidate.OwnerId,
+                           IsAdmin = db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Admin)
+                       })
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
+        if (file.OwnerId != currentUser.Id && !file.IsAdmin)
+            throw ServiceException.Forbidden(Resources.ErrorStoredFileForbidden);
+
         if (!file.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
             throw ServiceException.BadRequest(Resources.ErrorLessonVideoInvalidType);
+    }
+
+    private async Task EnsureFileStillActiveAsync(uint fileId, IDbContextTransaction transaction, CancellationToken ct)
+    {
+        bool isActive = await db.StoredFiles
+            .FromSqlInterpolated($"SELECT * FROM StoredFiles WHERE Id = {fileId} AND DeletedAtUtc IS NULL FOR UPDATE")
+            .AsNoTracking()
+            .AnyAsync(ct);
+
+        if (!isActive)
+        {
+            await transaction.RollbackAsync(ct);
+            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        }
     }
 }
