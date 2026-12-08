@@ -11,6 +11,7 @@ const page = ref(1)
 const studentIdentifier = ref('')
 const errorMessage = ref<string | null>(null)
 const isSearching = ref(false)
+const suggestions = ref<UserResponseDto[]>([])
 
 const {
   data: enrollmentsResponse,
@@ -38,64 +39,76 @@ const isValidIdentifier = computed(
   () => studentIdentifier.value.trim().length > 0 && studentIdentifier.value.trim().length <= 254,
 )
 
-async function handleForceEnroll() {
-  if (isEnrolling.value) return
-
-  errorMessage.value = null
-
-  if (!isValidIdentifier.value) {
-    errorMessage.value = t('instructor.studentIdentifierRequired')
-    return
-  }
-
+async function loadSuggestions() {
   const identifier = studentIdentifier.value.trim()
+  suggestions.value = []
+  if (identifier.length < 2) return
+
   const field = identifier.includes('@') ? 'Email' : 'Username'
-
-  isSearching.value = true
-
   try {
     const response = await usersService.searchUsers(field, identifier)
+    suggestions.value = (response.data ?? [])
+      .filter((user) => String(user.role).toLowerCase() === 'student')
+      .slice(0, 8)
+  } catch {
+    suggestions.value = []
+  }
+}
 
-    // Backend vyhledává podřetězce, proto ověříme přesnou shodu.
-    const matches = (response.data ?? []).filter((user) => {
-      const value = field === 'Email' ? user.email : user.username
+const onIdentifierInput = useDebounceFn(() => {
+  errorMessage.value = null
+  void loadSuggestions()
+}, 300)
 
-      return value.toLowerCase() === identifier.toLowerCase()
-    })
+async function handleForceEnroll(studentId?: number) {
+  if (isEnrolling.value) return
+  errorMessage.value = null
 
-    if (matches.length === 0) {
-      const totalItems = response.metadata?.pagination?.totalItems ?? response.data.length
+  isSearching.value = true
+  try {
+    let id = studentId
 
-      errorMessage.value =
-        totalItems > response.data.length
-          ? t('instructor.studentSearchTooManyResults')
-          : t('instructor.studentNotFound')
-      return
+    if (!id) {
+      if (!isValidIdentifier.value) {
+        errorMessage.value = t('instructor.studentIdentifierRequired')
+        return
+      }
+
+      const identifier = studentIdentifier.value.trim()
+      const field = identifier.includes('@') ? 'Email' : 'Username'
+      const response = await usersService.searchUsers(field, identifier)
+      const matches = (response.data ?? []).filter((user) => {
+        const value = field === 'Email' ? user.email : user.username
+        return value.toLowerCase() === identifier.toLowerCase()
+      })
+
+      if (matches.length !== 1) {
+        errorMessage.value =
+          matches.length === 0
+            ? t('instructor.studentNotFound')
+            : t('instructor.studentSearchAmbiguous')
+        return
+      }
+
+      id = matches[0]!.id
+      if (String(matches[0]!.role).toLowerCase() !== 'student') {
+        errorMessage.value = t('instructor.userNotStudent')
+        return
+      }
     }
 
-    if (matches.length > 1) {
-      errorMessage.value = t('instructor.studentSearchAmbiguous')
-      return
-    }
-
-    const student = matches[0]!
-
-    if (student.role.toLowerCase() !== 'student') {
-      errorMessage.value = t('instructor.userNotStudent')
-      return
-    }
-
-    if (students.value.some((item) => item.id === student.id)) {
+    if (students.value.some((item) => item.id === id)) {
       errorMessage.value = t('instructor.studentAlreadyEnrolled')
       return
     }
 
     await forceEnrollMutation.mutateAsync({
       courseId: props.courseId,
-      studentId: student.id,
+      studentId: id,
     })
 
     studentIdentifier.value = ''
+    suggestions.value = []
     page.value = 1
 
     toast.add({
@@ -112,35 +125,28 @@ async function handleForceEnroll() {
 
 async function handleRefresh() {
   if (isFetching.value) return
-
   errorMessage.value = null
   await refetch()
 }
 
 function confirmRemoveStudent(student: UserResponseDto) {
   if (isRemoving.value) return
-
   errorMessage.value = null
 
   confirm.require({
     header: t('common.confirmDeleteTitle'),
-    message: t('instructor.removeStudentConfirm', {
-      username: student.username,
-    }),
+    message: t('instructor.removeStudentConfirm', { username: student.username }),
     acceptLabel: t('common.delete'),
     rejectLabel: t('common.cancel'),
     acceptProps: { severity: 'danger' },
-
     accept: async () => {
       if (isRemoving.value) return
-
       removingStudentId.value = student.id
       try {
         await removeStudentMutation.mutateAsync({
           courseId: props.courseId,
           studentId: student.id,
         })
-
         toast.add({
           severity: 'info',
           summary: t('instructor.studentRemovedSuccess'),
@@ -158,13 +164,12 @@ function confirmRemoveStudent(student: UserResponseDto) {
 
 <template>
   <div class="space-y-5">
-    <!-- Manuální zápis studenta -->
     <form
       class="p-4 sm:p-5 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 space-y-3"
-      @submit.prevent="handleForceEnroll"
+      @submit.prevent="handleForceEnroll()"
     >
       <div class="flex flex-col sm:flex-row sm:items-end gap-3">
-        <div class="flex-1 min-w-0 space-y-2">
+        <div class="flex-1 min-w-0 space-y-2 relative">
           <label for="force-enroll-student" class="block text-sm font-medium">
             {{ t('instructor.forceEnrollLabel') }}
           </label>
@@ -178,8 +183,24 @@ function confirmRemoveStudent(student: UserResponseDto) {
             class="w-full"
             :disabled="isEnrolling"
             autocomplete="off"
-            @update:model-value="errorMessage = null"
+            @update:model-value="onIdentifierInput"
           />
+
+          <div
+            v-if="suggestions.length"
+            class="absolute z-10 left-0 right-0 mt-1 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 shadow-md overflow-hidden"
+          >
+            <button
+              v-for="user in suggestions"
+              :key="user.id"
+              type="button"
+              class="block w-full text-left px-3 py-2 text-sm hover:bg-surface-100 dark:hover:bg-surface-800"
+              :disabled="isEnrolling"
+              @click="handleForceEnroll(user.id)"
+            >
+              {{ user.username }} ({{ user.email }})
+            </button>
+          </div>
         </div>
 
         <Button
@@ -202,7 +223,6 @@ function confirmRemoveStudent(student: UserResponseDto) {
       </Message>
     </form>
 
-    <!-- Seznam zapsaných studentů -->
     <div
       class="rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 overflow-hidden p-4 sm:p-5 space-y-4"
     >
@@ -241,15 +261,12 @@ function confirmRemoveStudent(student: UserResponseDto) {
       <div v-else-if="!isError" class="min-w-0 overflow-x-auto">
         <DataTable :value="students" striped-rows responsive-layout="scroll" class="min-w-[420px]">
           <Column field="username" :header="t('admin.username')" />
-
           <Column field="email" :header="t('admin.email')" />
-
           <Column field="role" :header="t('admin.role')">
             <template #body="{ data }">
               <Tag :value="data.role" severity="info" />
             </template>
           </Column>
-
           <Column :header="t('common.actions')">
             <template #body="{ data }">
               <Button

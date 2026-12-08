@@ -221,7 +221,7 @@
     "tabCurriculum": "Struktura a obsah kurzu",
     "forceEnrollLabel": "Zapsat studenta podle jména nebo e-mailu",
     "forceEnrollPlaceholder": "Uživatelské jméno nebo e-mail",
-    "forceEnrollHint": "Zadejte přesné uživatelské jméno nebo e-mail studenta.",
+    "forceEnrollHint": "Začněte psát jméno nebo e-mail — zobrazí se návrhy. Můžete také zadat přesnou hodnotu.",
     "studentIdentifierRequired": "Zadejte uživatelské jméno nebo e-mail.",
     "studentNotFound": "Student s tímto jménem nebo e-mailem nebyl nalezen.",
     "studentSearchTooManyResults": "Vyhledávání vrátilo příliš mnoho výsledků. Zkuste přesnější údaj.",

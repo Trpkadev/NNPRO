@@ -239,7 +239,7 @@
     "editSection": "Edit Section",
     "forceEnrollLabel": "Enroll student by username or email",
     "forceEnrollPlaceholder": "Username or email",
-    "forceEnrollHint": "Enter the student’s exact username or email address.",
+    "forceEnrollHint": "Start typing a username or email to see suggestions, or enter an exact value.",
     "studentIdentifierRequired": "Enter a username or email address.",
     "studentNotFound": "No student was found with this username or email.",
     "studentSearchTooManyResults": "Too many search results. Try a more specific value.",
