@@ -35,14 +35,14 @@ public class UserController(IUserService userService, ILogger<UserController> lo
         return Ok(files, metadata);
     }
 
-    [HttpGet("me/progress")]
+    [HttpGet("me/progress/{courseId:uint}")]
     [Authorize]
     [RequiresPaging]
     [EndpointSummary("Get my learning progress")]
     [ProducesResponseType<Wrapper<UserLessonProgressResponseDto[]>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<UserLessonProgressResponseDto[]>> GetMyProgress([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<UserLessonProgressResponseDto[]>> GetMyProgress(uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
-        var (progress, metadata) = await userService.GetMyProgressAsync(requestQuery, cancellationToken);
+        var (progress, metadata) = await userService.GetMyProgressAsync(courseId, requestQuery, cancellationToken);
         return Ok(progress, metadata);
     }
 

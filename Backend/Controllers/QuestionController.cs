@@ -14,11 +14,11 @@ namespace Backend.Controllers;
 [Tags("Questions")]
 public class QuestionController(IQuestionService questionService, ILogger<QuestionController> logger) : ApiControllerBase {
     [HttpGet("{questionId:uint}")]
-    [Authorize]
+    [Authorize(Roles = "Admin,Instructor")]
     [EndpointSummary("Get question detail")]
-    [ProducesResponseType<Wrapper<QuestionResponseDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<QuestionEditorResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuestionResponseDto>> GetQuestion(uint questionId, CancellationToken cancellationToken) => Ok(await questionService.GetByIdAsync(questionId, cancellationToken));
+    public async Task<ActionResult<QuestionEditorResponseDto>> GetQuestion(uint questionId, CancellationToken cancellationToken) => Ok(await questionService.GetByIdAsync(questionId, cancellationToken));
 
     [HttpGet("{questionId:uint}/options")]
     [Authorize]

@@ -8,7 +8,7 @@ public interface IUserService {
 
     Task<(UserCourseResponseDto[] Courses, Metadata Metadata)> GetMyCoursesAsync(RequestQuery request, CancellationToken ct);
 
-    Task<(UserLessonProgressResponseDto[] Progress, Metadata Metadata)> GetMyProgressAsync(RequestQuery request, CancellationToken ct);
+    Task<(UserLessonProgressResponseDto[] Progress, Metadata Metadata)> GetMyProgressAsync(uint courseId, RequestQuery request, CancellationToken ct);
 
     Task<(FileResponseDto[] Files, Metadata Metadata)> GetMyFilesAsync(RequestQuery request, CancellationToken ct);
 

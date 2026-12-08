@@ -57,7 +57,7 @@ public class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationP
         return (users, new Metadata(pagination, request));
     }
 
-    public async Task<(UserLessonProgressResponseDto[] Progress, Metadata Metadata)> GetMyProgressAsync(RequestQuery request, CancellationToken ct)
+    public async Task<(UserLessonProgressResponseDto[] Progress, Metadata Metadata)> GetMyProgressAsync(uint courseId, RequestQuery request, CancellationToken ct)
     {
         var (rawProgress, metadata) = await db.StudentLessonProgresses.AsNoTracking()
             .Where(progress => progress.StudentId == currentUser.Id)

@@ -37,9 +37,9 @@ public class SectionController(ISectionService sectionService, ILogger<SectionCo
     [Authorize]
     [RequiresPaging]
     [EndpointSummary("Get section quizzes")]
-    [ProducesResponseType<Wrapper<QuizResponseDto[]>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<QuizSummaryResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuizResponseDto[]>> GetSectionQuizzes([FromRoute] uint sectionId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<QuizSummaryResponseDto[]>> GetSectionQuizzes([FromRoute] uint sectionId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
         var (quizzes, metadata) = await sectionService.GetQuizzesAsync(sectionId, requestQuery, cancellationToken);
         return Ok(quizzes, metadata);

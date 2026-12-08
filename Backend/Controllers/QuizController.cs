@@ -74,9 +74,9 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [HttpGet("{quizId:uint}/editor")]
     [Authorize(Roles = "Instructor,Admin")]
     [EndpointSummary("Get quiz data for editor")]
-    [ProducesResponseType<Wrapper<QuizResponseDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<QuizEditorResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuizResponseDto>> GetQuizEditor(uint quizId, CancellationToken cancellationToken) => Ok(await quizService.GetForEditorAsync(quizId, cancellationToken));
+    public async Task<ActionResult<QuizEditorResponseDto>> GetQuizEditor(uint quizId, CancellationToken cancellationToken) => Ok(await quizService.GetForEditorAsync(quizId, cancellationToken));
 
     [HttpGet("{quizId:uint}/attempts")]
     [Authorize(Roles = "Instructor,Admin")]
@@ -127,11 +127,11 @@ public class QuizController(IQuizService quizService, IQuizAttemptService quizAt
     [Authorize]
     [EndpointSummary("Submit and end a quiz attempt")]
     [EndpointDescription("AnswersJson must be a JSON object mapping question IDs to arrays of selected option IDs.")]
-    [ProducesResponseType<Wrapper<QuizAttemptResponseDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<QuizAttemptDetailResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<QuizAttemptResponseDto>> EndAttempt([FromBody] EndAttemptRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<ActionResult<QuizAttemptDetailResponseDto>> EndAttempt([FromBody] EndAttemptRequestDto requestDto, CancellationToken cancellationToken)
     {
         logger.EndpointInvoked(nameof(EndAttempt), AuthenticatedUserId, HttpContext.TraceIdentifier);
         return Ok(await quizAttemptService.EndAttemptAsync(requestDto, cancellationToken));

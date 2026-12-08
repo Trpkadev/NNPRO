@@ -29,7 +29,7 @@ public sealed record CourseUpdateInstructorsRequestDto(uint[] InstructorIds);
 
 public sealed record CourseThumbnailRequestDto(
     [Range(10, 500)] ushort? MaxDescriptionLength) : RequestQuery {
-    private static readonly HashSet<string> AllowedSortProperties = typeof(CourseThumbnailResponseDto).GetProperties().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> AllowedSortProperties = typeof(CourseThumbnailResponseDto).GetProperties().Where(p => !p.PropertyType.IsArray).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     public override IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

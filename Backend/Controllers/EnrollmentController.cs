@@ -19,9 +19,9 @@ public class EnrollmentController(IEnrollmentService enrollmentService, ILogger<
     [RequiresPaging]
     [EndpointSummary("Get list of enrolled users in a course")]
     [EndpointDescription("Returns a paginated list of all students enrolled in a specific course.")]
-    [ProducesResponseType<Wrapper<UserResponseDto[]>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<EnrolledStudentResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<UserResponseDto[]>> GetEnrolledUsers([FromRoute] uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<EnrolledStudentResponseDto[]>> GetEnrolledUsers([FromRoute] uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
         var (students, metadata) = await enrollmentService.GetEnrolledUsersAsync(courseId, requestQuery, cancellationToken);
         return Ok(students, metadata);

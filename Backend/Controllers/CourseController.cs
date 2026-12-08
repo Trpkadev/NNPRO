@@ -17,9 +17,9 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [Authorize]
     [EndpointSummary("Get course detail")]
     [EndpointDescription("Returns the full details of a course including its title and description.")]
-    [ProducesResponseType<Wrapper<CourseResponseDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<CourseDetailResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<CourseResponseDto>> GetCourseById(uint id, CancellationToken cancellationToken) => Ok(await courseService.GetByIdAsync(id, cancellationToken));
+    public async Task<ActionResult<CourseDetailResponseDto>> GetCourseById(uint id, CancellationToken cancellationToken) => Ok(await courseService.GetByIdAsync(id, cancellationToken));
 
     [HttpGet]
     [RequiresPaging]
@@ -50,9 +50,9 @@ public class CourseController(ICourseService courseService, ILogger<CourseContro
     [Authorize]
     [RequiresPaging]
     [EndpointSummary("Get course sections")]
-    [ProducesResponseType<Wrapper<SectionResponseDto[]>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<SectionDetailResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SectionResponseDto[]>> GetCourseSections(uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<SectionDetailResponseDto[]>> GetCourseSections(uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
     {
         var (sections, metadata) = await courseService.GetSectionsAsync(courseId, requestQuery, cancellationToken);
         return Ok(sections, metadata);
