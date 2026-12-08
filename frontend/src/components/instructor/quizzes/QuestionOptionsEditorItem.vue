@@ -114,7 +114,7 @@ async function handleToggleCorrect(option: AnswerOptionEditorResponseDto) {
       }
     }
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+    errorMessage.value = getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError'))
   } finally {
     isSaving.value = false
   }
@@ -147,7 +147,7 @@ async function handleAddOption() {
     newText.value = ''
     newIsCorrect.value = false
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+    errorMessage.value = getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError'))
   } finally {
     isSaving.value = false
   }
@@ -176,7 +176,7 @@ async function handlePrepareTrueFalse() {
       }
     }
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+    errorMessage.value = getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError'))
   } finally {
     isSaving.value = false
   }
@@ -194,7 +194,7 @@ async function handleDeleteOption(optionId: number) {
       optionId,
     })
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+    errorMessage.value = getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError'))
   } finally {
     deletingOptionId.value = null
   }

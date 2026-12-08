@@ -49,12 +49,18 @@ export function useUpdateSectionMutation() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ sectionId, payload }: { sectionId: number; payload: UpdateSectionRequestDto }) =>
-      sectionsService.update(sectionId, payload),
+    mutationFn: ({
+      sectionId,
+      payload,
+    }: {
+      sectionId: number
+      payload: UpdateSectionRequestDto
+      courseId: number
+    }) => sectionsService.update(sectionId, payload),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.sections.detail(variables.sectionId) })
       queryClient.invalidateQueries({
-        queryKey: queryKeys.courses.detail(variables.payload.courseId),
+        queryKey: queryKeys.courses.detail(variables.courseId),
       })
     },
   })

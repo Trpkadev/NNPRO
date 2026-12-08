@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import axios from 'axios'
+
 const props = defineProps<{
   userDetail: AdminUserDetailsDto
 }>()
@@ -33,6 +35,11 @@ watch(
   { immediate: true },
 )
 
+function conflictFallback(err: unknown, fallback: string) {
+  const isConflict = axios.isAxiosError(err) && err.response?.status === 409
+  return getApiErrorMessage(err, isConflict ? fallback : undefined)
+}
+
 async function handleRoleChange() {
   errorMessage.value = null
   try {
@@ -46,7 +53,7 @@ async function handleRoleChange() {
       life: 3000,
     })
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+    errorMessage.value = conflictFallback(err, t('admin.lastAdminConflictError'))
   }
 }
 
@@ -77,7 +84,7 @@ async function handleUpdateUser() {
       life: 3000,
     })
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+    errorMessage.value = conflictFallback(err, t('admin.identityConflictError'))
   }
 }
 </script>

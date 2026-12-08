@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import axios from 'axios'
+
 const { t } = useI18n()
 const router = useRouter()
 const confirm = useConfirm()
@@ -10,6 +12,7 @@ const deleteCurrentUserMutation = useDeleteCurrentUserMutation()
 
 const username = ref(authStore.user?.username ?? '')
 const email = ref(authStore.user?.email ?? '')
+const currentPassword = ref('')
 const password = ref('')
 const errorMessage = ref<string | null>(null)
 
@@ -46,6 +49,11 @@ async function handleUpdateProfile() {
     return
   }
 
+  if (currentPassword.value.length < 8) {
+    errorMessage.value = t('validation.minLength', { min: 8 })
+    return
+  }
+
   if (password.value.length > 0 && password.value.length < 8) {
     errorMessage.value = t('validation.minLength', { min: 8 })
     return
@@ -55,19 +63,23 @@ async function handleUpdateProfile() {
     await updateCurrentUserMutation.mutateAsync({
       username: trimmedUser,
       email: trimmedEmail,
+      currentPassword: currentPassword.value,
       ...(password.value ? { password: password.value } : {}),
     })
 
-    authStore.setKnownEmail(trimmedEmail)
-    password.value = ''
-
     toast.add({
       severity: 'success',
-      summary: t('profile.profileUpdated'),
-      life: 3000,
+      summary: t('profile.profileUpdatedRelogin'),
+      life: 4000,
     })
+
+    await router.replace({ name: 'login' })
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+    const isConflict = axios.isAxiosError(err) && err.response?.status === 409
+    errorMessage.value = getApiErrorMessage(
+      err,
+      isConflict ? t('profile.identityConflictError') : t('profile.updateError'),
+    )
   }
 }
 
@@ -84,7 +96,11 @@ function confirmDeleteAccount() {
         await deleteCurrentUserMutation.mutateAsync()
         await router.replace({ name: 'login' })
       } catch (err) {
-        errorMessage.value = getApiErrorMessage(err)
+        const isConflict = axios.isAxiosError(err) && err.response?.status === 409
+        errorMessage.value = getApiErrorMessage(
+          err,
+          isConflict ? t('profile.deleteConflictError') : undefined,
+        )
       }
     },
   })
@@ -148,6 +164,21 @@ function confirmDeleteAccount() {
           class="w-full"
           autocomplete="email"
           required
+        />
+      </div>
+
+      <div class="space-y-2">
+        <label for="profile-current-password" class="block text-sm font-medium">
+          {{ t('profile.currentPasswordLabel') }}
+        </label>
+
+        <Password
+          input-id="profile-current-password"
+          v-model="currentPassword"
+          :feedback="false"
+          toggle-mask
+          fluid
+          autocomplete="current-password"
         />
       </div>
 

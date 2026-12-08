@@ -72,7 +72,7 @@ function confirmDeleteCourse(course: CourseResponseDto) {
       } catch (err) {
         toast.add({
           severity: 'error',
-          summary: getApiErrorMessage(err),
+          summary: getApiErrorMessage(err, t('instructor.deleteHasAttemptsError')),
           life: 4000,
         })
       }

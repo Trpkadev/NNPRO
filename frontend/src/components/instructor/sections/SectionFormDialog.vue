@@ -35,20 +35,22 @@ async function handleSaveSection() {
     return
   }
 
-  const payload = {
-    title: sectionTitle.value.trim(),
-    order: Math.max(1, Number(sectionOrder.value) || 1),
-    courseId: props.courseId,
-  }
+  const title = sectionTitle.value.trim()
+  const order = Math.max(1, Number(sectionOrder.value) || 1)
 
   try {
     if (props.section) {
       await updateSectionMutation.mutateAsync({
         sectionId: props.section.id,
-        payload,
+        courseId: props.courseId,
+        payload: { title, order },
       })
     } else {
-      await createSectionMutation.mutateAsync(payload)
+      await createSectionMutation.mutateAsync({
+        title,
+        order,
+        courseId: props.courseId,
+      })
     }
     visible.value = false
   } catch (err) {

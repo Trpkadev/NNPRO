@@ -115,7 +115,7 @@ async function handleSave() {
     points.value = 1
     emit('saved')
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+    errorMessage.value = getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError'))
   }
 }
 </script>

@@ -117,6 +117,13 @@ export interface UserResponseDto {
 export interface UpdateUserRequestDto {
   username: string
   email: string
+  currentPassword: string
+  password?: string | null
+}
+
+export interface AdminUpdateUserRequestDto {
+  username: string
+  email: string
   password?: string | null
 }
 
@@ -244,13 +251,14 @@ export interface ForceEnrollmentRequestDto {
 // Sekce (Sections)
 // ============================================================================
 
-export interface CreateSectionRequestDto {
+export interface UpdateSectionRequestDto {
   title: string
   order: number
-  courseId: number
 }
 
-export type UpdateSectionRequestDto = CreateSectionRequestDto
+export interface CreateSectionRequestDto extends UpdateSectionRequestDto {
+  courseId: number
+}
 
 export interface SectionResponseDto {
   id: number

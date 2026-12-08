@@ -53,7 +53,11 @@ function confirmDeleteSection(section: SectionDetailResponseDto) {
       try {
         await deleteSectionMutation.mutateAsync(section.id)
       } catch (err) {
-        toast.add({ severity: 'error', summary: getApiErrorMessage(err), life: 4000 })
+        toast.add({
+          severity: 'error',
+          summary: getApiErrorMessage(err, t('instructor.deleteHasAttemptsError')),
+          life: 4000,
+        })
       }
     },
   })

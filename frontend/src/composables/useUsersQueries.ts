@@ -29,10 +29,10 @@ export function useUpdateCurrentUserMutation() {
 
   return useMutation({
     mutationFn: (payload: UpdateUserRequestDto) => usersService.updateCurrent(payload),
-    onSuccess: async () => {
-      await authStore.refreshTokens()
-      queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
-      queryClient.invalidateQueries({ queryKey: queryKeys.admin.users() })
+    onSuccess: () => {
+      // Backend zneplatní všechny relace a smaže refresh cookie
+      authStore.clearAuth()
+      queryClient.clear()
     },
   })
 }
@@ -46,31 +46,6 @@ export function useDeleteCurrentUserMutation() {
     onSuccess: () => {
       authStore.clearAuth()
       queryClient.clear()
-    },
-  })
-}
-
-export function useUpdateUserMutation() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: ({ userId, payload }: { userId: number; payload: UpdateUserRequestDto }) =>
-      usersService.update(userId, payload),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.admin.userDetail(variables.userId) })
-      queryClient.invalidateQueries({ queryKey: queryKeys.admin.users() })
-    },
-  })
-}
-
-export function useDeleteUserMutation() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (userId: number) => usersService.remove(userId),
-    onSuccess: (_data, userId) => {
-      queryClient.removeQueries({ queryKey: queryKeys.admin.userDetail(userId) })
-      queryClient.invalidateQueries({ queryKey: queryKeys.admin.users() })
     },
   })
 }

@@ -122,7 +122,7 @@ async function handleSaveQuiz() {
 
     visible.value = false
   } catch (err) {
-    quizError.value = getApiErrorMessage(err)
+    quizError.value = getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError'))
   }
 }
 </script>

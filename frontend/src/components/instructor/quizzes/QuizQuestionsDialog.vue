@@ -30,7 +30,7 @@ async function handleDeleteQuestion(questionId: number) {
     }
     await refetch()
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+    errorMessage.value = getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError'))
   } finally {
     deletingQuestionId.value = null
   }

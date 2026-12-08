@@ -56,18 +56,4 @@ export const usersService = {
   async removeCurrent(): Promise<void> {
     await api.delete('/api/users')
   },
-
-  /**
-   * Úprava uživatele podle ID (PUT /api/users/{userId})
-   */
-  async update(userId: number, payload: UpdateUserRequestDto): Promise<void> {
-    await api.put(`/api/users/${userId}`, payload)
-  },
-
-  /**
-   * Smazání uživatele podle ID (DELETE /api/users/{userId})
-   */
-  async remove(userId: number): Promise<void> {
-    await api.delete(`/api/users/${userId}`)
-  },
 }

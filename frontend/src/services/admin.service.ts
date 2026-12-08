@@ -18,6 +18,20 @@ export const adminService = {
   },
 
   /**
+   * Úprava uživatele administrátorem (PUT /api/admin/users/{userId})
+   */
+  async updateUser(userId: number, payload: AdminUpdateUserRequestDto): Promise<void> {
+    await api.put(`/api/admin/users/${userId}`, payload)
+  },
+
+  /**
+   * Smazání uživatele administrátorem (DELETE /api/admin/users/{userId})
+   */
+  async deleteUser(userId: number): Promise<void> {
+    await api.delete(`/api/admin/users/${userId}`)
+  },
+
+  /**
    * Změna role uživatele (PUT /api/admin/users/{userId}/role)
    */
   async updateUserRole(userId: number, payload: UpdateUserRoleRequestDto): Promise<void> {

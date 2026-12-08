@@ -32,6 +32,36 @@ export function useAdminUserSessionsQuery(
   })
 }
 
+export function useUpdateUserMutation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({
+      userId,
+      payload,
+    }: {
+      userId: number
+      payload: AdminUpdateUserRequestDto
+    }) => adminService.updateUser(userId, payload),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin.userDetail(variables.userId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin.users() })
+    },
+  })
+}
+
+export function useDeleteUserMutation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (userId: number) => adminService.deleteUser(userId),
+    onSuccess: (_data, userId) => {
+      queryClient.removeQueries({ queryKey: queryKeys.admin.userDetail(userId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin.users() })
+    },
+  })
+}
+
 export function useUpdateUserRoleMutation() {
   const queryClient = useQueryClient()
 
