@@ -61,9 +61,11 @@ function toggleOption(optionId: number) {
       v-html="sanitizeHtml(question.text)"
     />
 
-    <p v-if="question.imageId" class="text-xs text-surface-500">
-      {{ t('quizzes.questionImageAttached') }}
-    </p>
+    <AuthFileImage
+      v-if="question.imageId"
+      :file-id="question.imageId"
+      :alt="t('quizzes.questionImageAlt', { number: index + 1 })"
+    />
 
     <!-- Možnosti odpovědí -->
     <div class="space-y-2">
@@ -96,9 +98,12 @@ function toggleOption(optionId: number) {
             class="text-sm text-surface-800 dark:text-surface-100"
             v-html="sanitizeHtml(option.text)"
           />
-          <p v-if="option.imageId" class="text-xs text-surface-500">
-            {{ t('quizzes.optionImageAttached') }}
-          </p>
+          <AuthFileImage
+            v-if="option.imageId"
+            :file-id="option.imageId"
+            :alt="t('quizzes.optionImageAlt')"
+            class="max-h-32"
+          />
         </div>
       </button>
     </div>

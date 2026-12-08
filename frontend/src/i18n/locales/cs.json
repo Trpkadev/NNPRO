@@ -296,6 +296,7 @@
     "addOption": "Přidat možnost",
     "optionTextPlaceholder": "Text odpovědi",
     "optionImagePlaceholder": "URL obrázku (volitelné)",
+    "optionImageLabel": "Obrázek odpovědi (volitelné)",
     "optionIsCorrect": "Správná",
     "attemptsDialogTitle": "Všechny pokusy studentů: {title}",
     "studentIdColumn": "ID studenta",

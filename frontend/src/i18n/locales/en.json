@@ -295,6 +295,7 @@
     "addOption": "Add Option",
     "optionTextPlaceholder": "Option text",
     "optionImagePlaceholder": "Image URL (optional)",
+    "optionImageLabel": "Option image (optional)",
     "optionIsCorrect": "Correct",
     "attemptsDialogTitle": "All Student Attempts: {title}",
     "studentIdColumn": "Student ID",

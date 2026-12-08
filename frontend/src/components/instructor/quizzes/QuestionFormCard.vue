@@ -184,12 +184,12 @@ async function handleSave() {
         <p v-if="selectedImageFile" class="text-xs text-surface-500">
           {{ selectedImageFile.name }}
         </p>
-        <p
+        <AuthFileImage
           v-else-if="currentImageId && !clearExistingImage"
-          class="text-xs text-surface-500"
-        >
-          {{ t('instructor.questionImageAttached', { id: currentImageId }) }}
-        </p>
+          :file-id="currentImageId"
+          :alt="t('instructor.questionImageLabel')"
+          class="max-h-28"
+        />
         <Button
           v-if="(currentImageId && !clearExistingImage) || selectedImageFile"
           type="button"
