@@ -11,6 +11,14 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
 
     private HttpContext HttpContext => httpContextAccessor.HttpContext ?? throw new InvalidOperationException(Resources.ErrorHttpContextUnavailable);
 
+    private SameSiteMode RefreshCookieSameSiteMode {
+        get {
+            string requestOrigin = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}";
+            bool hasCrossOrigin = corsSettings.Value.AllowedOrigins.Any(origin => !string.IsNullOrWhiteSpace(origin) && !string.Equals(origin.Trim().TrimEnd('/'), requestOrigin, StringComparison.OrdinalIgnoreCase));
+            return hasCrossOrigin ? SameSiteMode.None : SameSiteMode.Strict;
+        }
+    }
+
     public string? ClientIp => HttpContext.Connection.RemoteIpAddress?.ToString();
 
     public string? UserAgent {
@@ -46,10 +54,17 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
     {
         string origin = HttpContext.Request.Headers.Origin.ToString();
         if (string.IsNullOrWhiteSpace(origin))
+        {
+            string secFetchSite = HttpContext.Request.Headers["Sec-Fetch-Site"].ToString();
+            if (string.Equals(secFetchSite, "cross-site", StringComparison.OrdinalIgnoreCase))
+                return false;
+
             return !requireOrigin;
+        }
 
         string requestOrigin = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}";
-        return string.Equals(origin, requestOrigin, StringComparison.OrdinalIgnoreCase) || corsSettings.Value.AllowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase);
+        return string.Equals(origin, requestOrigin, StringComparison.OrdinalIgnoreCase)
+               || corsSettings.Value.AllowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase);
     }
 
     public void SetRefreshTokenCookie(string refreshToken)
@@ -57,7 +72,7 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
         HttpContext.Response.Cookies.Append(RefreshCookieName, refreshToken, new CookieOptions {
             HttpOnly = true,
             Secure = true,
-            SameSite = SameSiteMode.Lax,
+            SameSite = RefreshCookieSameSiteMode,
             Path = RefreshCookiePath,
             MaxAge = TimeSpan.FromDays(jwtOptions.Value.RefreshTokenExpirationDays)
         });
@@ -68,7 +83,7 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
         HttpContext.Response.Cookies.Delete(RefreshCookieName, new CookieOptions {
             HttpOnly = true,
             Secure = true,
-            SameSite = SameSiteMode.Lax,
+            SameSite = RefreshCookieSameSiteMode,
             Path = RefreshCookiePath
         });
     }

@@ -11,24 +11,46 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<EnrollmentService> logger, TimeProvider timeProvider, ICourseAuthorization courseAuthorization) : IEnrollmentService {
-    public async Task<(UserResponseDto[] Users, Metadata Metadata)> GetEnrolledUsersAsync(uint id, RequestQuery request, CancellationToken ct)
+public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<EnrollmentService> logger, TimeProvider timeProvider, ICourseAuthorization courseAuthorization) : IEnrollmentService {
+    public async Task<(EnrolledStudentResponseDto[] Users, Metadata Metadata)> GetEnrolledUsersAsync(uint id, RequestQuery request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageAsync(id, ct);
 
-        var (rawUsers, metadata) = await db.Users.AsNoTracking()
-            .Where(user => user.Enrollments.Any(enrollment => enrollment.CourseId == id))
-            .Select(user => new {
-                user.Id,
-                user.Username,
-                user.Email,
-                user.Role
+        uint totalLessons = (uint)await db.Lessons.AsNoTracking()
+            .CountAsync(lesson => lesson.Section.CourseId == id, ct);
+
+        var (rawUsers, metadata) = await db.Enrollments.AsNoTracking()
+            .Where(enrollment => enrollment.CourseId == id)
+            .Select(enrollment => new {
+                enrollment.Student.Id,
+                enrollment.Student.Username,
+                enrollment.Student.Email,
+                enrollment.EnrolledAtUtc,
+                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == enrollment.StudentId && progress.IsCompleted && progress.Lesson.Section.CourseId == id)
+            })
+            .Select(item => new {
+                item.Id,
+                item.Username,
+                item.Email,
+                item.EnrolledAtUtc,
+                item.CompletedLessons,
+                TotalLessons = totalLessons,
+                ProgressPercent = Math.Round(totalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / totalLessons, 2)
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        UserResponseDto[] users = [.. rawUsers.Select(user => new UserResponseDto(user.Id, user.Username, user.Email, user.Role.ToString()))];
+        EnrolledStudentResponseDto[] users = [
+            .. rawUsers.Select(user => new EnrolledStudentResponseDto(
+                user.Id,
+                user.Username,
+                user.Email,
+                user.EnrolledAtUtc,
+                user.CompletedLessons,
+                user.TotalLessons,
+                user.ProgressPercent))
+        ];
         return (users, new Metadata(metadata, request));
     }
 
@@ -65,8 +87,17 @@ public class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPagin
             CourseId = state.Id,
             EnrolledAtUtc = timeProvider.GetUtcNow().UtcDateTime
         };
-        db.Enrollments.Add(enrollment);
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            db.Enrollments.Add(enrollment);
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            throw ServiceException.Conflict(Resources.ErrorAlreadyEnrolled);
+        }
 
         logger.StudentEnrolled(currentUser.Id, state.Id, enrollment.Id);
         return enrollment.Id;
@@ -95,8 +126,17 @@ public class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPagin
             CourseId = request.CourseId,
             EnrolledAtUtc = timeProvider.GetUtcNow().UtcDateTime
         };
-        db.Enrollments.Add(enrollment);
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            db.Enrollments.Add(enrollment);
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            throw ServiceException.Conflict(Resources.ErrorAlreadyEnrolledForce);
+        }
 
         logger.StudentForceEnrolled(currentUser.Id, request.StudentId, request.CourseId, enrollment.Id);
         return enrollment.Id;

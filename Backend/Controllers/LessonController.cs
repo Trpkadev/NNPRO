@@ -19,7 +19,7 @@ public class LessonController(ILessonService lessonService, ILogger<LessonContro
     [EndpointDescription("Returns complete information about a specific lesson, including text content, video URLs, and attachments.")]
     [ProducesResponseType<Wrapper<LessonResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<LessonResponseDto>> GetLessonById(uint id, CancellationToken cancellationToken) => Ok(await lessonService.GetByIdAsync(id, cancellationToken));
+    public async Task<ActionResult<LessonResponseDto>> GetLessonById(uint id, CancellationToken ct) => Ok(await lessonService.GetByIdAsync(id, ct));
 
     [HttpGet("{lessonId:uint}/attachments")]
     [Authorize]
@@ -27,9 +27,9 @@ public class LessonController(ILessonService lessonService, ILogger<LessonContro
     [EndpointSummary("Get lesson attachments")]
     [ProducesResponseType<Wrapper<AttachmentResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<AttachmentResponseDto[]>> GetAttachments([FromRoute] uint lessonId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<AttachmentResponseDto[]>> GetAttachments([FromRoute] uint lessonId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (attachments, metadata) = await lessonService.GetAttachmentsAsync(lessonId, requestQuery, cancellationToken);
+        var (attachments, metadata) = await lessonService.GetAttachmentsAsync(lessonId, requestQuery, ct);
         return Ok(attachments, metadata);
     }
 
@@ -39,10 +39,10 @@ public class LessonController(ILessonService lessonService, ILogger<LessonContro
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<uint>> CreateLesson([FromBody] CreateLessonRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<ActionResult<uint>> CreateLesson([FromBody] CreateLessonRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(CreateLesson), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint newLessonId = await lessonService.CreateAsync(requestDto, cancellationToken);
+        uint newLessonId = await lessonService.CreateAsync(requestDto, ct);
         return CreatedAtAction(nameof(GetLessonById), new { id = newLessonId }, newLessonId);
     }
 
@@ -52,10 +52,10 @@ public class LessonController(ILessonService lessonService, ILogger<LessonContro
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateLesson(uint lessonId, [FromBody] CreateLessonRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdateLesson(uint lessonId, [FromBody] CreateLessonRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateLesson), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await lessonService.UpdateAsync(lessonId, requestDto, cancellationToken);
+        await lessonService.UpdateAsync(lessonId, requestDto, ct);
         return NoContent();
     }
 
@@ -64,10 +64,10 @@ public class LessonController(ILessonService lessonService, ILogger<LessonContro
     [EndpointSummary("Delete a lesson")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteLesson(uint lessonId, CancellationToken cancellationToken)
+    public async Task<IActionResult> DeleteLesson(uint lessonId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(DeleteLesson), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await lessonService.DeleteAsync(lessonId, cancellationToken);
+        await lessonService.DeleteAsync(lessonId, ct);
         return NoContent();
     }
 
@@ -77,10 +77,10 @@ public class LessonController(ILessonService lessonService, ILogger<LessonContro
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateProgress(uint lessonId, [FromBody] UpdateProgressDto dto, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdateProgress(uint lessonId, [FromBody] UpdateProgressDto dto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateProgress), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await lessonService.UpdateProgressAsync(lessonId, dto, cancellationToken);
+        await lessonService.UpdateProgressAsync(lessonId, dto, ct);
         return NoContent();
     }
 
@@ -90,10 +90,10 @@ public class LessonController(ILessonService lessonService, ILogger<LessonContro
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<uint>> AddAttachment([FromBody] AttachmentRequestDto dto, CancellationToken cancellationToken)
+    public async Task<ActionResult<uint>> AddAttachment([FromBody] AttachmentRequestDto dto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(AddAttachment), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint attachmentId = await lessonService.AddAttachmentAsync(dto, cancellationToken);
+        uint attachmentId = await lessonService.AddAttachmentAsync(dto, ct);
         return CreatedAtAction(nameof(GetLessonById), new { id = dto.LessonId }, attachmentId);
     }
 
@@ -102,10 +102,10 @@ public class LessonController(ILessonService lessonService, ILogger<LessonContro
     [EndpointSummary("Delete lesson attachment")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteAttachment(uint lessonId, uint attachmentId, CancellationToken cancellationToken)
+    public async Task<IActionResult> DeleteAttachment(uint lessonId, uint attachmentId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(DeleteAttachment), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await lessonService.DeleteAttachmentAsync(lessonId, attachmentId, cancellationToken);
+        await lessonService.DeleteAttachmentAsync(lessonId, attachmentId, ct);
         return NoContent();
     }
 }

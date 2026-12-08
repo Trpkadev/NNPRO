@@ -1,3 +1,4 @@
+using System.Data;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
@@ -11,41 +12,147 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<CourseService> logger, ICourseAuthorization courseAuthorization) : ICourseService {
-    public async Task<CourseResponseDto> GetByIdAsync(uint id, CancellationToken ct)
+public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<CourseService> logger, ICourseAuthorization courseAuthorization) : ICourseService {
+    public async Task<CourseDetailResponseDto> GetByIdAsync(uint id, CancellationToken ct)
     {
-        var course = await db.Courses.AsNoTracking()
-            .Where(candidate => candidate.Id == id)
-            .Select(candidate => new {
-                candidate.Id,
-                candidate.Title,
-                candidate.Description
-            })
-            .FirstOrDefaultAsync(ct);
-
         var authorization = await courseAuthorization.CheckAccessAsync(id, ct);
-        if (authorization == CourseAuthorizationResult.UserNotFound)
-            throw ServiceException.NotFound(Resources.ErrorUserNotFound);
-        if (course is null || authorization == CourseAuthorizationResult.CourseNotFound)
-            throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
+        switch (authorization)
+        {
+            case CourseAuthorizationResult.UserNotFound:
+                throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
-        return new CourseResponseDto(course.Id, course.Title, course.Description, authorization == CourseAuthorizationResult.Allowed);
+            case CourseAuthorizationResult.CourseNotFound:
+                throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
+
+            case CourseAuthorizationResult.Allowed:
+            case CourseAuthorizationResult.Forbidden:
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(id), id, Resources.ErrorUnexpectedCourseAccessAuthorizationResult);
+        }
+
+        bool hasAccess = authorization == CourseAuthorizationResult.Allowed;
+
+        var course = await db.Courses.AsNoTracking()
+                         .Where(candidate => candidate.Id == id)
+                         .Select(candidate => new {
+                             candidate.Id,
+                             candidate.Title,
+                             candidate.Description
+                         })
+                         .FirstOrDefaultAsync(ct)
+                     ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
+
+        var instructors = await db.Users.AsNoTracking()
+            .Where(instructor => instructor.TeachingCourses.Any(teachingCourse => teachingCourse.Id == id))
+            .OrderBy(instructor => instructor.Id)
+            .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, hasAccess ? instructor.Email : string.Empty))
+            .ToArrayAsync(ct);
+
+        if (!hasAccess)
+        {
+            return new CourseDetailResponseDto(
+                course.Id,
+                course.Title,
+                course.Description,
+                false,
+                instructors,
+                [],
+                0,
+                0,
+                0m);
+        }
+
+        var rawSections = await db.Sections.AsNoTracking()
+            .Where(section => section.CourseId == id)
+            .OrderBy(section => section.Order)
+            .ThenBy(section => section.Id)
+            .Select(section => new {
+                section.Id,
+                section.Title,
+                section.Order,
+                section.CourseId
+            })
+            .ToListAsync(ct);
+
+        uint[] sectionIds = [.. rawSections.Select(section => section.Id)];
+        var lessonsBySection = await LoadLessonSummariesBySectionAsync(sectionIds, ct);
+        var quizzesBySection = await LoadQuizSummariesBySectionAsync(sectionIds, ct);
+
+        SectionDetailResponseDto[] sections = [
+            .. rawSections.Select(section => {
+                var sectionLessons = lessonsBySection.GetValueOrDefault(section.Id, []);
+                var sectionQuizzes = quizzesBySection.GetValueOrDefault(section.Id, []);
+                uint sectionTotalLessons = (uint)sectionLessons.Length;
+                uint sectionCompletedLessons = (uint)sectionLessons.Count(lesson => lesson.IsCompleted);
+
+                return new SectionDetailResponseDto(
+                    section.Id,
+                    section.Title,
+                    section.Order,
+                    section.CourseId,
+                    sectionTotalLessons,
+                    sectionCompletedLessons,
+                    sectionLessons,
+                    sectionQuizzes);
+            })
+        ];
+
+        uint totalLessons = (uint)sections.Sum(section => section.TotalLessons);
+        uint completedLessons = (uint)sections.Sum(section => section.CompletedLessons);
+
+        return new CourseDetailResponseDto(
+            course.Id,
+            course.Title,
+            course.Description,
+            true,
+            instructors,
+            sections,
+            completedLessons,
+            totalLessons,
+            CalculateProgressPercent(completedLessons, totalLessons));
     }
 
     public async Task<(CourseResponseDto[] Courses, Metadata Metadata)> GetAsync(RequestQuery requestDto, CancellationToken ct)
     {
+        var role = await db.Users.AsNoTracking()
+                       .Where(user => user.Id == currentUser.Id)
+                       .Select(user => (UserRole?)user.Role)
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        bool isAdmin = role == UserRole.Admin;
+
         var (rawCourses, paginationMetadata) = await db.Courses.AsNoTracking()
             .Select(course => new {
                 course.Id,
                 course.Title,
                 course.Description,
-                HasAccess = true
+                HasAccess = isAdmin
+                            || role == UserRole.Instructor && course.Instructors.Any(instructor => instructor.Id == currentUser.Id)
+                            || role == UserRole.Student && course.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id),
+                EnrolledStudentsCount = course.Enrollments.Count,
+                SectionsCount = course.Sections.Count,
+                LessonsCount = course.Sections.SelectMany(section => section.Lessons).Count()
             })
             .Filter(requestDto.Filters)
             .OrderByProperty(requestDto.Sorting)
             .ToPagedResultAsync(requestDto, paginationPolicy.MaxUnpagedItems, ct);
 
-        CourseResponseDto[] courses = [.. rawCourses.Select(course => new CourseResponseDto(course.Id, course.Title, course.Description, course.HasAccess))];
+        var instructorsByCourse = await LoadInstructorsByCourseAsync([.. rawCourses.Select(course => course.Id)], ct);
+
+        CourseResponseDto[] courses = [
+            .. rawCourses.Select(course => new CourseResponseDto(
+                course.Id,
+                course.Title,
+                course.Description,
+                course.HasAccess,
+                instructorsByCourse.GetValueOrDefault(course.Id, []),
+                course.EnrolledStudentsCount,
+                course.SectionsCount,
+                course.LessonsCount))
+        ];
         return (courses, new Metadata(paginationMetadata, requestDto));
     }
 
@@ -53,6 +160,14 @@ public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginatio
     {
         bool hasMaxLength = requestDto.MaxDescriptionLength is >= 0;
         int maxLength = requestDto.MaxDescriptionLength ?? 0;
+
+        var role = await db.Users.AsNoTracking()
+                       .Where(user => user.Id == currentUser.Id)
+                       .Select(user => (UserRole?)user.Role)
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        bool isAdmin = role == UserRole.Admin;
 
         var (rawCourses, paginationMetadata) = await db.Courses.AsNoTracking()
             .Select(course => new {
@@ -63,26 +178,58 @@ public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginatio
                     ? course.Description.Substring(0, maxLength) + "..."
 #pragma warning restore CA1845
                     : course.Description,
-                HasAccess = db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == course.Id)
+                IsEnrolled = db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == course.Id),
+                IsInstructor = role == UserRole.Instructor && course.Instructors.Any(instructor => instructor.Id == currentUser.Id),
+                TotalLessons = (uint)course.Sections.SelectMany(section => section.Lessons).Count(),
+                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.Section.CourseId == course.Id)
+            })
+            .Select(item => new {
+                item.Id,
+                item.Title,
+                item.ShortDescription,
+                item.IsEnrolled,
+                HasAccess = isAdmin || item.IsInstructor || item.IsEnrolled,
+                item.TotalLessons,
+                item.CompletedLessons,
+                ProgressPercent = Math.Round(item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons, 2)
             })
             .Filter(requestDto.Filters)
             .OrderByProperty(requestDto.Sorting)
             .ToPagedResultAsync(requestDto, paginationPolicy.MaxUnpagedItems, ct);
 
-        CourseThumbnailResponseDto[] thumbnails = [.. rawCourses.Select(course => new CourseThumbnailResponseDto(course.Id, course.Title, course.ShortDescription, course.HasAccess))];
+        var instructorsByCourse = await LoadInstructorsByCourseAsync([.. rawCourses.Select(course => course.Id)], ct);
+
+        CourseThumbnailResponseDto[] thumbnails = [
+            .. rawCourses.Select(course => {
+                var instructors = instructorsByCourse.GetValueOrDefault(course.Id, []);
+                if (!course.HasAccess)
+                    instructors = [.. instructors.Select(i => i with { Email = string.Empty })];
+
+                return new CourseThumbnailResponseDto(
+                    course.Id,
+                    course.Title,
+                    course.ShortDescription,
+                    course.HasAccess,
+                    course.IsEnrolled,
+                    instructors,
+                    course.TotalLessons,
+                    course.CompletedLessons,
+                    course.ProgressPercent);
+            })
+        ];
 
         return (thumbnails, new Metadata(paginationMetadata, requestDto));
     }
 
     public async Task<uint> CreateAsync(CourseCreateRequestDto requestDto, CancellationToken ct)
     {
-        var role = await db.Users.AsNoTracking()
-                       .Where(candidate => candidate.Id == currentUser.Id)
-                       .Select(candidate => (UserRole?)candidate.Role)
-                       .FirstOrDefaultAsync(ct)
-                   ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        if (role is not (UserRole.Admin or UserRole.Instructor))
+        var creator = await db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {currentUser.Id} FOR UPDATE")
+                          .FirstOrDefaultAsync(ct)
+                      ?? throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+        if (creator.Role is not (UserRole.Admin or UserRole.Instructor))
             throw ServiceException.Forbidden(Resources.ErrorCreateCourseForbidden);
 
         Course course = new() {
@@ -91,29 +238,28 @@ public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginatio
             Title = requestDto.Title
         };
 
-        if (role == UserRole.Instructor)
-        {
-            var instructor = db.Users.Local.FirstOrDefault(u => u.Id == currentUser.Id);
-            if (instructor is null)
-            {
-                instructor = new User { Id = currentUser.Id };
-                db.Attach(instructor);
-            }
-
-            course.Instructors.Add(instructor);
-        }
+        if (creator.Role == UserRole.Instructor)
+            course.Instructors.Add(creator);
 
         db.Courses.Add(course);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         logger.CourseCreated(currentUser.Id, course.Id);
         return course.Id;
     }
 
-    public async Task RemoveAsync(uint id, CancellationToken ct)
+    public async Task DeleteAsync(uint id, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageAsync(id, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        if (await db.QuizAttempts.AsNoTracking().AnyAsync(attempt => attempt.Quiz.Section.CourseId == id && attempt.Attempter.Role == UserRole.Student, ct))
+            throw ServiceException.Conflict(Resources.ErrorCourseHasQuizAttempts);
+
         await db.Courses.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
 
         logger.CourseDeleted(currentUser.Id, id);
     }
@@ -122,40 +268,33 @@ public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginatio
     {
         await courseAuthorization.EnsureCanManageAsync(id, ct);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
         var course = await db.Courses
                          .Include(c => c.Instructors)
                          .FirstOrDefaultAsync(c => c.Id == id, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
         uint[] distinctInstructorIds = [.. requestDto.InstructorIds.Distinct()];
-        uint[] validInstructorIds = distinctInstructorIds.Length > 0
-            ? await db.Users.AsNoTracking()
-                .Where(x => distinctInstructorIds.Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
-                .Select(x => x.Id)
+        var validInstructors = distinctInstructorIds.Length > 0
+            ? await db.Users.Where(x => distinctInstructorIds.Contains(x.Id) && (x.Role == UserRole.Instructor || x.Role == UserRole.Admin))
                 .ToArrayAsync(ct)
             : [];
 
-        if (validInstructorIds.Length != distinctInstructorIds.Length)
+        if (validInstructors.Length != distinctInstructorIds.Length)
         {
             logger.InvalidCourseInstructorsUpdate(currentUser.Id, id);
             throw ServiceException.BadRequest(Resources.ErrorUserNotFound);
         }
 
         course.Instructors.Clear();
-        foreach (uint instructorId in validInstructorIds)
-        {
-            var instructor = db.Users.Local.FirstOrDefault(u => u.Id == instructorId);
-            if (instructor is null)
-            {
-                instructor = new User { Id = instructorId };
-                db.Attach(instructor);
-            }
-
+        foreach (var instructor in validInstructors)
             course.Instructors.Add(instructor);
-        }
 
         await db.SaveChangesAsync(ct);
-        logger.CourseInstructorsUpdated(currentUser.Id, id, validInstructorIds.Length);
+        await transaction.CommitAsync(ct);
+
+        logger.CourseInstructorsUpdated(currentUser.Id, id, validInstructors.Length);
     }
 
     public async Task UpdateAsync(uint id, CourseUpdateRequestDto requestDto, CancellationToken ct)
@@ -188,36 +327,52 @@ public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginatio
                 course.Id,
                 course.Title,
                 course.Description,
-                HasAccess = true
+                EnrolledStudentsCount = course.Enrollments.Count,
+                SectionsCount = course.Sections.Count,
+                LessonsCount = course.Sections.SelectMany(section => section.Lessons).Count()
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        CourseResponseDto[] courses = [.. rawCourses.Select(course => new CourseResponseDto(course.Id, course.Title, course.Description, course.HasAccess))];
+        var instructorsByCourse = await LoadInstructorsByCourseAsync([.. rawCourses.Select(course => course.Id)], ct);
+
+        CourseResponseDto[] courses = [
+            .. rawCourses.Select(course => new CourseResponseDto(
+                course.Id,
+                course.Title,
+                course.Description,
+                true,
+                instructorsByCourse.GetValueOrDefault(course.Id, []),
+                course.EnrolledStudentsCount,
+                course.SectionsCount,
+                course.LessonsCount))
+        ];
         return (courses, new Metadata(metadata, request));
     }
 
     public async Task<(CourseInstructorResponseDto[] Instructors, Metadata Metadata)> GetInstructorsAsync(uint id, RequestQuery request, CancellationToken ct)
     {
+        await courseAuthorization.EnsureCanAccessAsync(id, ct);
+
         var (rawInstructors, metadata) = await db.Users.AsNoTracking()
             .Where(instructor => instructor.TeachingCourses.Any(course => course.Id == id))
             .Select(instructor => new {
                 instructor.Id,
-                instructor.Username
+                instructor.Username,
+                instructor.Email
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        if (metadata.TotalItems == 0 && !await db.Courses.AsNoTracking().AnyAsync(course => course.Id == id, ct))
-            throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
-
-        CourseInstructorResponseDto[] instructors = [.. rawInstructors.Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username))];
+        CourseInstructorResponseDto[] instructors = [
+            .. rawInstructors.Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, instructor.Email))
+        ];
         return (instructors, new Metadata(metadata, request));
     }
 
-    public async Task<(SectionResponseDto[] Sections, Metadata Metadata)> GetSectionsAsync(uint id, RequestQuery request, CancellationToken ct)
+    public async Task<(SectionDetailResponseDto[] Sections, Metadata Metadata)> GetSectionsAsync(uint id, RequestQuery request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanAccessAsync(id, ct);
 
@@ -227,13 +382,146 @@ public class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginatio
                 section.Id,
                 section.Title,
                 section.Order,
-                section.CourseId
+                section.CourseId,
+                TotalLessons = (uint)section.Lessons.Count,
+                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.SectionId == section.Id)
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        SectionResponseDto[] sections = [.. rawSections.Select(section => new SectionResponseDto(section.Id, section.Title, section.Order, section.CourseId))];
+        uint[] sectionIds = [.. rawSections.Select(section => section.Id)];
+        var lessonsBySection = await LoadLessonSummariesBySectionAsync(sectionIds, ct);
+        var quizzesBySection = await LoadQuizSummariesBySectionAsync(sectionIds, ct);
+
+        SectionDetailResponseDto[] sections = [
+            .. rawSections.Select(section => new SectionDetailResponseDto(
+                section.Id,
+                section.Title,
+                section.Order,
+                section.CourseId,
+                section.TotalLessons,
+                section.CompletedLessons,
+                lessonsBySection.GetValueOrDefault(section.Id, []),
+                quizzesBySection.GetValueOrDefault(section.Id, [])))
+        ];
         return (sections, new Metadata(metadata, request));
     }
+
+    private async Task<Dictionary<uint, CourseInstructorResponseDto[]>> LoadInstructorsByCourseAsync(uint[] courseIds, CancellationToken ct)
+    {
+        if (courseIds.Length == 0)
+            return [];
+
+        var rows = await db.Courses.AsNoTracking()
+            .Where(course => courseIds.Contains(course.Id))
+            .Select(course => new {
+                course.Id,
+                Instructors = course.Instructors.OrderBy(instructor => instructor.Id)
+                    .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, instructor.Email))
+                    .ToArray()
+            })
+            .ToListAsync(ct);
+
+        return rows.ToDictionary(row => row.Id, row => row.Instructors);
+    }
+
+    private async Task<Dictionary<uint, LessonSummaryResponseDto[]>> LoadLessonSummariesBySectionAsync(uint[] sectionIds, CancellationToken ct)
+    {
+        if (sectionIds.Length == 0)
+            return [];
+
+        var lessons = await db.Lessons.AsNoTracking()
+            .Where(lesson => sectionIds.Contains(lesson.SectionId))
+            .OrderBy(lesson => lesson.Order)
+            .ThenBy(lesson => lesson.Id)
+            .Select(lesson => new {
+                lesson.Id,
+                lesson.Title,
+                lesson.Order,
+                lesson.SectionId,
+                HasVideo = lesson.VideoId != null,
+                AttachmentsCount = lesson.Attachments.Count(file => file.DeletedAtUtc == null)
+            })
+            .ToListAsync(ct);
+
+        if (lessons.Count == 0)
+            return [];
+
+        uint[] lessonIds = [.. lessons.Select(lesson => lesson.Id)];
+        var progressByLesson = (await db.StudentLessonProgresses.AsNoTracking()
+                .Where(progress => progress.StudentId == currentUser.Id && lessonIds.Contains(progress.LessonId))
+                .Select(progress => new { progress.LessonId, progress.IsCompleted, progress.CompletedAtUtc })
+                .ToListAsync(ct))
+            .ToDictionary(progress => progress.LessonId);
+
+        return lessons.Select(lesson => {
+                var progress = progressByLesson.GetValueOrDefault(lesson.Id);
+                return new LessonSummaryResponseDto(
+                    lesson.Id,
+                    lesson.Title,
+                    lesson.Order,
+                    lesson.SectionId,
+                    lesson.HasVideo,
+                    lesson.AttachmentsCount,
+                    progress?.IsCompleted ?? false,
+                    progress?.CompletedAtUtc);
+            })
+            .GroupBy(lesson => lesson.SectionId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+    }
+
+    private async Task<Dictionary<uint, QuizSummaryResponseDto[]>> LoadQuizSummariesBySectionAsync(uint[] sectionIds, CancellationToken ct)
+    {
+        if (sectionIds.Length == 0)
+            return [];
+
+        var quizzes = await db.Quizzes.AsNoTracking()
+            .Where(quiz => sectionIds.Contains(quiz.SectionId))
+            .OrderBy(quiz => quiz.Id)
+            .Select(quiz => new {
+                quiz.Id,
+                quiz.Title,
+                quiz.MaxAttempts,
+                quiz.TimeLimitSeconds,
+                quiz.PassingThresholdPercent,
+                quiz.SectionId,
+                QuestionsCount = quiz.Questions.Count
+            })
+            .ToListAsync(ct);
+
+        if (quizzes.Count == 0)
+            return [];
+
+        uint[] quizIds = [.. quizzes.Select(quiz => quiz.Id)];
+        var attemptsByQuiz = (await db.QuizAttempts.AsNoTracking()
+                .Where(attempt => attempt.AttempterId == currentUser.Id && quizIds.Contains(attempt.QuizId))
+                .Select(attempt => new { attempt.QuizId, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed })
+                .ToListAsync(ct))
+            .GroupBy(attempt => attempt.QuizId)
+            .ToDictionary(group => group.Key, group => new {
+                Count = group.Count(),
+                BestScore = group.Where(a => a.SubmittedAtUtc != null).Select(a => (decimal?)a.ScorePercent).Max(),
+                IsPassed = group.Any(a => a.IsPassed)
+            });
+
+        return quizzes.Select(quiz => {
+                var stats = attemptsByQuiz.GetValueOrDefault(quiz.Id);
+                return new QuizSummaryResponseDto(
+                    quiz.Id,
+                    quiz.Title,
+                    quiz.MaxAttempts,
+                    quiz.TimeLimitSeconds,
+                    quiz.PassingThresholdPercent,
+                    quiz.SectionId,
+                    quiz.QuestionsCount,
+                    stats?.Count ?? 0,
+                    stats?.BestScore,
+                    stats?.IsPassed ?? false);
+            })
+            .GroupBy(quiz => quiz.SectionId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+    }
+
+    private static decimal CalculateProgressPercent(uint completedLessons, uint totalLessons) => totalLessons == 0 ? 0m : Math.Round((decimal)completedLessons * 100 / totalLessons, 2);
 }

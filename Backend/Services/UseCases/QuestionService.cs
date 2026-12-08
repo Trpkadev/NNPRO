@@ -1,3 +1,4 @@
+using Backend.Configuration;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Extensions;
@@ -5,27 +6,47 @@ using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
+using Backend.Services.Collaborators;
 using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<QuestionService> logger, IAnswerShuffler answerShuffler, ICourseAuthorization courseAuthorization) : IQuestionService {
-    public async Task<QuestionResponseDto> GetByIdAsync(uint questionId, CancellationToken ct)
+public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IOptions<Config> config, TimeProvider timeProvider, ILogger<QuestionService> logger, ICourseAuthorization courseAuthorization, IQuizShuffler quizShuffler) : IQuestionService {
+    public async Task<QuestionEditorResponseDto> GetByIdAsync(uint questionId, CancellationToken ct)
     {
-        var result = await db.Questions.AsNoTracking()
-                         .Where(question => question.Id == questionId)
-                         .Select(question => new {
-                             Dto = new QuestionResponseDto(question.Id, question.Text, question.ImageId, question.Type, question.Points, question.QuizId),
-                             question.Quiz.Section.CourseId
-                         })
-                         .FirstOrDefaultAsync(ct)
-                     ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
+        await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
 
-        await courseAuthorization.EnsureCanAccessAsync(result.CourseId, ct);
+        var question = await db.Questions.AsNoTracking()
+                           .Where(candidate => candidate.Id == questionId)
+                           .Select(candidate => new {
+                               candidate.Id,
+                               candidate.Text,
+                               candidate.ImageId,
+                               candidate.Type,
+                               candidate.Points,
+                               candidate.QuizId
+                           })
+                           .FirstOrDefaultAsync(ct)
+                       ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
 
-        return result.Dto;
+        var options = await db.AnswerOptions.AsNoTracking()
+            .Where(option => option.QuestionId == questionId)
+            .OrderBy(option => option.Id)
+            .Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageId, option.IsCorrect, option.QuestionId))
+            .ToArrayAsync(ct);
+
+        return new QuestionEditorResponseDto(
+            question.Id,
+            question.Text,
+            question.ImageId,
+            question.Type,
+            question.Points,
+            question.QuizId,
+            options);
     }
 
     public async Task<(AnswerOptionResponseDto[] Options, Metadata metadata)> GetOptionsAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
@@ -33,15 +54,24 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         var questionInfo = await db.Questions.AsNoTracking()
                                .Where(q => q.Id == questionId)
                                .Select(q => new {
+                                   q.QuizId,
+                                   q.Quiz.TimeLimitSeconds,
                                    q.Quiz.Section.CourseId,
                                    q.Quiz.RandomizeAnswers
                                })
                                .FirstOrDefaultAsync(ct)
                            ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
 
-        await courseAuthorization.EnsureCanAccessAsync(questionInfo.CourseId, ct);
+        var manageAuth = await courseAuthorization.CheckManageAsync(questionInfo.CourseId, ct);
+        uint? activeAttemptId = null;
+        if (manageAuth != CourseAuthorizationResult.Allowed)
+        {
+            await courseAuthorization.EnsureCanAccessAsync(questionInfo.CourseId, ct);
+            activeAttemptId = await GetActiveAttemptIdAsync(questionInfo.QuizId, questionInfo.TimeLimitSeconds, ct)
+                              ?? throw ServiceException.Forbidden(Resources.ErrorQuizActiveAttemptRequired);
+        }
 
-        var (rawOptions, metadata) = await db.AnswerOptions.AsNoTracking()
+        var query = db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
             .Select(option => new {
                 option.Id,
@@ -49,14 +79,16 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
                 option.ImageId,
                 option.QuestionId
             })
-            .Filter(requestQuery.Filters)
-            .OrderByProperty(requestQuery.Sorting)
-            .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
+            .Filter(requestQuery.Filters);
+
+        if (questionInfo.RandomizeAnswers && string.IsNullOrWhiteSpace(requestQuery.SortBy))
+            query = quizShuffler.OrderOptions(query, option => option.Id, activeAttemptId ?? currentUser.Id, questionId);
+        else
+            query = query.OrderByProperty(requestQuery.Sorting);
+
+        var (rawOptions, metadata) = await query.ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
         AnswerOptionResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))];
-        if (questionInfo.RandomizeAnswers && string.IsNullOrWhiteSpace(requestQuery.SortBy))
-            answerShuffler.Shuffle(options);
-
         return (options, new Metadata(metadata, requestQuery));
     }
 
@@ -84,20 +116,35 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (request.ImageId is {} imageId)
-            await EnsureValidImageFileAsync(imageId, Resources.ErrorAnswerOptionImageInvalidType, ct);
+        {
+            await EnsureAuthorizedImageFileAsync(imageId, Resources.ErrorAnswerOptionImageInvalidType, ct);
+            await EnsureFileStillActiveAsync(imageId, transaction, ct);
+        }
+
+        var lockedQuestion = await db.Questions.FromSqlInterpolated($"SELECT * FROM Questions WHERE Id = {questionId} FOR UPDATE")
+                                 .AsNoTracking()
+                                 .Select(q => new { q.Id, q.Type, q.QuizId })
+                                 .FirstOrDefaultAsync(ct)
+                             ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
+
+        await EnsureQuestionCanBeModifiedAsync(questionId, lockedQuestion.QuizId, ct);
 
         var existingOptions = await db.AnswerOptions.AsNoTracking()
-            .Where(option => option.QuestionId == questionId)
-            .Select(option => new { option.Text, option.IsCorrect })
+            .Where(o => o.QuestionId == questionId)
+            .Select(o => new { o.Text, o.IsCorrect })
             .ToListAsync(ct);
 
         if (existingOptions.Count >= Question.MaxAnswerOptionsCount)
             throw ServiceException.BadRequest(Resources.ErrorQuestionMaxOptionsExceeded);
 
+        var textComparison = lockedQuestion.Type == QuestionType.TrueFalse ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         string normalizedText = request.Text.Trim();
-        if (existingOptions.Any(option => string.Equals(option.Text.Trim(), normalizedText, StringComparison.Ordinal)))
+        if (existingOptions.Any(option => string.Equals(option.Text.Trim(), normalizedText, textComparison)))
             throw ServiceException.BadRequest(Resources.ErrorQuestionDuplicateAnswerOptions);
+
+        ValidateOptionAgainstQuestionType(lockedQuestion.Type, [.. existingOptions.Select(o => (o.Text, o.IsCorrect)), (request.Text, request.IsCorrect)]);
 
         AnswerOption option = new() {
             Text = request.Text,
@@ -108,6 +155,8 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         db.AnswerOptions.Add(option);
         await db.SaveChangesAsync(ct);
 
+        await transaction.CommitAsync(ct);
+
         logger.AnswerOptionCreated(currentUser.Id, option.Id, questionId);
         return option.Id;
     }
@@ -115,25 +164,43 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task UpdateAnswerOptionAsync(uint questionId, uint optionId, UpdateAnswerOptionRequestDto request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (request.ImageId is {} requestedImageId)
+            await EnsureFileStillActiveAsync(requestedImageId, transaction, ct);
+
+        var lockedQuestion = await db.Questions.FromSqlInterpolated($"SELECT * FROM Questions WHERE Id = {questionId} FOR UPDATE")
+                                 .AsNoTracking()
+                                 .Select(q => new { q.Id, q.Type, q.QuizId })
+                                 .FirstOrDefaultAsync(ct)
+                             ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
+
+        await EnsureQuestionCanBeModifiedAsync(questionId, lockedQuestion.QuizId, ct);
+
         var option = await db.AnswerOptions.FirstOrDefaultAsync(candidate => candidate.Id == optionId && candidate.QuestionId == questionId, ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
 
-        if (request.ImageId is {} imageId && request.ImageId != option.ImageId)
-            await EnsureValidImageFileAsync(imageId, Resources.ErrorAnswerOptionImageInvalidType, ct);
+        if (request.ImageId is {} imageId && imageId != option.ImageId)
+            await EnsureAuthorizedImageFileAsync(imageId, Resources.ErrorAnswerOptionImageInvalidType, ct);
 
-        var siblingTexts = await db.AnswerOptions.AsNoTracking()
+        var siblings = await db.AnswerOptions.AsNoTracking()
             .Where(candidate => candidate.QuestionId == questionId && candidate.Id != optionId)
-            .Select(candidate => candidate.Text)
+            .Select(candidate => new { candidate.Text, candidate.IsCorrect })
             .ToListAsync(ct);
 
+        var textComparison = lockedQuestion.Type == QuestionType.TrueFalse ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         string normalizedText = request.Text.Trim();
-        if (siblingTexts.Any(text => string.Equals(text.Trim(), normalizedText, StringComparison.Ordinal)))
+        if (siblings.Any(sibling => string.Equals(sibling.Text.Trim(), normalizedText, textComparison)))
             throw ServiceException.BadRequest(Resources.ErrorQuestionDuplicateAnswerOptions);
+
+        ValidateOptionAgainstQuestionType(lockedQuestion.Type, [.. siblings.Select(o => (o.Text, o.IsCorrect)), (request.Text, request.IsCorrect)]);
 
         option.Text = request.Text;
         option.ImageId = request.ImageId;
         option.IsCorrect = request.IsCorrect;
         await db.SaveChangesAsync(ct);
+
+        await transaction.CommitAsync(ct);
 
         logger.AnswerOptionUpdated(currentUser.Id, option.Id, questionId);
     }
@@ -141,10 +208,23 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task DeleteAnswerOptionAsync(uint questionId, uint optionId, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        var lockedQuestion = await db.Questions.FromSqlInterpolated($"SELECT * FROM Questions WHERE Id = {questionId} FOR UPDATE")
+                                 .AsNoTracking()
+                                 .Select(q => new { q.Id, q.QuizId })
+                                 .FirstOrDefaultAsync(ct)
+                             ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
+
+        await EnsureQuestionCanBeModifiedAsync(questionId, lockedQuestion.QuizId, ct);
+
         int deleted = await db.AnswerOptions.Where(option => option.Id == optionId && option.QuestionId == questionId)
             .ExecuteDeleteAsync(ct);
         if (deleted == 0)
             throw ServiceException.NotFound(Resources.ErrorAnswerOptionNotFound);
+
+        await transaction.CommitAsync(ct);
 
         logger.AnswerOptionDeleted(currentUser.Id, optionId, questionId);
     }
@@ -152,16 +232,28 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task<uint> CreateAsync(CreateQuestionRequestDto request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuizAsync(request.QuizId, ct);
-        if (!Enum.TryParse(request.Type, true, out QuestionType questionType) || !Enum.IsDefined(questionType))
+        if (!Enum.IsDefined(request.Type))
             throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (request.ImageId is {} imageId)
-            await EnsureValidImageFileAsync(imageId, Resources.ErrorQuestionImageInvalidType, ct);
+        {
+            await EnsureAuthorizedImageFileAsync(imageId, Resources.ErrorQuestionImageInvalidType, ct);
+            await EnsureFileStillActiveAsync(imageId, transaction, ct);
+        }
+
+        await EnsureQuizHasNoAttemptsAsync(request.QuizId, ct);
+
+        bool quizExists = await db.Quizzes.FromSqlInterpolated($"SELECT * FROM Quizzes WHERE Id = {request.QuizId} FOR UPDATE")
+            .AsNoTracking()
+            .AnyAsync(ct);
+        if (!quizExists)
+            throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
 
         Question question = new() {
             Text = request.Text,
             ImageId = request.ImageId,
-            Type = questionType,
+            Type = request.Type,
             Points = request.Points,
             QuizId = request.QuizId
         };
@@ -169,39 +261,66 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
         db.Questions.Add(question);
         await db.SaveChangesAsync(ct);
 
+        await transaction.CommitAsync(ct);
+
         logger.QuestionCreated(currentUser.Id, question.Id, question.QuizId);
         return question.Id;
     }
 
-    public async Task UpdateAsync(uint questionId, CreateQuestionRequestDto request, CancellationToken ct)
+    public async Task UpdateAsync(uint questionId, UpdateQuestionRequestDto request, CancellationToken ct)
     {
-        var question = await db.Questions.Include(candidate => candidate.AnswerOptions)
-                           .AsSplitQuery()
-                           .FirstOrDefaultAsync(candidate => candidate.Id == questionId, ct)
-                       ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
-
-        uint courseId = await db.Quizzes.AsNoTracking()
-            .Where(quiz => quiz.Id == question.QuizId)
-            .Select(quiz => quiz.Section.CourseId)
-            .FirstAsync(ct);
+        uint courseId = await db.Questions.AsNoTracking()
+                            .Where(candidate => candidate.Id == questionId)
+                            .Select(candidate => (uint?)candidate.Quiz.Section.CourseId)
+                            .FirstOrDefaultAsync(ct)
+                        ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
 
         await courseAuthorization.EnsureCanManageAsync(courseId, ct);
 
-        if (question.QuizId != request.QuizId)
-            await courseAuthorization.EnsureQuizBelongsToCourseAsync(request.QuizId, courseId, ct);
-
-        if (!Enum.TryParse(request.Type, true, out QuestionType questionType) || !Enum.IsDefined(questionType))
+        if (!Enum.IsDefined(request.Type))
             throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);
 
-        if (request.ImageId is {} imageId && request.ImageId != question.ImageId)
-            await EnsureValidImageFileAsync(imageId, Resources.ErrorQuestionImageInvalidType, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (request.ImageId is {} requestedImageId)
+            await EnsureFileStillActiveAsync(requestedImageId, transaction, ct);
+
+        var question = await db.Questions.FromSqlInterpolated($"SELECT * FROM Questions WHERE Id = {questionId} FOR UPDATE")
+                           .FirstOrDefaultAsync(ct)
+                       ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
+
+        if (request.ImageId is {} imageId && imageId != question.ImageId)
+            await EnsureAuthorizedImageFileAsync(imageId, Resources.ErrorQuestionImageInvalidType, ct);
+
+        await EnsureQuestionCanBeModifiedAsync(questionId, question.QuizId, ct);
+
+        if (question.QuizId != request.QuizId)
+        {
+            await courseAuthorization.EnsureQuizBelongsToCourseAsync(request.QuizId, courseId, ct);
+            bool targetQuizExists = await db.Quizzes.FromSqlInterpolated($"SELECT * FROM Quizzes WHERE Id = {request.QuizId} FOR UPDATE")
+                .AsNoTracking()
+                .AnyAsync(ct);
+            if (!targetQuizExists)
+                throw ServiceException.NotFound(Resources.ErrorQuizNotFound);
+
+            await EnsureQuizHasNoAttemptsAsync(request.QuizId, ct);
+        }
+
+        var existingOptions = await db.AnswerOptions.AsNoTracking()
+            .Where(option => option.QuestionId == questionId)
+            .Select(option => new { option.Text, option.IsCorrect })
+            .ToListAsync(ct);
+
+        if (existingOptions.Count > 0)
+            ValidateOptionAgainstQuestionType(request.Type, [.. existingOptions.Select(o => (o.Text, o.IsCorrect))]);
 
         question.Text = request.Text;
         question.ImageId = request.ImageId;
-        question.Type = questionType;
+        question.Type = request.Type;
         question.Points = request.Points;
         question.QuizId = request.QuizId;
         await db.SaveChangesAsync(ct);
+
+        await transaction.CommitAsync(ct);
 
         logger.QuestionUpdated(currentUser.Id, question.Id, question.QuizId);
     }
@@ -209,26 +328,123 @@ public class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginat
     public async Task DeleteAsync(uint questionId, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
-        if (await db.AttempterAnswers.AsNoTracking().AnyAsync(answer => answer.QuestionId == questionId, ct))
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        var lockedQuestion = await db.Questions.FromSqlInterpolated($"SELECT * FROM Questions WHERE Id = {questionId} FOR UPDATE")
+                                 .AsNoTracking()
+                                 .Select(q => new { q.Id, q.QuizId })
+                                 .FirstOrDefaultAsync(ct)
+                             ?? throw ServiceException.NotFound(Resources.ErrorQuestionNotFound);
+
+        await EnsureQuestionCanBeModifiedAsync(questionId, lockedQuestion.QuizId, ct);
+
+        await db.Questions.Where(question => question.Id == questionId)
+            .ExecuteDeleteAsync(ct);
+
+        await transaction.CommitAsync(ct);
+        logger.QuestionDeleted(currentUser.Id, questionId);
+    }
+
+    private static void ValidateOptionAgainstQuestionType(QuestionType type, IReadOnlyCollection<(string Text, bool IsCorrect)> options)
+    {
+        int correctCount = options.Count(o => o.IsCorrect);
+
+        switch (type)
+        {
+            case QuestionType.SingleChoice:
+                if (correctCount > 1)
+                    throw ServiceException.BadRequest(Resources.ErrorQuestionSingleChoiceExactOneCorrectAnswer);
+
+                break;
+
+            case QuestionType.MultipleChoice:
+                break;
+
+            case QuestionType.TrueFalse:
+                if (options.Count > 2
+                    || options.Any(o => !string.Equals(o.Text.Trim(), "TRUE", StringComparison.OrdinalIgnoreCase) && !string.Equals(o.Text.Trim(), "FALSE", StringComparison.OrdinalIgnoreCase))
+                    || options.Select(o => o.Text.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != options.Count)
+                    throw ServiceException.BadRequest(Resources.ErrorQuestionTrueFalseOptionsInvalid);
+                if (correctCount > 1)
+                    throw ServiceException.BadRequest(Resources.ErrorQuestionTrueFalseExactOneCorrectAnswer);
+
+                break;
+
+            default:
+                throw ServiceException.BadRequest(Resources.ErrorQuestionTypeInvalid);
+        }
+    }
+
+    private async Task EnsureQuizHasNoAttemptsAsync(uint quizId, CancellationToken ct)
+    {
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var attempts = await db.QuizAttempts.AsNoTracking()
+            .Where(attempt => attempt.QuizId == quizId && attempt.Attempter.Role == UserRole.Student)
+            .Select(attempt => new { attempt.SubmittedAtUtc, attempt.StartedAtUtc, attempt.Quiz.TimeLimitSeconds })
+            .ToArrayAsync(ct);
+
+        if (attempts.Length == 0)
+            return;
+
+        if (attempts.Any(attempt => attempt.SubmittedAtUtc == null && !QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, attempt.TimeLimitSeconds, nowUtc, config.Value)))
+            throw ServiceException.Conflict(Resources.ErrorActiveAttempt);
+
+        throw ServiceException.Conflict(Resources.ErrorQuizHasAttempts);
+    }
+
+    private async Task EnsureQuestionCanBeModifiedAsync(uint questionId, uint quizId, CancellationToken ct)
+    {
+        if (await db.AttempterAnswers.AsNoTracking().AnyAsync(answer => answer.QuestionId == questionId && answer.QuizAttempt.Attempter.Role == UserRole.Student, ct))
         {
             logger.QuestionDeletionBlocked(questionId, currentUser.Id);
             throw ServiceException.Conflict(Resources.ErrorQuestionHasSubmittedAnswers);
         }
 
-        await db.Questions.Where(question => question.Id == questionId)
-            .ExecuteDeleteAsync(ct);
-        logger.QuestionDeleted(currentUser.Id, questionId);
+        await EnsureQuizHasNoAttemptsAsync(quizId, ct);
     }
 
-    private async Task EnsureValidImageFileAsync(uint fileId, string invalidTypeError, CancellationToken ct)
+    private async Task<uint?> GetActiveAttemptIdAsync(uint quizId, uint? timeLimitSeconds, CancellationToken ct)
+    {
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var openAttempts = await db.QuizAttempts.AsNoTracking()
+            .Where(attempt => attempt.QuizId == quizId && attempt.AttempterId == currentUser.Id && attempt.SubmittedAtUtc == null)
+            .OrderByDescending(attempt => attempt.Id)
+            .Select(attempt => new { attempt.Id, attempt.StartedAtUtc })
+            .ToArrayAsync(ct);
+
+        return openAttempts.FirstOrDefault(attempt => !QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, timeLimitSeconds, nowUtc, config.Value))?.Id;
+    }
+
+    private async Task EnsureAuthorizedImageFileAsync(uint fileId, string invalidTypeError, CancellationToken ct)
     {
         var file = await db.StoredFiles.AsNoTracking()
-                       .Where(candidate => candidate.Id == fileId)
-                       .Select(candidate => new { candidate.ContentType })
+                       .Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
+                       .Select(candidate => new {
+                           candidate.ContentType,
+                           candidate.OwnerId,
+                           IsAdmin = db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Admin)
+                       })
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
+        if (file.OwnerId != currentUser.Id && !file.IsAdmin)
+            throw ServiceException.Forbidden(Resources.ErrorStoredFileForbidden);
+
         if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
             throw ServiceException.BadRequest(invalidTypeError);
+    }
+
+    private async Task EnsureFileStillActiveAsync(uint fileId, IDbContextTransaction transaction, CancellationToken ct)
+    {
+        bool isActive = await db.StoredFiles.FromSqlInterpolated($"SELECT * FROM StoredFiles WHERE Id = {fileId} AND DeletedAtUtc IS NULL FOR UPDATE")
+            .AsNoTracking()
+            .AnyAsync(ct);
+
+        if (!isActive)
+        {
+            await transaction.RollbackAsync(ct);
+            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        }
     }
 }

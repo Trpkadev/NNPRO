@@ -1,3 +1,4 @@
+using System.Data;
 using Backend.Configuration;
 using Backend.Data;
 using Backend.Exceptions;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<FileStorageOptions> storageOptions, TimeProvider timeProvider, ILogger<FileService> logger) : IFileService {
+public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<FileStorageOptions> storageOptions, TimeProvider timeProvider, ILogger<FileService> logger) : IFileService {
 
     private static readonly Dictionary<string, SupportedFileFormat> SupportedFormats = new(StringComparer.OrdinalIgnoreCase) {
         ["image/jpeg"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg" }, h => h.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])),
@@ -22,7 +23,7 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
         ["video/mp4"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".mp4" }, h => h.Length >= 8 && h[4..8].SequenceEqual("ftyp"u8)),
         ["video/webm"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".webm" }, h => h.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])),
         ["application/zip"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".zip" }, h => h.StartsWith((ReadOnlySpan<byte>)[0x50, 0x4B, 0x03, 0x04]) || h.StartsWith((ReadOnlySpan<byte>)[0x50, 0x4B, 0x05, 0x06])),
-        ["text/plain"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".txt" }, h => !h.IsEmpty && !h.Contains((byte)0))
+        ["text/plain"] = new SupportedFileFormat(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".txt" }, IsValidPlainTextHeader)
     };
 
     public async Task<uint> UploadAsync(Stream content, string fileName, string contentType, long sizeBytes, CancellationToken ct)
@@ -35,10 +36,23 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
             throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
 
         string safeOriginalName = Path.GetFileName(fileName);
+        if (string.IsNullOrWhiteSpace(safeOriginalName) || safeOriginalName.Length > StoredFile.MaxFileNameLength)
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
+
         string extension = Path.GetExtension(safeOriginalName);
         string normalizedContentType = NormalizeContentType(contentType);
 
-        if (!IsSupportedFile(content, normalizedContentType, extension))
+        if (string.IsNullOrWhiteSpace(extension)
+            || !SupportedFormats.TryGetValue(normalizedContentType, out var format)
+            || !format.Extensions.Contains(extension))
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
+
+        byte[] headerBuffer = new byte[12];
+        int headerBytesRead = await content.ReadAtLeastAsync(headerBuffer, headerBuffer.Length, false, ct);
+        if (headerBytesRead == 0)
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileEmpty);
+
+        if (!format.IsValidHeader(headerBuffer.AsSpan(0, headerBytesRead)))
             throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
 
         string rootPath = Path.GetFullPath(options.RootPath);
@@ -49,19 +63,27 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
 
         try
         {
-            await using (FileStream targetStream = new(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
-                await content.CopyToAsync(targetStream, ct);
+            long actualSizeBytes = await WriteWithLimitAsync(content, headerBuffer.AsMemory(0, headerBytesRead), fullPath, options.MaxFileSizeBytes, ct);
+
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            bool userExists = await db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {currentUser.Id} FOR UPDATE")
+                .AsNoTracking()
+                .AnyAsync(ct);
+            if (!userExists)
+                throw ServiceException.NotFound(Resources.ErrorUserNotFound);
 
             StoredFile storedFile = new() {
                 FileName = safeOriginalName,
                 StoragePath = storageFileName,
                 ContentType = normalizedContentType,
-                SizeBytes = sizeBytes,
+                SizeBytes = actualSizeBytes,
+                CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime,
                 OwnerId = currentUser.Id
             };
 
             db.StoredFiles.Add(storedFile);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
 
             logger.StoredFileUploaded(currentUser.Id, storedFile.Id, storedFile.SizeBytes);
             return storedFile.Id;
@@ -76,7 +98,7 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
     public async Task<FileResponseDto> GetByIdAsync(uint fileId, CancellationToken ct)
     {
         var file = await GetAuthorizedFileAsync(fileId, ct);
-        return new FileResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, file.CreatedAtUtc, file.OwnerId);
+        return new FileResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, file.CreatedAtUtc, file.OwnerId ?? 0);
     }
 
     public async Task<FileDownloadResult> OpenDownloadAsync(uint fileId, CancellationToken ct)
@@ -87,18 +109,17 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
         if (!File.Exists(fullPath))
             throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
-        FileStream stream = new(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+        FileStream stream = new(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920, true);
         return new FileDownloadResult(stream, file.ContentType, file.FileName);
     }
 
     public async Task DeleteAsync(uint fileId, CancellationToken ct)
     {
         var file = await db.StoredFiles.AsNoTracking()
-                       .Where(candidate => candidate.Id == fileId)
+                       .Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
                        .Select(candidate => new {
                            candidate.Id,
-                           candidate.OwnerId,
-                           candidate.StoragePath
+                           candidate.OwnerId
                        })
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
@@ -114,7 +135,20 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        bool lockedActiveFile = await db.StoredFiles.FromSqlInterpolated($"SELECT * FROM StoredFiles WHERE Id = {fileId} AND DeletedAtUtc IS NULL FOR UPDATE")
+            .AsNoTracking()
+            .AnyAsync(ct);
+
+        if (!lockedActiveFile)
+        {
+            await transaction.RollbackAsync(ct);
+            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+        }
+
         int updated = await db.StoredFiles.Where(candidate => candidate.Id == fileId
+                                                              && candidate.DeletedAtUtc == null
                                                               && !db.Lessons.Any(lesson => lesson.VideoId == fileId || lesson.Attachments.Any(attachment => attachment.Id == fileId))
                                                               && !db.Questions.Any(question => question.ImageId == fileId)
                                                               && !db.AnswerOptions.Any(option => option.ImageId == fileId))
@@ -122,17 +156,36 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
 
         if (updated == 0)
         {
-            bool stillExists = await db.StoredFiles.AsNoTracking().AnyAsync(candidate => candidate.Id == fileId, ct);
-            if (!stillExists)
-                throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
-
+            await transaction.RollbackAsync(ct);
             throw ServiceException.Conflict(Resources.ErrorStoredFileInUse);
         }
 
-        string fullPath = ResolveSafePath(storageOptions.Value.RootPath, file.StoragePath);
-        TryDeletePhysicalFile(fullPath, fileId);
+        await transaction.CommitAsync(ct);
 
         logger.StoredFileDeleted(currentUser.Id, fileId);
+    }
+
+    private async static Task<long> WriteWithLimitAsync(Stream source, ReadOnlyMemory<byte> initialChunk, string fullPath, long maxBytes, CancellationToken ct)
+    {
+        await using FileStream targetStream = new(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+        await targetStream.WriteAsync(initialChunk, ct);
+        long totalWritten = initialChunk.Length;
+
+        if (totalWritten > maxBytes)
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
+
+        byte[] buffer = new byte[81920];
+        int bytesRead;
+        while ((bytesRead = await source.ReadAsync(buffer, ct)) > 0)
+        {
+            totalWritten += bytesRead;
+            if (totalWritten > maxBytes)
+                throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
+
+            await targetStream.WriteAsync(buffer.AsMemory(0, bytesRead), ct);
+        }
+
+        return totalWritten;
     }
 
     private async Task<AuthorizedFileRecord> GetAuthorizedFileAsync(uint fileId, CancellationToken ct)
@@ -140,7 +193,7 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
         uint userId = currentUser.Id;
 
         var result = await db.StoredFiles.AsNoTracking()
-                         .Where(candidate => candidate.Id == fileId)
+                         .Where(candidate => candidate.Id == fileId && candidate.DeletedAtUtc == null)
                          .Select(candidate => new {
                              File = new AuthorizedFileRecord(
                                  candidate.Id,
@@ -159,16 +212,30 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
                                             || db.Questions.Any(question =>
                                                 question.ImageId == fileId
                                                 && (question.Quiz.Section.Course.Instructors.Any(instructor => instructor.Id == userId)
-                                                    || question.Quiz.Section.Course.Enrollments.Any(enrollment => enrollment.StudentId == userId)))
+                                                    || question.Quiz.Section.Course.Enrollments.Any(enrollment => enrollment.StudentId == userId)
+                                                    && db.QuizAttempts.Any(attempt => attempt.QuizId == question.QuizId && attempt.AttempterId == userId)))
                                             || db.AnswerOptions.Any(option =>
                                                 option.ImageId == fileId
                                                 && (option.Question.Quiz.Section.Course.Instructors.Any(instructor => instructor.Id == userId)
-                                                    || option.Question.Quiz.Section.Course.Enrollments.Any(enrollment => enrollment.StudentId == userId)))
+                                                    || option.Question.Quiz.Section.Course.Enrollments.Any(enrollment => enrollment.StudentId == userId)
+                                                    && db.QuizAttempts.Any(attempt => attempt.QuizId == option.Question.QuizId && attempt.AttempterId == userId)))
                          })
                          .FirstOrDefaultAsync(ct)
                      ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
         return !result.IsAuthorized ? throw ServiceException.Forbidden(Resources.ErrorStoredFileForbidden) : result.File;
+    }
+
+    private static bool IsValidPlainTextHeader(ReadOnlySpan<byte> header)
+    {
+        if (header.IsEmpty)
+            return false;
+
+        return header switch {
+            [0xFF, 0xFE, 0x00, 0x00, ..] or [0x00, 0x00, 0xFE, 0xFF, ..] => false,
+            [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] or [0xEF, 0xBB, 0xBF, ..] => true,
+            _ => !header.Contains((byte)0)
+        };
     }
 
     private static string NormalizeContentType(string? contentType)
@@ -180,30 +247,13 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
         return (semicolonIndex >= 0 ? contentType[..semicolonIndex] : contentType).Trim();
     }
 
-    private static bool IsSupportedFile(Stream stream, string contentType, string extension)
-    {
-        if (string.IsNullOrWhiteSpace(extension))
-            return false;
-
-        if (!SupportedFormats.TryGetValue(contentType, out var format) || !format.Extensions.Contains(extension))
-            return false;
-
-        if (!stream.CanSeek)
-            return true;
-
-        Span<byte> buffer = stackalloc byte[12];
-        int bytesRead = stream.ReadAtLeast(buffer, buffer.Length, false);
-        stream.Position = 0;
-
-        return format.IsValidHeader(buffer[..bytesRead]);
-    }
-
     private static string ResolveSafePath(string rootPath, string storagePath)
     {
         string normalizedRoot = Path.GetFullPath(rootPath);
+        string rootPrefix = Path.EndsInDirectorySeparator(normalizedRoot) ? normalizedRoot : normalizedRoot + Path.DirectorySeparatorChar;
         string combinedPath = Path.GetFullPath(Path.Combine(normalizedRoot, storagePath));
 
-        return !combinedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+        return !combinedPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
             ? throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType)
             : combinedPath;
     }
@@ -217,7 +267,7 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.StoredFilePhysicalDeleteFailed(ex, fileId, fullPath);
+            logger.StoredFilePhysicalDeleteFailedDetailed(ex, fileId, fullPath);
         }
     }
 
@@ -232,5 +282,5 @@ public class FileService(AppDbContext db, ICurrentUser currentUser, IOptions<Fil
         string ContentType,
         long SizeBytes,
         DateTime CreatedAtUtc,
-        uint OwnerId);
+        uint? OwnerId);
 }

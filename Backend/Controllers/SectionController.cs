@@ -19,7 +19,7 @@ public class SectionController(ISectionService sectionService, ILogger<SectionCo
     [EndpointDescription("Returns the details of a section.")]
     [ProducesResponseType<Wrapper<SectionResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SectionResponseDto>> GetSectionById([FromRoute] uint sectionId, CancellationToken cancellationToken) => Ok(await sectionService.GetByIdAsync(sectionId, cancellationToken));
+    public async Task<ActionResult<SectionResponseDto>> GetSectionById([FromRoute] uint sectionId, CancellationToken ct) => Ok(await sectionService.GetByIdAsync(sectionId, ct));
 
     [HttpGet("{sectionId:uint}/lessons")]
     [Authorize]
@@ -27,9 +27,9 @@ public class SectionController(ISectionService sectionService, ILogger<SectionCo
     [EndpointSummary("Get section lessons")]
     [ProducesResponseType<Wrapper<LessonResponseWrapperDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<LessonResponseWrapperDto>> GetSectionLessons([FromRoute] uint sectionId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<LessonResponseWrapperDto>> GetSectionLessons([FromRoute] uint sectionId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (lessons, metadata) = await sectionService.GetLessonsAsync(sectionId, requestQuery, cancellationToken);
+        var (lessons, metadata) = await sectionService.GetLessonsAsync(sectionId, requestQuery, ct);
         return Ok(lessons, metadata);
     }
 
@@ -37,11 +37,11 @@ public class SectionController(ISectionService sectionService, ILogger<SectionCo
     [Authorize]
     [RequiresPaging]
     [EndpointSummary("Get section quizzes")]
-    [ProducesResponseType<Wrapper<QuizResponseDto[]>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<QuizSummaryResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<QuizResponseDto[]>> GetSectionQuizzes([FromRoute] uint sectionId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<QuizSummaryResponseDto[]>> GetSectionQuizzes([FromRoute] uint sectionId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (quizzes, metadata) = await sectionService.GetQuizzesAsync(sectionId, requestQuery, cancellationToken);
+        var (quizzes, metadata) = await sectionService.GetQuizzesAsync(sectionId, requestQuery, ct);
         return Ok(quizzes, metadata);
     }
 
@@ -52,10 +52,10 @@ public class SectionController(ISectionService sectionService, ILogger<SectionCo
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<uint>> CreateSection([FromBody] CreateSectionRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<ActionResult<uint>> CreateSection([FromBody] CreateSectionRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(CreateSection), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint newSectionId = await sectionService.CreateAsync(requestDto, cancellationToken);
+        uint newSectionId = await sectionService.CreateAsync(requestDto, ct);
         return CreatedAtAction(nameof(GetSectionById), new { sectionId = newSectionId }, newSectionId);
     }
 
@@ -65,10 +65,10 @@ public class SectionController(ISectionService sectionService, ILogger<SectionCo
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateSection(uint sectionId, [FromBody] CreateSectionRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdateSection(uint sectionId, [FromBody] UpdateSectionRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateSection), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await sectionService.UpdateAsync(sectionId, requestDto, cancellationToken);
+        await sectionService.UpdateAsync(sectionId, requestDto, ct);
         return NoContent();
     }
 
@@ -78,10 +78,11 @@ public class SectionController(ISectionService sectionService, ILogger<SectionCo
     [EndpointDescription("Removes a section and cascades deletion to its lessons and quizzes.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteSection(uint sectionId, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteSection(uint sectionId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(DeleteSection), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await sectionService.DeleteAsync(sectionId, cancellationToken);
+        await sectionService.DeleteAsync(sectionId, ct);
         return NoContent();
     }
 }

@@ -411,7 +411,7 @@ namespace Backend.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
 
-                    b.Property<uint>("OwnerId")
+                    b.Property<uint?>("OwnerId")
                         .HasColumnType("int unsigned");
 
                     b.Property<long>("SizeBytes")
@@ -680,8 +680,7 @@ namespace Backend.Migrations
                     b.HasOne("Backend.Models.Entities.User", "Owner")
                         .WithMany()
                         .HasForeignKey("OwnerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Owner");
                 });

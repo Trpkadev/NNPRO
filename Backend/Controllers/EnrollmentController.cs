@@ -19,11 +19,11 @@ public class EnrollmentController(IEnrollmentService enrollmentService, ILogger<
     [RequiresPaging]
     [EndpointSummary("Get list of enrolled users in a course")]
     [EndpointDescription("Returns a paginated list of all students enrolled in a specific course.")]
-    [ProducesResponseType<Wrapper<UserResponseDto[]>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<Wrapper<EnrolledStudentResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<UserResponseDto[]>> GetEnrolledUsers([FromRoute] uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<EnrolledStudentResponseDto[]>> GetEnrolledUsers([FromRoute] uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (students, metadata) = await enrollmentService.GetEnrolledUsersAsync(courseId, requestQuery, cancellationToken);
+        var (students, metadata) = await enrollmentService.GetEnrolledUsersAsync(courseId, requestQuery, ct);
         return Ok(students, metadata);
     }
 
@@ -34,10 +34,10 @@ public class EnrollmentController(IEnrollmentService enrollmentService, ILogger<
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult> EnrollIntoCourse([FromBody] EnrollmentRequestDto enrollmentRequest, CancellationToken cancellationToken)
+    public async Task<ActionResult> EnrollIntoCourse([FromBody] EnrollmentRequestDto enrollmentRequest, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(EnrollIntoCourse), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint newEnrollmentId = await enrollmentService.EnrollIntoCourseAsync(enrollmentRequest, cancellationToken);
+        uint newEnrollmentId = await enrollmentService.EnrollIntoCourseAsync(enrollmentRequest, ct);
         return CreatedAtAction(nameof(CourseController.GetCourseById), "Course", new { id = enrollmentRequest.CourseId }, newEnrollmentId);
     }
 
@@ -47,10 +47,10 @@ public class EnrollmentController(IEnrollmentService enrollmentService, ILogger<
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult> ForceEnrollIntoCourse([FromBody] ForceEnrollmentRequestDto forceEnrollmentRequest, CancellationToken cancellationToken)
+    public async Task<ActionResult> ForceEnrollIntoCourse([FromBody] ForceEnrollmentRequestDto forceEnrollmentRequest, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(ForceEnrollIntoCourse), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        uint newEnrollmentId = await enrollmentService.ForceEnrollIntoCourseAsync(forceEnrollmentRequest, cancellationToken);
+        uint newEnrollmentId = await enrollmentService.ForceEnrollIntoCourseAsync(forceEnrollmentRequest, ct);
         return CreatedAtAction(nameof(GetEnrolledUsers), new { courseId = forceEnrollmentRequest.CourseId, page = 1, pageSize = 10 }, newEnrollmentId);
     }
 
@@ -60,10 +60,10 @@ public class EnrollmentController(IEnrollmentService enrollmentService, ILogger<
     [EndpointDescription("Removes the currently authenticated student from the specified course.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> Unenroll([FromRoute] uint courseId, CancellationToken cancellationToken)
+    public async Task<ActionResult> Unenroll([FromRoute] uint courseId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(Unenroll), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await enrollmentService.UnenrollAsync(courseId, cancellationToken);
+        await enrollmentService.UnenrollAsync(courseId, ct);
         return NoContent();
     }
 
@@ -73,10 +73,10 @@ public class EnrollmentController(IEnrollmentService enrollmentService, ILogger<
     [EndpointDescription("Allows an instructor or admin to forcibly remove a specific student from a course.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> ForceUnenroll([FromRoute] uint courseId, [FromRoute] uint studentId, CancellationToken cancellationToken)
+    public async Task<ActionResult> ForceUnenroll([FromRoute] uint courseId, [FromRoute] uint studentId, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(ForceUnenroll), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await enrollmentService.ForceUnenrollAsync(new ForceEnrollmentRequestDto(studentId, courseId), cancellationToken);
+        await enrollmentService.ForceUnenrollAsync(new ForceEnrollmentRequestDto(studentId, courseId), ct);
         return NoContent();
     }
 }

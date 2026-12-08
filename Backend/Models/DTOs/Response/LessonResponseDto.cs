@@ -1,16 +1,40 @@
 namespace Backend.Models.DTOs.Response;
 
+// Odlehčená lekce do seznamu bez HTML Content: GET /api/sections/{sectionId}/lessons a osnova kurzu
+public sealed record LessonSummaryResponseDto(
+    uint Id,
+    string Title,
+    ushort Order,
+    uint SectionId,
+    bool HasVideo,
+    int AttachmentsCount,
+    bool IsCompleted,
+    DateTime? CompletedAtUtc);
+
+public sealed record LessonNeighborDto(
+    uint Id,
+    string Title,
+    uint SectionId);
+
+// Kompletní detail lekce: GET /api/lessons/{id}
 public sealed record LessonResponseDto(
     uint Id,
     string Title,
     string Content,
     uint? VideoId,
-    uint[] AttachmentIds,
     ushort Order,
-    uint SectionId);
+    uint SectionId,
+    string SectionTitle,
+    uint CourseId,
+    string CourseTitle,
+    bool IsCompleted,
+    DateTime? CompletedAtUtc,
+    AttachmentResponseDto[] Attachments,
+    LessonNeighborDto? PreviousLesson,
+    LessonNeighborDto? NextLesson);
 
 public sealed record LessonResponseWrapperDto(
-    LessonResponseDto[] LessonResponseDto,
+    LessonSummaryResponseDto[] Lessons,
     uint TotalLessons,
     uint CompletedLessons);
 

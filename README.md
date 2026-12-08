@@ -30,13 +30,11 @@ spustitelné konfigurace podle účelu použití:
   portu `8080`); TLS certifikát pro Kestrel není potřeba. Backend v Dockeru používá samostatný PFX certifikát pro
   šifrování Data Protection klíčů:
     * Ve vývojových konfiguracích (`docker-compose.yaml`, `docker-compose.dev.frontend.yaml`) je složka `.secrets` z
-      kořene
-      repozitáře připojena do `/run/dp-secrets` a chybějící PFX certifikát i heslo se při prvním spuštění automaticky
-      vygenerují.
+      kořene repozitáře připojena do `/run/dp-secrets` a chybějící PFX certifikát i heslo se při prvním spuštění
+      automaticky vygenerují.
     * V produkci (`docker-compose.prod.yaml`) se hostitelské cesty k PFX a souboru s heslem nastavují v `.env`
-      proměnnými
-      `DATA_PROTECTION_CERT_HOSTPATH` a `DATA_PROTECTION_CERT_PASSWORD_HOSTPATH` a Compose je připojuje jako read-only
-      Docker secrets do `/run/secrets/`.
+      proměnnými `DATA_PROTECTION_CERT_HOSTPATH` a `DATA_PROTECTION_CERT_PASSWORD_HOSTPATH` a Compose je připojuje jako
+      read-only Docker secrets do `/run/secrets/`.
 * **Load balancing:** V `docker-compose.prod.yaml` Caddy rozkládá požadavky na `/api/*` (**round-robin**) mezi **2
   repliky backendu**, zatímco ostatní cesty (`/*`) směruje na **Nginx** kontejner s Vue.js aplikací.
 
@@ -62,16 +60,14 @@ cp .env.example .env
   Není tedy nutné předem spouštět žádné skripty ani nastavovat `DATA_PROTECTION_*_HOSTPATH` v `.env` (tyto proměnné
   vyžaduje pouze produkční `docker-compose.prod.yaml`).
     * Startovací skript zkopíruje certifikát a heslo do `/home/app/dppfx` s právy `400` pouze pro UID `1654` a poté
-      spustí
-      backend jako neprivilegovaný uživatel. XML klíče Data Protection se ukládají do pojmenovaného volume `dp_keys` na
-      `/home/app/dp_keys` (ověření: `docker compose exec backend ls -la /home/app/dp_keys`).
+      spustí backend jako neprivilegovaný uživatel. XML klíče Data Protection se ukládají do pojmenovaného volume
+      `dp_keys` na `/home/app/dp_keys` (ověření: `docker compose exec backend ls -la /home/app/dp_keys`).
 * **Vývoj přímo na hostiteli (mimo Docker):** Také lokální backend spuštěný přímo z IDE vyžaduje konfiguraci Data
   Protection (adresář klíčů, PFX a soubor s heslem). Výchozí cesty míří do složky `.secrets` v kořeni repozitáře. Pokud
   jsi už alespoň jednou spustil vývojový backend v Dockeru (`docker-compose.yaml` nebo
-  `docker-compose.dev.frontend.yaml`),
-  soubory ve `.secrets` už existují. Frontend běží lokálně přes
-  HTTP (`http://localhost:5173`), backend z IDE na `http://localhost:8080`. Kořenový `.env` obsahuje proměnné pro
-  Docker i lokální připojení backendu k databázi a Redis na `localhost`. Pro frontend zadej:
+  `docker-compose.dev.frontend.yaml`), soubory ve `.secrets` už existují. Frontend běží lokálně přes HTTP
+  (`http://localhost:5173`), backend z IDE na `http://localhost:8080`. Kořenový `.env` obsahuje proměnné pro Docker i
+  lokální připojení backendu k databázi a Redis na `localhost`. Pro frontend zadej:
   ```bash
   cd frontend
   cp .env.example .env
@@ -79,9 +75,9 @@ cp .env.example .env
   npm run dev
   ```
   Výchozí `VITE_API_URL` v `frontend/.env.example` míří na `http://localhost:8080/api`; backend spusť z IDE nebo přes
-  `docker-compose.dev.frontend.yaml`. Potřebuješ Node.js 26 a npm. Vývojový profil backendu povoluje
-  CORS pro Vite (`http://localhost:5173`, `https://localhost:5173`) i lokální Caddy (`https://localhost`). Certifikát
-  není potřeba, pokud backend spouštíš přes HTTP; pro HTTPS profil Kestrelu:
+  `docker-compose.dev.frontend.yaml`. Potřebuješ Node.js 26 a npm. Vývojový profil backendu povoluje CORS pro Vite
+  (`http://localhost:5173`, `https://localhost:5173`) i lokální Caddy (`https://localhost`). Certifikát není potřeba,
+  pokud backend spouštíš přes HTTP; pro HTTPS profil Kestrelu:
   ```bash
   dotnet dev-certs https --trust
   ```
@@ -186,35 +182,31 @@ flowchart LR
         frontend("<b>frontend</b><br/>Vue.js SPA (nginx)<br/>Interní port: 8080 (HTTP)"):::frontend
         backend("<b>backend</b><br/>.NET 10 (Development)<br/>Kestrel HTTP :8080 (host: 127.0.0.1:8080)<br/>ForwardedHeaders + JWT"):::backend
         db("<b>db</b><br/>mariadb:12.3<br/>Interní :3306 (host: 127.0.0.1:3306)"):::db
-        redis("<b>redis</b><br/>redis:7-alpine<br/>Interní :6379 (host 127.0.0.1:6379)"):::redis
-
+        redis("<b>redis</b><br/>redis:7-alpine<br/>Interní :6379 (host: 127.0.0.1:6379)"):::redis
         caddy_vol[("<b>Volumes & Config</b><br/>caddy_data (/data)<br/>caddy_config (/config)<br/>./Caddyfile (ro)")]:::vol
         dp_keys[("<b>dp_keys</b><br/>/home/app/dp_keys")]:::vol
         mariadb_data[("<b>mariadb_data</b><br/>/var/lib/mysql<br/>+ ./database/init (ro)")]:::vol
         redis_data[("<b>redis_data</b><br/>/data")]:::vol
-
-        caddy -->|"HTTP :8080 (/*)"| frontend
-        caddy -->|"HTTP :8080 (/api/*)<br/>X-Forwarded-Proto: https"| backend
-        backend -->|"TCP :3306"| db
-        backend -->|"TCP :6379"| redis
-
+        caddy -->|" HTTP :8080 (/*) "| frontend
+        caddy -->|" HTTP :8080 (/api/*)<br/>X-Forwarded-Proto: https "| backend
+        backend -->|" TCP :3306 "| db
+        backend -->|" TCP :6379 "| redis
         caddy -.- caddy_vol
         backend -.- dp_keys
         mariadb_data -.- db
         redis -.- redis_data
     end
 
-    client -->|"HTTPS :443<br/>HTTP :80"| caddy
-    ide -.->|"HTTP :8080 / TCP :3306, :6379"| backend
-
-    style app_net fill:#f8f9fa,stroke:#666666,stroke-dasharray: 5 5,color:#1f2328
-    classDef client fill:#dae8fc,stroke:#6c8ebf,color:#1f2328
-    classDef caddy fill:#d5e8d4,stroke:#82b366,color:#1f2328
-    classDef frontend fill:#fff2cc,stroke:#d6b656,color:#1f2328
-    classDef backend fill:#e1d5e7,stroke:#9673a6,color:#1f2328
-    classDef db fill:#f8cecc,stroke:#b85450,color:#1f2328
-    classDef redis fill:#ffe6cc,stroke:#d79b00,color:#1f2328
-    classDef vol fill:#f5f5f5,stroke:#666666,color:#1f2328
+    client -->|" HTTPS :443<br/>HTTP :80 "| caddy
+    ide -.->|" HTTP :8080 / TCP :3306, :6379 "| backend
+    style app_net fill: #f8f9fa, stroke: #666666, stroke-dasharray: 5 5, color: #1f2328
+    classDef client fill: #dae8fc, stroke: #6c8ebf, color: #1f2328
+    classDef caddy fill: #d5e8d4, stroke: #82b366, color: #1f2328
+    classDef frontend fill: #fff2cc, stroke: #d6b656, color: #1f2328
+    classDef backend fill: #e1d5e7, stroke: #9673a6, color: #1f2328
+    classDef db fill: #f8cecc, stroke: #b85450, color: #1f2328
+    classDef redis fill: #ffe6cc, stroke: #d79b00, color: #1f2328
+    classDef vol fill: #f5f5f5, stroke: #666666, color: #1f2328
 ```
 
 ### D) Ostré produkční nasazení (`docker-compose.prod.yaml`)
@@ -254,8 +246,8 @@ flowchart LR
    jako root, zkopíruje do `/home/app/dppfx` s přístupem pouze pro UID `1654` a pak spustí backend jako tento
    neprivilegovaný uživatel; heslo se nepředává v proměnné prostředí. Již existující XML klíče v `dp_keys` se
    automaticky nepřepíšou; nemaž je ani volume, protože mohou být potřeba k dešifrování dříve chráněných dat.
-3. Ověř, že ve firewallu / Azure Network Security Group jsou otevřené příchozí porty **`80/tcp`**, **`443/tcp`** a **
-   `443/udp`** a DNS záznam `DOMAIN` směřuje na IP adresu serveru.
+3. Ověř, že ve firewallu / Azure Network Security Group jsou otevřené příchozí porty **`80/tcp`**, **`443/tcp`** a
+   **`443/udp`** a DNS záznam `DOMAIN` směřuje na IP adresu serveru.
 4. Spusť produkční stack (Docker Compose načte soubor `.env` automaticky):
    ```bash
    docker compose -f docker-compose.prod.yaml up -d --build
@@ -322,8 +314,13 @@ flowchart LR
 
 Úspěšné JSON API odpovědi používají obálku `{ "data": ..., "metadata": ... }`; chyby jsou vráceny jako `ProblemDetails`.
 Stránkované seznamy přijímají `Page` a `PageSize` společně (stránka začíná od 1, velikost je 1–100); podle endpointu lze
-přidat `SortBy`, `Descending` a `Filters`. API omezuje provoz na 100 požadavků za minutu z jedné IP adresy; při
-překročení vrací `429 Too Many Requests`.
+přidat `SortBy`, `Descending` a `Filters` (čárku uvnitř hodnoty v `key=value` filtru lze escapovat jako `\,`).
+
+API uplatňuje rate limiting (při překročení vrací `429 Too Many Requests`):
+
+* **Autentizační endpointy (`/api/auth/*`):** 10 požadavků za minutu na IP adresu.
+* **Ostatní endpointy (na přihlášeného uživatele, případně na IP adresu pro anonymní požadavky):** 100 požadavků za
+  minutu pro čtení (`GET`, `HEAD`) a 30 požadavků za minutu pro zápis (`POST`, `PUT`, `DELETE`, ...).
 
 ## 5. Autentizace a správa relací
 
@@ -334,41 +331,51 @@ bajtů v UTF-8; pro produkci použij náhodný klíč alespoň 64 znaků.
 
 ### Auth API Endpointy
 
-| Metoda | Endpoint             | Účel                                                                                                                                                         |
-|:-------|:---------------------|:-------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `POST` | `/api/auth/register` | Registrace nového účtu (heslo min. 8 znaků).                                                                                                                 |
-| `POST` | `/api/auth/login`    | Přihlášení přes uživatelské jméno nebo e-mail a heslo. Pokud při loginu pošleš dosavadní access token jako Bearer, jeho relace se po úspěšném loginu ukončí. |
-| `POST` | `/api/auth/refresh`  | Obnova access tokenu a rotace refresh cookie; tělo požadavku se neposílá.                                                                                    |
-| `POST` | `/api/auth/logout`   | Odhlášení aktuální relace.                                                                                                                                   |
+| Metoda | Endpoint             | Účel                                                                                                                                                                                                                  |
+|:-------|:---------------------|:----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `POST` | `/api/auth/register` | Registrace nového účtu (heslo min. 8 znaků, volitelné `deviceName`).                                                                                                                                                  |
+| `POST` | `/api/auth/login`    | Přihlášení přes uživatelské jméno nebo e-mail, heslo a volitelné `deviceName`. Pokud při loginu pošleš dosavadní access token jako Bearer (nebo starou refresh cookie bez Bearer tokenu), předchozí relace se ukončí. |
+| `POST` | `/api/auth/refresh`  | Obnova access tokenu a rotace refresh cookie; tělo požadavku se neposílá.                                                                                                                                             |
+| `POST` | `/api/auth/logout`   | Odhlášení aktuální relace.                                                                                                                                                                                            |
 
 ### Integrace s frontendem a bezpečnost
 
-Access token backend vrací v JSON pod `data.accessToken`. Frontend ho drží pouze v paměti a posílá v hlavičce
-`Authorization` jako Bearer token.
+Access token backend vrací v JSON pod `data.accessToken` společně se základním profilem uživatele pod `data.user`
+(`id`, `username`, `email`, `role`). Frontend token drží pouze v paměti a posílá v hlavičce `Authorization` jako
+Bearer token.
 
-Refresh token backend nastavuje jako `HttpOnly; Secure; SameSite=Lax` cookie s cestou `/api/auth`; v databázi uchovává
-pouze jeho hash. JavaScript cookie nepřečte. U *cross-origin* požadavků použij ve `fetch` `credentials: "include"`, v
-Axiosu `withCredentials: true` (login, registrace, refresh i logout). CORS povoluje credentials jen nakonfigurovaným
-originům.
+Refresh token backend nastavuje jako `HttpOnly; Secure` cookie s cestou `/api/auth`; v databázi uchovává pouze jeho
+hash a JavaScript cookie nepřečte. Atribut `SameSite` se nastavuje dynamicky:
 
-Po obnovení stránky frontend zavolá `/api/auth/refresh` a access token uloží z odpovědi. Při `401` z chráněného API může
-frontend jednou obnovit token a původní požadavek zopakovat; pokud refresh vrátí `401`, musí uživatele odhlásit. Refresh
-endpoint vyžaduje hlavičku `Origin` odpovídající nakonfigurovanému originu nebo originu samotného API.
+* **`SameSite=Strict`**, pokud jsou `CorsSettings:AllowedOrigins` prázdné (produkce i `docker-compose.yaml` za Caddy na
+  jedné origině `https://<DOMAIN>` / `https://localhost`).
+* **`SameSite=None`**, pokud jsou nakonfigurovány `CorsSettings:AllowedOrigins` (např. při *cross-origin* vývoji přes
+  Vite na `http://localhost:5173` proti portu `8080`, kde moderní prohlížeče považují `localhost` za důvěryhodný
+  kontext i pro `Secure` cookies). U *cross-origin* požadavků použij ve `fetch` `credentials: "include"`, v Axiosu
+  `withCredentials: true` (login, registrace, refresh i logout). CORS povoluje credentials jen nakonfigurovaným
+  originům.
 
-Refresh tokeny se při obnově rotují. Opětovné použití spotřebovaného tokenu zneplatní jeho tokenovou rodinu (konkrétní
-relaci), ne ostatní relace uživatele. Access tokeny se při revokaci blokují v Redis do konce jejich platnosti.
+Po obnovení stránky frontend zavolá `/api/auth/refresh` a access token i profil uživatele uloží z odpovědi. Při `401` z
+chráněného API může frontend jednou obnovit token a původní požadavek zopakovat; pokud refresh vrátí `401`, musí
+uživatele odhlásit (pokud jiný paralelní požadavek token mezitím neobnovil). Refresh endpoint vyžaduje hlavičku `Origin`
+odpovídající nakonfigurovanému originu nebo originu samotného API.
 
-Cookie s `SameSite=Lax` funguje pro frontend a API na stejné doméně/`site` (v produkci i v `docker-compose.yaml` běží
-obojí pod jednou originou `https://<DOMAIN>` / `https://localhost` přes Caddy; při lokálním vývoji přes Vite na
-`http://localhost:5173` proti portu `8080` jde stále o stejný `site` `localhost` a moderní prohlížeče považují
-`localhost` za důvěryhodný kontext i pro `Secure` cookies). Pro *cross-origin* vývoj je potřeba povolit přesný origin
-frontendu v `CorsSettings:AllowedOrigins`.
+Refresh tokeny se při obnově rotují. Pokud dojde k souběžnému požadavku se stejným zrotovaným tokenem v ochranné lhůtě
+5 sekund, backend vrátí `401 Unauthorized` bez smazání cookie a bez zneplatnění relace (ochrana proti race condition
+paralelních požadavků na klientovi). Opětovné použití spotřebovaného tokenu po uplynutí této lhůty zneplatní celou jeho
+tokenovou rodinu (konkrétní relaci), ne ostatní relace uživatele. Access tokeny se při revokaci, změně profilu uživatele
+(`PUT /api/users`) nebo změně jeho role (`PUT /api/admin/users/{userId}/role`) blokují v Redis do konce jejich
+platnosti.
 
 ### Administrátorské funkce (Role: Admin)
 
-Administrátoři mohou spravovat relace uživatelů:
+Administrátoři mohou spravovat uživatele a jejich relace:
 
-* `GET /api/admin/users/{userId}/sessions` – Výpis všech aktivních relací uživatele.
+* `GET /api/admin/users/{userId}` – Detail uživatele včetně seznamu jeho aktivních relací a zapsaných kurzů.
+* `PUT /api/admin/users/{userId}` / `DELETE /api/admin/users/{userId}` – Úprava nebo smazání uživatele (posledního
+  administrátora v systému nelze smazat ani mu odebrat roli `Admin`).
+* `PUT /api/admin/users/{userId}/role` – Změna role uživatele a okamžité zneplatnění jeho aktivních relací.
+* `GET /api/admin/users/{userId}/sessions` – Stránkovaný výpis všech aktivních relací uživatele.
 * `DELETE /api/admin/users/{userId}/sessions/{sessionId}` – Ukončení jedné konkrétní relace (`sessionId` odpovídá ID
   rodiny tokenů z výpisu).
 * `DELETE /api/admin/users/{userId}/sessions` – Okamžité odhlášení uživatele ze všech zařízení.
@@ -390,6 +397,11 @@ a ukázkové kurzy. Tento seed se v produkčním prostředí nespouští.
   klíčem — ztráta certifikátu znemožní dešifrovat zašifrované klíče. Ostatní sdílený stav je v **Redis** a **MariaDB**.
   Backend automaticky komprimuje odpovědi pomocí **Brotli** a **Gzip** (`CompressionLevel.Fastest`, včetně
   `application/problem+json`).
+* **Úložiště souborů a asynchronní mazání na pozadí:** Nahrávání souborů (`POST /api/files`, `multipart/form-data`)
+  ověřuje MIME typ, příponu, magické bajty hlavičky souboru a velikostní limit (`FileStorageOptions:MaxFileSizeBytes`,
+  výchozí 100 MB). Smazané soubory (`DELETE /api/files/{fileId}`) jsou nejprve označeny jako smazané v databázi
+  (`DeletedAtUtc`) a fyzicky z disku je odstraňuje služba na pozadí (`FileCleanupService`) po uplynutí retenční doby
+  (`FileStorageOptions:DeletedFileRetentionSeconds`, výchozí 3600 s).
 * **MariaDB verze:** Databáze používá image `mariadb:12.3` s příznakem `MARIADB_AUTO_UPGRADE=1`, který při startu
   umožňuje automatickou aktualizaci systémových tabulek.
 * **Lokální self-signed certifikát v prohlížeči:** Při lokálním spuštění přes Caddy (`docker-compose.yaml` na

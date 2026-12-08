@@ -13,48 +13,66 @@ public sealed class Argon2PasswordHasher : IPasswordHasher {
     private const int Parallelism = 1;
     private const int SaltLength = 16;
     private const int HashLength = 32;
-    private static readonly SemaphoreSlim HashLimiter = new(2, 2);
+    private static readonly SemaphoreSlim HashLimiter = new(Math.Max(2, Environment.ProcessorCount), Math.Max(2, Environment.ProcessorCount));
 
-    private readonly Lazy<string> _timingEqualizationHash = new(() => HashInternal("dummy-password-timing-equalizer"));
+    private readonly Lazy<string> _timingEqualizationHash = new(() => HashSync("dummy-password-timing-equalizer"));
 
-    public string Hash(string password)
+    public Task<string> HashAsync(string password, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(password);
-        return HashInternal(password);
+        return HashInternalAsync(password, ct);
     }
 
-    public PasswordCheckResult Verify(string password, string passwordHash)
+    public Task<PasswordCheckResult> VerifyAsync(string password, string passwordHash, CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(password) || string.IsNullOrEmpty(passwordHash))
-            return PasswordCheckResult.Failed;
+            return Task.FromResult(PasswordCheckResult.Failed);
 
         if (passwordHash.StartsWith("$2a$", StringComparison.Ordinal) || passwordHash.StartsWith("$2b$", StringComparison.Ordinal) || passwordHash.StartsWith("$2y$", StringComparison.Ordinal))
-            return BCrypt.Net.BCrypt.Verify(password, passwordHash) ? PasswordCheckResult.SuccessRehashNeeded : PasswordCheckResult.Failed;
+            return VerifyBCryptAsync(password, passwordHash, ct);
 
-        return passwordHash.StartsWith("$argon2id$", StringComparison.Ordinal) ? VerifyArgon2Id(password, passwordHash) : PasswordCheckResult.Failed;
+        return passwordHash.StartsWith("$argon2id$", StringComparison.Ordinal)
+            ? VerifyArgon2IdAsync(password, passwordHash, ct)
+            : Task.FromResult(PasswordCheckResult.Failed);
     }
 
     public string HashPasswordForTimingEqualization() => _timingEqualizationHash.Value;
 
-    private static string HashInternal(string password)
+    private async static Task<PasswordCheckResult> VerifyBCryptAsync(string password, string passwordHash, CancellationToken ct)
     {
-        byte[] salt = RandomNumberGenerator.GetBytes(SaltLength);
-        byte[] hash = ComputeArgon2Id(password, salt, MemorySizeKiB, Iterations, Parallelism, HashLength);
-
-        string saltB64 = Convert.ToBase64String(salt).TrimEnd('=');
-        string hashB64 = Convert.ToBase64String(hash).TrimEnd('=');
-
-        return $"$argon2id$v=19$m={MemorySizeKiB},t={Iterations},p={Parallelism}${saltB64}${hashB64}";
+        await HashLimiter.WaitAsync(ct);
+        try
+        {
+            bool valid = await Task.Run(() => BCrypt.Net.BCrypt.Verify(password, passwordHash), ct);
+            return valid ? PasswordCheckResult.SuccessRehashNeeded : PasswordCheckResult.Failed;
+        }
+        finally
+        {
+            HashLimiter.Release();
+        }
     }
 
-    private static PasswordCheckResult VerifyArgon2Id(string password, string encodedHash)
+    private async static Task<string> HashInternalAsync(string password, CancellationToken ct)
+    {
+        byte[] salt = RandomNumberGenerator.GetBytes(SaltLength);
+        byte[] hash = await ComputeArgon2IdAsync(password, salt, MemorySizeKiB, Iterations, Parallelism, HashLength, ct);
+        return $"$argon2id$v=19$m={MemorySizeKiB},t={Iterations},p={Parallelism}${Convert.ToBase64String(salt).TrimEnd('=')}${Convert.ToBase64String(hash).TrimEnd('=')}";
+    }
+
+    private static string HashSync(string password)
+    {
+        byte[] salt = RandomNumberGenerator.GetBytes(SaltLength);
+        byte[] hash = ComputeArgon2IdCore(password, salt, MemorySizeKiB, Iterations, Parallelism, HashLength);
+        return $"$argon2id$v=19$m={MemorySizeKiB},t={Iterations},p={Parallelism}${Convert.ToBase64String(salt).TrimEnd('=')}${Convert.ToBase64String(hash).TrimEnd('=')}";
+    }
+
+    private async static Task<PasswordCheckResult> VerifyArgon2IdAsync(string password, string encodedHash, CancellationToken ct)
     {
         string[] parts = encodedHash.Split('$');
         if (parts is not [_, _, "v=19", _, _, _] || !TryParseParameters(parts[3], out int memory, out int iterations, out int parallelism))
             return PasswordCheckResult.Failed;
 
-        byte[] salt;
-        byte[] expectedHash;
+        byte[] salt, expectedHash;
         try
         {
             salt = FromUnpaddedBase64(parts[4]);
@@ -65,8 +83,7 @@ public sealed class Argon2PasswordHasher : IPasswordHasher {
             return PasswordCheckResult.Failed;
         }
 
-        byte[] actualHash = ComputeArgon2Id(password, salt, memory, iterations, parallelism, expectedHash.Length);
-
+        byte[] actualHash = await ComputeArgon2IdAsync(password, salt, memory, iterations, parallelism, expectedHash.Length, ct);
         if (!CryptographicOperations.FixedTimeEquals(expectedHash, actualHash))
             return PasswordCheckResult.Failed;
 
@@ -74,24 +91,29 @@ public sealed class Argon2PasswordHasher : IPasswordHasher {
         return needsRehash ? PasswordCheckResult.SuccessRehashNeeded : PasswordCheckResult.Success;
     }
 
-    private static byte[] ComputeArgon2Id(string password, byte[] salt, int memoryKiB, int iterations, int parallelism, int outputLength)
+    private async static Task<byte[]> ComputeArgon2IdAsync(string password, byte[] salt, int memoryKiB, int iterations, int parallelism, int outputLength, CancellationToken ct)
     {
-        HashLimiter.Wait();
+        await HashLimiter.WaitAsync(ct);
         try
         {
-            using var argon2 = new Argon2id(Encoding.UTF8.GetBytes(password)) {
-                Salt = salt,
-                MemorySize = memoryKiB,
-                Iterations = iterations,
-                DegreeOfParallelism = parallelism
-            };
-
-            return argon2.GetBytes(outputLength);
+            return await Task.Run(() => ComputeArgon2IdCore(password, salt, memoryKiB, iterations, parallelism, outputLength), ct);
         }
         finally
         {
             HashLimiter.Release();
         }
+    }
+
+    private static byte[] ComputeArgon2IdCore(string password, byte[] salt, int memoryKiB, int iterations, int parallelism, int outputLength)
+    {
+        using var argon2 = new Argon2id(Encoding.UTF8.GetBytes(password)) {
+            Salt = salt,
+            MemorySize = memoryKiB,
+            Iterations = iterations,
+            DegreeOfParallelism = parallelism
+        };
+
+        return argon2.GetBytes(outputLength);
     }
 
     private static bool TryParseParameters(string paramSection, out int memory, out int iterations, out int parallelism)

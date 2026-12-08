@@ -5,6 +5,8 @@ using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using static Backend.Services.UseCases.Interfaces.IRefreshTokenService;
 
 namespace Backend.Controllers;
 
@@ -14,12 +16,13 @@ namespace Backend.Controllers;
 public class AuthController(IAuthService authService, IRefreshTokenService refreshTokenService, IAuthHttpContext authHttpContext, ILogger<AuthController> logger) : ApiControllerBase {
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting("AuthPolicy")]
     [EndpointSummary("User login")]
     [EndpointDescription("Authenticates using a username or email and password. Returns an access token and sets the HttpOnly refreshToken cookie. If an Origin header is sent, it must be allowed.")]
     [ProducesResponseType<Wrapper<AuthResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(Login), 0, HttpContext.TraceIdentifier);
         if (!authHttpContext.IsAllowedOrigin())
@@ -29,12 +32,12 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
         }
 
         var currentSession = authHttpContext.CurrentSession;
-        var response = await authService.LoginAsync(requestDto, authHttpContext.ClientIp, authHttpContext.UserAgent, currentSession.UserId, currentSession.JwtId, cancellationToken);
+        var response = await authService.LoginAsync(requestDto, authHttpContext.ClientIp, authHttpContext.UserAgent, currentSession.UserId, currentSession.JwtId, ct);
         if (response is null)
             return Unauthorized();
 
-        if (!currentSession.UserId.HasValue && authHttpContext.RefreshToken is {} oldRefreshToken)
-            await refreshTokenService.RevokeByRefreshTokenAsync(oldRefreshToken, authHttpContext.ClientIp, cancellationToken);
+        if (string.IsNullOrWhiteSpace(currentSession.JwtId) && authHttpContext.RefreshToken is {} oldRefreshToken)
+            await refreshTokenService.RevokeByRefreshTokenAsync(oldRefreshToken, authHttpContext.ClientIp, ct);
 
         authHttpContext.SetRefreshTokenCookie(response.RefreshToken);
         return Ok(response);
@@ -42,12 +45,13 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
 
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting("AuthPolicy")]
     [EndpointSummary("Register a new user account")]
     [EndpointDescription("Creates an account, returns an access token and sets the HttpOnly refreshToken cookie. If an Origin header is sent, it must be allowed.")]
     [ProducesResponseType<Wrapper<AuthResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AuthResponseDto>> Register([FromBody] RegisterRequestDto registerRequest, CancellationToken cancellationToken)
+    public async Task<ActionResult<AuthResponseDto>> Register([FromBody] RegisterRequestDto registerRequest, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(Register), 0, HttpContext.TraceIdentifier);
         if (!authHttpContext.IsAllowedOrigin())
@@ -56,7 +60,7 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
             return Forbid();
         }
 
-        var response = await authService.RegisterAsync(registerRequest, authHttpContext.ClientIp, authHttpContext.UserAgent, cancellationToken);
+        var response = await authService.RegisterAsync(registerRequest, authHttpContext.ClientIp, authHttpContext.UserAgent, ct);
         if (response is null)
             return Conflict();
 
@@ -66,11 +70,12 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
 
     [HttpPost("refresh")]
     [AllowAnonymous]
+    [EnableRateLimiting("AuthPolicy")]
     [EndpointSummary("Refresh authentication access token")]
     [EndpointDescription("Requires the HttpOnly refreshToken cookie and an allowed Origin header. Issues a new access token and rotates the cookie.")]
     [ProducesResponseType<Wrapper<AuthResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<AuthResponseDto>> RefreshToken(CancellationToken cancellationToken)
+    public async Task<ActionResult<AuthResponseDto>> RefreshToken(CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(RefreshToken), 0, HttpContext.TraceIdentifier);
         if (!authHttpContext.IsAllowedOrigin(requireOrigin: true))
@@ -80,26 +85,38 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
         }
 
         if (authHttpContext.RefreshToken is not {} refreshToken)
-            return Unauthorized();
-
-        var refreshTokenRequest = new RefreshTokenRequestDto(refreshToken);
-        var response = await refreshTokenService.RefreshAsync(refreshTokenRequest, authHttpContext.ClientIp, cancellationToken);
-        if (response is null)
         {
-            authHttpContext.DeleteRefreshTokenCookie();
+            if (authHttpContext.HasRefreshTokenCookie)
+                authHttpContext.DeleteRefreshTokenCookie();
+
             return Unauthorized();
         }
 
-        authHttpContext.SetRefreshTokenCookie(response.RefreshToken);
-        return Ok(response);
+        var refreshTokenRequest = new RefreshTokenRequestDto(refreshToken);
+        var result = await refreshTokenService.RefreshAsync(refreshTokenRequest, authHttpContext.ClientIp, ct);
+        switch (result.Status)
+        {
+            case RefreshTokenStatus.Success when result.Response is not null:
+                authHttpContext.SetRefreshTokenCookie(result.Response.RefreshToken);
+                return Ok(result.Response);
+
+            case RefreshTokenStatus.ConcurrentRotation:
+                return Unauthorized();
+
+            case RefreshTokenStatus.InvalidOrExpired:
+            default:
+                authHttpContext.DeleteRefreshTokenCookie();
+                return Unauthorized();
+        }
     }
 
     [HttpPost("logout")]
     [AllowAnonymous]
+    [EnableRateLimiting("AuthPolicy")]
     [EndpointSummary("Logout user and revoke refresh token")]
     [EndpointDescription("Revokes the session using the refreshToken cookie, or the bearer token if the cookie is unavailable, then expires the cookie. A valid access token is not required.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult> Logout(CancellationToken cancellationToken)
+    public async Task<ActionResult> Logout(CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(Logout), 0, HttpContext.TraceIdentifier);
         bool hasRefreshCookie = authHttpContext.HasRefreshTokenCookie;
@@ -111,13 +128,13 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
 
         bool revoked = false;
         if (authHttpContext.RefreshToken is {} refreshToken)
-            revoked = await refreshTokenService.RevokeByRefreshTokenAsync(refreshToken, authHttpContext.ClientIp, cancellationToken);
+            revoked = await refreshTokenService.RevokeByRefreshTokenAsync(refreshToken, authHttpContext.ClientIp, ct);
 
         if (!revoked)
         {
             var currentSession = authHttpContext.CurrentSession;
             if (currentSession.UserId.HasValue && !string.IsNullOrEmpty(currentSession.JwtId))
-                await refreshTokenService.RevokeCurrentSessionAsync(currentSession.UserId.Value, currentSession.JwtId, authHttpContext.ClientIp, cancellationToken);
+                await refreshTokenService.RevokeCurrentSessionAsync(currentSession.UserId.Value, currentSession.JwtId, authHttpContext.ClientIp, ct);
         }
 
         authHttpContext.DeleteRefreshTokenCookie();

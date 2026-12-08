@@ -27,9 +27,9 @@ public sealed class StoredFile : IValidatableObject {
     public DateTime? DeletedAtUtc { get; set; }
 
     [Range(1, uint.MaxValue)]
-    public uint OwnerId { get; init; }
+    public uint? OwnerId { get; init; }
 
-    public User Owner { get; init; } = null!;
+    public User? Owner { get; init; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

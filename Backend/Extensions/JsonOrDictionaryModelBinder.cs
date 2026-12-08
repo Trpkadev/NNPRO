@@ -18,7 +18,7 @@ public class JsonOrDictionaryModelBinder : IModelBinder {
             string rawValue = valueProviderResult.FirstValue.Trim();
 
             // JSON object (e.g. {"title":"C#"})
-            if (rawValue.StartsWith('{') || rawValue.EndsWith('}'))
+            if (rawValue.StartsWith('{'))
                 try
                 {
                     var jsonDict = JsonSerializer.Deserialize<Dictionary<string, string?>>(rawValue);
@@ -39,7 +39,7 @@ public class JsonOrDictionaryModelBinder : IModelBinder {
                 }
 
             // Key=Value (e.g. title=C#,description=intro)
-            string[] pairs = rawValue.Split(',');
+            string[] pairs = SplitUnescapedCommas(rawValue);
             foreach (string pair in pairs)
             {
                 string[] parts = pair.Split('=', 2);
@@ -50,11 +50,28 @@ public class JsonOrDictionaryModelBinder : IModelBinder {
                     return Task.CompletedTask;
                 }
 
-                resultDict[parts[0].Trim()] = parts[1].Trim();
+                resultDict[parts[0].Trim()] = parts[1].Replace(@"\,", ",", StringComparison.Ordinal).Trim();
             }
         }
 
         bindingContext.Result = ModelBindingResult.Success(resultDict);
         return Task.CompletedTask;
+    }
+
+    private static string[] SplitUnescapedCommas(string input)
+    {
+        List<string> result = [];
+        int start = 0;
+        for (int i = 0; i < input.Length; i++)
+        {
+            if (input[i] != ',' || i != 0 && input[i - 1] == '\\')
+                continue;
+
+            result.Add(input[start..i]);
+            start = i + 1;
+        }
+
+        result.Add(input[start..]);
+        return [.. result];
     }
 }

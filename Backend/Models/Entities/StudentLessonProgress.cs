@@ -20,7 +20,7 @@ public class StudentLessonProgress : IValidatableObject {
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (IsCompleted != CompletedAtUtc.HasValue || CompletedAtUtc == default(DateTime))
+        if (IsCompleted != CompletedAtUtc.HasValue || CompletedAtUtc.HasValue && CompletedAtUtc.Value == default)
             yield return new ValidationResult(Resources.ValidationStudentLessonProgressCompletionTimestamp, [nameof(IsCompleted), nameof(CompletedAtUtc)]);
     }
 }

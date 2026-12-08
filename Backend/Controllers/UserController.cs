@@ -18,9 +18,9 @@ public class UserController(IUserService userService, ILogger<UserController> lo
     [RequiresPaging]
     [EndpointSummary("Get my courses")]
     [ProducesResponseType<Wrapper<UserCourseResponseDto[]>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<UserCourseResponseDto[]>> GetMyCourses([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<UserCourseResponseDto[]>> GetMyCourses([FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (courses, metadata) = await userService.GetMyCoursesAsync(requestQuery, cancellationToken);
+        var (courses, metadata) = await userService.GetMyCoursesAsync(requestQuery, ct);
         return Ok(courses, metadata);
     }
 
@@ -29,20 +29,20 @@ public class UserController(IUserService userService, ILogger<UserController> lo
     [RequiresPaging]
     [EndpointSummary("Get my uploaded files")]
     [ProducesResponseType<Wrapper<FileResponseDto[]>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<FileResponseDto[]>> GetMyFiles([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<FileResponseDto[]>> GetMyFiles([FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (files, metadata) = await userService.GetMyFilesAsync(requestQuery, cancellationToken);
+        var (files, metadata) = await userService.GetMyFilesAsync(requestQuery, ct);
         return Ok(files, metadata);
     }
 
-    [HttpGet("me/progress")]
+    [HttpGet("me/progress/{courseId:uint}")]
     [Authorize]
     [RequiresPaging]
     [EndpointSummary("Get my learning progress")]
     [ProducesResponseType<Wrapper<UserLessonProgressResponseDto[]>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<UserLessonProgressResponseDto[]>> GetMyProgress([FromQuery] RequestQuery requestQuery, CancellationToken cancellationToken)
+    public async Task<ActionResult<UserLessonProgressResponseDto[]>> GetMyProgress(uint courseId, [FromQuery] RequestQuery requestQuery, CancellationToken ct)
     {
-        var (progress, metadata) = await userService.GetMyProgressAsync(requestQuery, cancellationToken);
+        var (progress, metadata) = await userService.GetMyProgressAsync(courseId, requestQuery, ct);
         return Ok(progress, metadata);
     }
 
@@ -53,9 +53,9 @@ public class UserController(IUserService userService, ILogger<UserController> lo
     [EndpointDescription("Returns a paginated, filterable list of users without sensitive account data.")]
     [ProducesResponseType<Wrapper<UserResponseDto[]>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> GetUsers([FromQuery] RequestQuery query, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetUsers([FromQuery] RequestQuery query, CancellationToken ct)
     {
-        var (users, metadata) = await userService.GetUsersAsync(query, cancellationToken);
+        var (users, metadata) = await userService.GetUsersAsync(query, ct);
         return Ok(users, metadata);
     }
 
@@ -65,10 +65,10 @@ public class UserController(IUserService userService, ILogger<UserController> lo
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> UpdateUser([FromBody] UpdateUserRequestDto requestDto, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdateUser([FromBody] UpdateUserRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(UpdateUser), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await userService.UpdateAsync(requestDto, cancellationToken);
+        await userService.UpdateAsync(requestDto, ct);
         return NoContent();
     }
 
@@ -76,10 +76,11 @@ public class UserController(IUserService userService, ILogger<UserController> lo
     [Authorize]
     [EndpointSummary("Delete a currently logged in user")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> DeleteUser(CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteUser(CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(DeleteUser), AuthenticatedUserId, HttpContext.TraceIdentifier);
-        await userService.DeleteAsync(cancellationToken);
+        await userService.DeleteAsync(ct);
         return NoContent();
     }
 }

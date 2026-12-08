@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -20,7 +21,6 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.DataAnnotations;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +28,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using IPNetwork=System.Net.IPNetwork;
 
 namespace Backend.Middleware;
 
@@ -42,11 +43,21 @@ public static class ServiceCollectionExtensions {
             services.AddValidatedOptions<CorsSettings>();
 
             services.Configure<RouteOptions>(options => options.ConstraintMap.Add("uint", typeof(UintRouteConstraint)));
+            (string Ip, byte Prefix)[] knownIPs = [("10.0.0.0", 8), ("172.16.0.0", 12), ("192.168.0.0", 16)];
+
             services.Configure<ForwardedHeadersOptions>(options => {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                options.ForwardLimit = 1;
                 options.KnownProxies.Clear();
                 options.KnownIPNetworks.Clear();
+                foreach ((string ip, byte prefix) in knownIPs)
+                    options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse(ip), prefix));
+
+                foreach (string proxyIp in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+                    if (IPAddress.TryParse(proxyIp, out var ip))
+                        options.KnownProxies.Add(ip);
             });
+
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
             string dpKeyDirectory = ResolveAndEnsureDataProtectionKeyDirectory(configuration);
@@ -181,12 +192,31 @@ public static class ServiceCollectionExtensions {
 
                     return ValueTask.CompletedTask;
                 };
-                options.AddPolicy("PublicGetPolicy",
-                    context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknownIP",
+
+                options.AddPolicy("PublicGetPolicy", context => {
+                    string? identity = context.User.FindFirstValue("sub") ?? context.Connection.RemoteIpAddress?.ToString();
+                    if (string.IsNullOrEmpty(identity))
+                        return RateLimitPartition.GetNoLimiter("unknown");
+
+                    bool isRead = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
+                    return RateLimitPartition.GetFixedWindowLimiter($"{(isRead ? "read" : "write")}:{identity}",
                         _ => new FixedWindowRateLimiterOptions {
-                            PermitLimit = 100,
+                            PermitLimit = isRead ? 100 : 30,
                             Window = TimeSpan.FromMinutes(1)
-                        }));
+                        });
+                });
+
+                options.AddPolicy("AuthPolicy", context => {
+                    string? ip = context.Connection.RemoteIpAddress?.ToString();
+                    if (string.IsNullOrEmpty(ip))
+                        return RateLimitPartition.GetNoLimiter("unknown");
+
+                    return RateLimitPartition.GetFixedWindowLimiter(ip,
+                        _ => new FixedWindowRateLimiterOptions {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromMinutes(1)
+                        });
+                });
             });
 
             return services;
@@ -241,6 +271,7 @@ public static class ServiceCollectionExtensions {
             services.AddHealthChecks();
 
             services.AddHostedService<ExpiredQuizAttemptCleanupService>();
+            services.AddHostedService<FileCleanupService>();
 
             services.AddScoped<ICourseService, CourseService>();
             services.AddScoped<ILessonService, LessonService>();
@@ -259,14 +290,13 @@ public static class ServiceCollectionExtensions {
             services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
             services.AddSingleton<IAttemptConcurrencyGate, AttemptConcurrencyGate>();
-            services.AddSingleton<IAnswerShuffler, AnswerShuffler>();
             services.AddSingleton<IPaginationPolicy, PaginationPolicy>();
+            services.AddSingleton<IQuizShuffler, QuizShuffler>();
 
             services.AddScoped<IAuthHttpContext, AuthHttpContext>();
             services.AddScoped<ICurrentUser, CurrentUser>();
             services.AddScoped<ICourseAuthorization, CourseAuthorization>();
 
-            services.AddSingleton<IValidationAttributeAdapterProvider, LocalizedValidationAttributeAdapterProvider>();
             services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>();
             services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
 

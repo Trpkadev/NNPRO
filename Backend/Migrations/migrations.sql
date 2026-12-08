@@ -515,3 +515,18 @@ DROP PROCEDURE `POMELO_AFTER_ADD_PRIMARY_KEY`;
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE `StoredFiles`
+    DROP FOREIGN KEY `FK_StoredFiles_Users_OwnerId`;
+
+ALTER TABLE `StoredFiles`
+    MODIFY COLUMN `OwnerId` int unsigned NULL;
+
+ALTER TABLE `StoredFiles`
+    ADD CONSTRAINT `FK_StoredFiles_Users_OwnerId` FOREIGN KEY (`OwnerId`) REFERENCES `Users` (`Id`) ON DELETE SET NULL;
+
+INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
+VALUES ('20261208190711_MakeStoredFileOwnerNullable', '10.0.15');
+
+COMMIT;
+

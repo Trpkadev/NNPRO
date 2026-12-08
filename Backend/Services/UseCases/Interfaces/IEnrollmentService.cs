@@ -4,7 +4,7 @@ using Backend.Models.DTOs.Response;
 namespace Backend.Services.UseCases.Interfaces;
 
 public interface IEnrollmentService {
-    Task<(UserResponseDto[] Users, Metadata Metadata)> GetEnrolledUsersAsync(uint id, RequestQuery request, CancellationToken ct);
+    Task<(EnrolledStudentResponseDto[] Users, Metadata Metadata)> GetEnrolledUsersAsync(uint id, RequestQuery request, CancellationToken ct);
 
     Task<uint> EnrollIntoCourseAsync(EnrollmentRequestDto request, CancellationToken ct);
 

@@ -59,46 +59,47 @@
             : using a System.ComponentModel.TypeConverter
             : and then encoded with base64 encoding.
     -->
-  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
-    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+              xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace"/>
     <xsd:element name="root" msdata:IsDataSet="true">
       <xsd:complexType>
         <xsd:choice maxOccurs="unbounded">
           <xsd:element name="metadata">
             <xsd:complexType>
               <xsd:sequence>
-                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+                <xsd:element name="value" type="xsd:string" minOccurs="0"/>
               </xsd:sequence>
-              <xsd:attribute name="name" use="required" type="xsd:string" />
-              <xsd:attribute name="type" type="xsd:string" />
-              <xsd:attribute name="mimetype" type="xsd:string" />
-              <xsd:attribute ref="xml:space" />
+              <xsd:attribute name="name" use="required" type="xsd:string"/>
+              <xsd:attribute name="type" type="xsd:string"/>
+              <xsd:attribute name="mimetype" type="xsd:string"/>
+              <xsd:attribute ref="xml:space"/>
             </xsd:complexType>
           </xsd:element>
           <xsd:element name="assembly">
             <xsd:complexType>
-              <xsd:attribute name="alias" type="xsd:string" />
-              <xsd:attribute name="name" type="xsd:string" />
+              <xsd:attribute name="alias" type="xsd:string"/>
+              <xsd:attribute name="name" type="xsd:string"/>
             </xsd:complexType>
           </xsd:element>
           <xsd:element name="data">
             <xsd:complexType>
               <xsd:sequence>
-                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
-                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1"/>
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2"/>
               </xsd:sequence>
-              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
-              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
-              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
-              <xsd:attribute ref="xml:space" />
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1"/>
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3"/>
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4"/>
+              <xsd:attribute ref="xml:space"/>
             </xsd:complexType>
           </xsd:element>
           <xsd:element name="resheader">
             <xsd:complexType>
               <xsd:sequence>
-                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1"/>
               </xsd:sequence>
-              <xsd:attribute name="name" type="xsd:string" use="required" />
+              <xsd:attribute name="name" type="xsd:string" use="required"/>
             </xsd:complexType>
           </xsd:element>
         </xsd:choice>
@@ -202,6 +203,9 @@
   <data name="ErrorCourseEnrollmentRequiredForProgress" xml:space="preserve">
     <value>Course enrollment is required to track lesson progress.</value>
   </data>
+  <data name="ErrorCourseHasQuizAttempts" xml:space="preserve">
+  <value>Course cannot be deleted because it contains quizzes with student attempts.</value>
+</data>
   <data name="ErrorCourseManagementForbidden" xml:space="preserve">
     <value>You are not allowed to manage this course.</value>
   </data>
@@ -229,6 +233,9 @@
   <data name="ErrorInvalidFilter" xml:space="preserve">
     <value>Property {0} in filter is invalid.</value>
   </data>
+  <data name="ErrorInvalidPassword" xml:space="preserve">
+    <value>The provided password is invalid.</value>
+  </data>
   <data name="ErrorInvalidSort" xml:space="preserve">
     <value>Sort property {0} is invalid.</value>
   </data>
@@ -237,6 +244,9 @@
   </data>
   <data name="ErrorJwtSigningKeyTooShort" xml:space="preserve">
     <value>JWT signing key must be at least 32 bytes long.</value>
+  </data>
+  <data name="ErrorLastAdminCannotBeRemoved" xml:space="preserve">
+    <value>The last administrator in the system cannot be deleted or downgraded.</value>
   </data>
   <data name="ErrorLessonAttachmentDeleted" xml:space="preserve">
     <value>Lesson attachment has been deleted.</value>
@@ -316,14 +326,23 @@
   <data name="ErrorQuestionTypeInvalid" xml:space="preserve">
     <value>Question type is invalid.</value>
   </data>
+  <data name="ErrorQuizActiveAttemptRequired" xml:space="preserve">
+    <value>An active quiz attempt is required to view quiz questions.</value>
+  </data>
   <data name="ErrorQuizAttemptNotFound" xml:space="preserve">
     <value>Quiz attempt was not found.</value>
   </data>
+  <data name="ErrorQuizHasAttempts" xml:space="preserve">
+  <value>Quiz cannot be deleted because it already has student attempts.</value>
+</data>
   <data name="ErrorQuizMaxAttemptsReached" xml:space="preserve">
     <value>Maximum number of quiz attempts has been reached.</value>
   </data>
   <data name="ErrorQuizNotFound" xml:space="preserve">
     <value>Quiz was not found.</value>
+  </data>
+  <data name="ErrorQuizNotReadyForAttempt" xml:space="preserve">
+    <value>The quiz does not have valid questions or answer options configured.</value>
   </data>
   <data name="ErrorRedisConnectionStringMissing" xml:space="preserve">
     <value>Redis connection string is missing.</value>
@@ -334,6 +353,9 @@
   <data name="ErrorResponseWrapperCreationFailed" xml:space="preserve">
     <value>Could not create response wrapper for type '{0}'.</value>
   </data>
+  <data name="ErrorSectionHasQuizAttempts" xml:space="preserve">
+  <value>Section cannot be deleted because it contains quizzes with student attempts.</value>
+</data>
   <data name="ErrorSectionNotFound" xml:space="preserve">
     <value>Section was not found.</value>
   </data>

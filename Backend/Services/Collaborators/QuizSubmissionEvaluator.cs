@@ -9,7 +9,8 @@ public enum QuizSubmissionError {
     NullOptionArray,
     UnknownQuestion,
     DuplicateOption,
-    OptionFromAnotherQuestion
+    OptionFromAnotherQuestion,
+    SingleChoiceMaxOneOption
 }
 
 public sealed class QuizSubmissionException(QuizSubmissionError error, uint? questionId = null) : Exception {
@@ -55,6 +56,9 @@ public static class QuizSubmissionEvaluator {
             if (selectedIds.Distinct().Count() != selectedIds.Length)
                 throw new QuizSubmissionException(QuizSubmissionError.DuplicateOption, question.Id);
 
+            if (question.Type is QuestionType.SingleChoice or QuestionType.TrueFalse && selectedIds.Length > 1)
+                throw new QuizSubmissionException(QuizSubmissionError.SingleChoiceMaxOneOption, question.Id);
+
             var validOptionIds = question.AnswerOptions.Select(option => option.Id).ToHashSet();
             if (selectedIds.Any(optionId => !validOptionIds.Contains(optionId)))
                 throw new QuizSubmissionException(QuizSubmissionError.OptionFromAnotherQuestion, question.Id);
@@ -69,7 +73,7 @@ public static class QuizSubmissionEvaluator {
             answers.Add(question.Id, (selectedIds, isCorrect, questionAwardedPoints));
         }
 
-        decimal scorePercent = totalPoints == 0 ? 0m : (decimal)awardedPoints * 100 / totalPoints;
+        decimal scorePercent = totalPoints == 0 ? 0m : Math.Round((decimal)awardedPoints * 100 / totalPoints, 2);
         bool isPassed = scorePercent >= passingThresholdPercent;
 
         return new QuizSubmissionScore(answers, scorePercent, isPassed);

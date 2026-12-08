@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
+using Backend.Extensions;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi;
 
 namespace Backend.Middleware;
@@ -35,7 +37,7 @@ public static class OpenApiExtensions {
                 return Task.CompletedTask;
             });
 
-            options.AddOperationTransformer((operation, context, _) => {
+            options.AddOperationTransformer(async (operation, context, ct) => {
                 var filterParam = operation.Parameters?.OfType<OpenApiParameter>()
                     .FirstOrDefault(p => p.Name?.Equals("filters", StringComparison.OrdinalIgnoreCase) == true);
 
@@ -52,19 +54,28 @@ public static class OpenApiExtensions {
                 if (relativePath.StartsWith("api/auth/", StringComparison.OrdinalIgnoreCase))
                 {
                     ConfigureAuthEndpoint(operation, context.Document, relativePath[9..].ToLowerInvariant());
-                    return Task.CompletedTask;
+                    return;
                 }
 
                 var metadata = context.Description.ActionDescriptor.EndpointMetadata;
                 bool hasAuthorize = metadata.OfType<IAuthorizeData>().Any();
                 bool hasAllowAnonymous = metadata.OfType<IAllowAnonymous>().Any();
 
+                if (metadata.OfType<RequiresPagingAttribute>().Any() && operation.Responses is not null && !operation.Responses.ContainsKey("400"))
+                {
+                    var problemSchema = await context.GetOrCreateSchemaAsync(typeof(ProblemDetails), cancellationToken: ct);
+                    operation.Responses["400"] = new OpenApiResponse {
+                        Description = Resources.ErrorBadRequestTitle,
+                        Content = new Dictionary<string, OpenApiMediaType> {
+                            ["application/problem+json"] = new() { Schema = problemSchema }
+                        }
+                    };
+                }
+
                 if (hasAuthorize && !hasAllowAnonymous)
                     operation.Security.Add(new OpenApiSecurityRequirement {
                         [new OpenApiSecuritySchemeReference(BearerSecuritySchemeName, context.Document)] = []
                     });
-
-                return Task.CompletedTask;
             });
         });
 
