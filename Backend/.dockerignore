@@ -28,6 +28,10 @@
 **/obj
 **/logs
 **/dp_keys
+**/Tests
+Tests/
+**/TestResults
+TestResults/
 **/charts
 **/docker-compose*
 **/compose*

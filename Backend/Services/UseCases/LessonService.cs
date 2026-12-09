@@ -226,26 +226,26 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         if (!lessonExists)
             throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
+        var fileState = await db.StoredFiles.AsNoTracking()
+                            .Where(candidate => candidate.Id == request.FileId && candidate.DeletedAtUtc == null)
+                            .Select(candidate => new {
+                                candidate.OwnerId,
+                                IsAdmin = db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Admin)
+                            })
+                            .FirstOrDefaultAsync(ct)
+                        ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
+
+        if (fileState.OwnerId != currentUser.Id && !fileState.IsAdmin)
+            throw ServiceException.Forbidden(Resources.ErrorStoredFileForbidden);
+
         var state = await db.Lessons.AsNoTracking()
                         .Where(candidate => candidate.Id == request.LessonId)
                         .Select(candidate => new {
-                            File = db.StoredFiles.Where(file => file.Id == request.FileId && file.DeletedAtUtc == null)
-                                .Select(file => new {
-                                    file.OwnerId,
-                                    IsAdmin = db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Admin)
-                                })
-                                .FirstOrDefault(),
                             AlreadyAttached = candidate.Attachments.Select(file => file.Id).Contains(request.FileId),
                             AttachmentsCount = candidate.Attachments.Count
                         })
                         .FirstOrDefaultAsync(ct)
                     ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
-
-        if (state.File is null)
-            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
-
-        if (state.File.OwnerId != currentUser.Id && !state.File.IsAdmin)
-            throw ServiceException.Forbidden(Resources.ErrorStoredFileForbidden);
 
         if (!state.AlreadyAttached)
         {

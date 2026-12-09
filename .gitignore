@@ -22,3 +22,7 @@
 /Backend/.idea
 /Backend/bin
 /Backend/Backend.sln.DotSettings.user
+/Backend/Tests/**/obj
+/Backend/Tests/**/.idea
+/Backend/Tests/**/bin
+/Backend/Tests/**/TestResults
