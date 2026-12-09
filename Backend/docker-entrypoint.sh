@@ -1,14 +1,11 @@
 #!/bin/sh
 set -eu
 
-dev_secret_dir=/run/dp-secrets
-certificate_source="$dev_secret_dir/dataprotection.pfx"
-password_source="$dev_secret_dir/dataprotectionpassword"
-key_dir="$dev_secret_dir/dataprotectionkeys"
+secret_dir=/run/secrets
+certificate_source="$secret_dir/data_protection_pfx"
+password_source="$secret_dir/data_protection_password"
 
-if [ -d "$dev_secret_dir" ] && [ -w "$dev_secret_dir" ]; then
-    mkdir -p "$key_dir"
-
+if [ "${ASPNETCORE_ENVIRONMENT:-}" = "Development" ] && [ -d "$secret_dir" ] && [ -w "$secret_dir" ]; then
     for file in "$certificate_source" "$password_source"; do
         if [ -d "$file" ]; then
             rmdir "$file" 2>/dev/null || {

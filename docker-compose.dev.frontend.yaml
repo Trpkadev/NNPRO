@@ -23,7 +23,7 @@ services:
       CorsSettings__AllowedOrigins__0: http://localhost:5173
       CorsSettings__AllowedOrigins__1: https://localhost:5173
     volumes:
-      - ./.secrets:/run/dp-secrets
+      - ./.secrets:/run/secrets
     depends_on:
       db:
         condition: service_healthy

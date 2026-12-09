@@ -34,6 +34,9 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       CorsSettings__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env}
       DOTNET_gcServer: "0"
+    secrets:
+      - data_protection_pfx
+      - data_protection_password
     depends_on:
       db:
         condition: service_healthy

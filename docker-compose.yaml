@@ -32,7 +32,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
     volumes:
-      - ./.secrets:/run/dp-secrets
+      - ./.secrets:/run/secrets
     depends_on:
       db:
         condition: service_healthy
