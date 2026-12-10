@@ -30,7 +30,7 @@ spustitelné konfigurace podle účelu použití:
   portu `8080`); TLS certifikát pro Kestrel není potřeba. Backend v Dockeru používá samostatný PFX certifikát pro
   šifrování Data Protection klíčů:
     * Ve vývojových konfiguracích (`docker-compose.yaml`, `docker-compose.dev.frontend.yaml`) je složka `.secrets` z
-      kořene repozitáře připojena do `/run/dp-secrets` a chybějící PFX certifikát i heslo se při prvním spuštění
+      kořene repozitáře připojena do `/run/secrets` a chybějící PFX certifikát i heslo se při prvním spuštění
       automaticky vygenerují.
     * V produkci (`docker-compose.prod.yaml`) se hostitelské cesty k PFX a souboru s heslem nastavují v `.env`
       proměnnými `DATA_PROTECTION_CERT_HOSTPATH` a `DATA_PROTECTION_CERT_PASSWORD_HOSTPATH` a Compose je připojuje jako
@@ -54,9 +54,9 @@ cp .env.example .env
 
 * **Vývoj v Dockeru:** Kestrel certifikát nepotřebuje; lokální HTTPS prohlížeče zajišťuje Caddy. Vývojové Compose
   konfigurace (`docker-compose.yaml` a `docker-compose.dev.frontend.yaml`) připojují složku `.secrets` z kořene
-  repozitáře do `/run/dp-secrets`. Při prvním startu kontejneru `backend` startovací skript (`docker-entrypoint.sh`)
-  automaticky vygeneruje `.secrets/dataprotection.pfx`, `.secrets/dataprotectionpassword` a podsložku
-  `.secrets/dataprotectionkeys`, pokud ještě neexistují. Při dalších spuštěních už existující soubory znovu použije.
+  repozitáře do `/run/secrets`. Při prvním startu kontejneru `backend` startovací skript (`docker-entrypoint.sh`)
+  automaticky vygeneruje `.secrets/data_protection_pfx`, `.secrets/data_protection_password` a podsložku
+  `.secrets/data_protection_keys`, pokud ještě neexistují. Při dalších spuštěních už existující soubory znovu použije.
   Není tedy nutné předem spouštět žádné skripty ani nastavovat `DATA_PROTECTION_*_HOSTPATH` v `.env` (tyto proměnné
   vyžaduje pouze produkční `docker-compose.prod.yaml`).
     * Startovací skript zkopíruje certifikát a heslo do `/home/app/dppfx` s právy `400` pouze pro UID `1654` a poté
