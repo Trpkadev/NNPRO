@@ -341,11 +341,12 @@ public static class ServiceCollectionExtensions {
         {
             await using var scope = services.CreateAsyncScope();
             var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
+            var hasher = scope.ServiceProvider.GetRequiredService<IHasher>();
 
             await using var context = await factory.CreateDbContextAsync(ct);
             await context.Database.MigrateAsync(ct);
 
-            await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, ct);
+            await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, hasher, ct);
         }
     }
 
