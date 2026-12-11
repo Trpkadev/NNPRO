@@ -28,7 +28,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using IPNetwork=System.Net.IPNetwork;
+using IPNetwork = System.Net.IPNetwork;
 
 namespace Backend.Middleware;
 
@@ -278,6 +278,7 @@ public static class ServiceCollectionExtensions {
 
             services.AddHostedService<ExpiredQuizAttemptCleanupService>();
             services.AddHostedService<FileCleanupService>();
+            services.AddHostedService<ExpiredRefreshTokenCleanupService>();
 
             services.AddScoped<ICourseService, CourseService>();
             services.AddScoped<ILessonService, LessonService>();

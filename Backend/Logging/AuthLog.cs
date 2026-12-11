@@ -110,4 +110,16 @@ internal static partial class AuthLog {
         Level = LogLevel.Warning,
         Message = "Detected blacklisted JWT {JwtId}")]
     public static partial void BlacklistedTokenDetected(this ILogger logger, string jwtId);
+
+    [LoggerMessage(
+        EventId = 9020,
+        Level = LogLevel.Information,
+        Message = "Cleaned up {Count} expired refresh tokens.")]
+    public static partial void ExpiredRefreshTokenCleanup(this ILogger logger, int count);
+
+    [LoggerMessage(
+        EventId = 9021,
+        Level = LogLevel.Error,
+        Message = "Error occurred while cleaning up expired refresh tokens.")]
+    public static partial void ExpiredRefreshTokenCleanupFailed(this ILogger logger);
 }
