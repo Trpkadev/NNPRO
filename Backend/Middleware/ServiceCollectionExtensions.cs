@@ -295,7 +295,7 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<IRefreshTokenService, RefreshTokenService>();
             services.AddScoped<ILoginThrottleService, LoginThrottleService>();
 
-            services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+            services.AddSingleton<IHasher, Argon2Hasher>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
             services.AddSingleton<IAttemptConcurrencyGate, AttemptConcurrencyGate>();
             services.AddSingleton<IPaginationPolicy, PaginationPolicy>();

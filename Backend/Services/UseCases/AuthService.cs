@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IPasswordHasher passwordHasher, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle) : IAuthService {
+public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IHasher hasher, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle) : IAuthService {
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
     {
         bool userExists = await db.Users.AsNoTracking()
@@ -24,7 +24,7 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
         User user = new() {
             Username = request.Username,
             Email = request.Email,
-            PasswordHash = await passwordHasher.HashAsync(request.Password, ct)
+            PasswordHash = await hasher.HashAsync(request.Password, ct)
         };
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -76,9 +76,9 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
 
         var user = await userQuery.FirstOrDefaultAsync(ct);
 
-        string passwordHash = user?.PasswordHash ?? passwordHasher.HashPasswordForTimingEqualization();
-        var passwordValid = await passwordHasher.VerifyAsync(request.Password, passwordHash, ct);
-        if (user is null || passwordValid == PasswordCheckResult.Failed)
+        string passwordHash = user?.PasswordHash ?? hasher.HashForTimingEqualization();
+        var passwordValid = await hasher.VerifyAsync(request.Password, passwordHash, ct);
+        if (user is null || passwordValid == HashCheckResult.Failed)
         {
             await loginThrottle.RecordFailureAsync(request.Username, request.Email, user?.Id, clientIp, ct);
             logger.LoginFailed(clientIp);
@@ -87,7 +87,7 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
 
         await loginThrottle.ResetAccountAsync(user.Username, user.Email, user.Id, ct);
 
-        string? rehashedPassword = passwordValid == PasswordCheckResult.SuccessRehashNeeded ? await passwordHasher.HashAsync(request.Password, ct) : null;
+        string? rehashedPassword = passwordValid == HashCheckResult.SuccessRehashNeeded ? await hasher.HashAsync(request.Password, ct) : null;
 
         var (response, refreshToken) = refreshTokenService.CreateTokenPair(user, clientIp, userAgent, request.DeviceName);
 

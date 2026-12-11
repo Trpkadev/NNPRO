@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<CourseService> logger, ICourseAuthorization courseAuthorization) : ICourseService {
+public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IHasher hasher, ILogger<CourseService> logger, ICourseAuthorization courseAuthorization) : ICourseService {
     public async Task<CourseDetailResponseDto> GetByIdAsync(uint id, CancellationToken ct)
     {
         var authorization = await courseAuthorization.CheckAccessAsync(id, ct);
@@ -232,8 +232,10 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         if (creator.Role is not (UserRole.Admin or UserRole.Instructor))
             throw ServiceException.Forbidden(Resources.ErrorCreateCourseForbidden);
 
+        string? accessKey = requestDto.AccessKey is not null ? await hasher.HashAsync(requestDto.AccessKey, ct) : null;
+
         Course course = new() {
-            AccessKey = requestDto.AccessKey,
+            AccessKey = accessKey,
             Description = requestDto.Description,
             Title = requestDto.Title
         };
@@ -499,11 +501,12 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 .Select(attempt => new { attempt.QuizId, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed })
                 .ToListAsync(ct))
             .GroupBy(attempt => attempt.QuizId)
-            .ToDictionary(group => group.Key, group => new {
-                Count = group.Count(),
-                BestScore = group.Where(a => a.SubmittedAtUtc != null).Select(a => (decimal?)a.ScorePercent).Max(),
-                IsPassed = group.Any(a => a.IsPassed)
-            });
+            .ToDictionary(group => group.Key,
+                group => new {
+                    Count = group.Count(),
+                    BestScore = group.Where(a => a.SubmittedAtUtc != null).Select(a => (decimal?)a.ScorePercent).Max(),
+                    IsPassed = group.Any(a => a.IsPassed)
+                });
 
         return quizzes.Select(quiz => {
                 var stats = attemptsByQuiz.GetValueOrDefault(quiz.Id);
