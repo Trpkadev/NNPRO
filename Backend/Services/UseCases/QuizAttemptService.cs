@@ -107,7 +107,12 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                           .FirstOrDefaultAsync(ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
-        await courseAuthorization.EnsureCanAccessAsync(attempt.CourseId, ct);
+        bool isOwner = attempt.AttempterId == currentUser.Id;
+        if (isOwner)
+            await courseAuthorization.EnsureCanAccessAsync(attempt.CourseId, ct);
+        else
+            await courseAuthorization.EnsureCanManageAsync(attempt.CourseId, ct);
+
         IReadOnlyList<Question> questions = await db.Questions.AsNoTracking()
             .AsSplitQuery()
             .Where(question => question.QuizId == attempt.QuizId)
@@ -132,12 +137,6 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                 .ToListAsync(ct))
             .ToDictionary(answer => answer.QuestionId)
             : [];
-
-        bool isOwner = attempt.AttempterId == currentUser.Id;
-        if (isOwner)
-            await courseAuthorization.EnsureCanAccessAsync(attempt.CourseId, ct);
-        else
-            await courseAuthorization.EnsureCanManageAsync(attempt.CourseId, ct);
 
         bool canRevealAnswerKeys = isSubmitted && (!isOwner || answersByQuestionId.Count > 0);
 

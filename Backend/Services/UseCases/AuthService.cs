@@ -103,7 +103,7 @@ public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider ti
             await db.Users.Where(u => u.Id == user.Id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.PasswordHash, rehashedPassword), ct);
 
-        var nowUtc = timeProvider.GetUtcNow();
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var oldestExcessFamilyIds = await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAtUtc == null && t.ExpiresAtUtc > nowUtc)
             .OrderByDescending(t => t.CreatedAtUtc)
             .Skip(MaxActiveSessionsPerUser - 1)
@@ -113,7 +113,7 @@ public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider ti
         if (oldestExcessFamilyIds.Count > 0)
             await db.RefreshTokens.Where(t => oldestExcessFamilyIds.Contains(t.TokenFamilyId) && t.RevokedAtUtc == null)
                 .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(t => t.RevokedAtUtc, nowUtc.UtcDateTime),
+                        .SetProperty(t => t.RevokedAtUtc, nowUtc),
                     ct);
 
         db.RefreshTokens.Add(refreshToken);

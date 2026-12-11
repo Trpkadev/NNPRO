@@ -17,7 +17,7 @@ public sealed class ExpiredRefreshTokenCleanupService(IServiceScopeFactory scope
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-                var cutoffUtc = timeProvider.GetUtcNow().AddDays(-1);
+                var cutoffUtc = timeProvider.GetUtcNow().UtcDateTime.AddDays(-1);
                 int deletedCount = await db.RefreshTokens.Where(t => t.ExpiresAtUtc < cutoffUtc)
                     .ExecuteDeleteAsync(stoppingToken);
 

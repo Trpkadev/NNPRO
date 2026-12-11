@@ -97,10 +97,6 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
                 default:
                     throw ServiceException.BadRequest(Resources.ErrorHashResultTypeInvalid);
             }
-
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
         }
 
         if (!state.UserRole.HasValue)
