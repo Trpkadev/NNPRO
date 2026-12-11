@@ -237,6 +237,7 @@ export interface CourseThumbnailResponseDto {
   id: number
   title: string
   shortDescription: string
+  needsAccessKey: boolean
   hasAccess: boolean
   isEnrolled: boolean
   instructors: CourseInstructorResponseDto[]
@@ -584,8 +585,9 @@ export type WrapperOfLessonSummaryResponseDtoList = ApiWrapper<LessonSummaryResp
 export type WrapperOfMyQuizAttemptResponseDtoList = ApiWrapper<MyQuizAttemptResponseDto[]>
 export type WrapperOfQuestionResponseDto = ApiWrapper<QuestionResponseDto>
 export type WrapperOfQuestionResponseDtoList = ApiWrapper<QuestionResponseDto[]>
-export type WrapperOfQuestionWithOptionsResponseDtoList =
-  ApiWrapper<QuestionWithOptionsResponseDto[]>
+export type WrapperOfQuestionWithOptionsResponseDtoList = ApiWrapper<
+  QuestionWithOptionsResponseDto[]
+>
 export type WrapperOfQuizAttemptResponseDto = ApiWrapper<QuizAttemptResponseDto>
 export type WrapperOfQuizAttemptDetailResponseDto = ApiWrapper<QuizAttemptDetailResponseDto>
 export type WrapperOfQuizAttemptResponseDtoList = ApiWrapper<QuizAttemptResponseDto[]>
