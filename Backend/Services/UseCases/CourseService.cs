@@ -181,7 +181,8 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 IsEnrolled = db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == course.Id),
                 IsInstructor = role == UserRole.Instructor && course.Instructors.Any(instructor => instructor.Id == currentUser.Id),
                 TotalLessons = (uint)course.Sections.SelectMany(section => section.Lessons).Count(),
-                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.Section.CourseId == course.Id)
+                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.Section.CourseId == course.Id),
+                NeedsAccessKey = course.AccessKey != null
             })
             .Select(item => new {
                 item.Id,
@@ -191,7 +192,8 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 HasAccess = isAdmin || item.IsInstructor || item.IsEnrolled,
                 item.TotalLessons,
                 item.CompletedLessons,
-                ProgressPercent = Math.Round(item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons, 2)
+                ProgressPercent = Math.Round(item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons, 2),
+                item.NeedsAccessKey
             })
             .Filter(requestDto.Filters)
             .OrderByProperty(requestDto.Sorting)
@@ -214,7 +216,8 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                     instructors,
                     course.TotalLessons,
                     course.CompletedLessons,
-                    course.ProgressPercent);
+                    course.ProgressPercent,
+                    course.NeedsAccessKey);
             })
         ];
 
