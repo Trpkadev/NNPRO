@@ -53,7 +53,6 @@
   },
   "auth": {
     "loginTitle": "Sign in to your account",
-    "tooManyRequests": "Too many login attempts. Please wait a moment and try again.",
     "loginSubtitle": "Enter your credentials to access your courses",
     "registerTitle": "Create a new account",
     "registerSubtitle": "Sign up and start learning today",
