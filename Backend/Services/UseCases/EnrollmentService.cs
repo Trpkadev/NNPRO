@@ -78,6 +78,13 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
             }
 
             var hashResult = await hasher.VerifyAsync(request.AccessKey, state.AccessKey, ct);
+
+            if (hashResult == HashCheckResult.Failed)
+            {
+                logger.InvalidCourseAccessKey(currentUser.Id, state.Id);
+                throw ServiceException.Forbidden(Resources.ErrorCourseAccessKeyInvalid);
+            }
+
             string? rehashedKey = hashResult == HashCheckResult.SuccessRehashNeeded ? await hasher.HashAsync(request.AccessKey, ct) : null;
 
             await using var transaction = await db.Database.BeginTransactionAsync(ct);

@@ -19,5 +19,5 @@ public sealed record FileStorageOptions {
     public long MaxUserStorageBytes { get; init; } = 256L * 1024 * 1024; // 256 MiB per user
 
     [Range(1, long.MaxValue)]
-    public long MaxTotalStorageBytes { get; init; } = 1L * 1024 * 1024 * 1024; // 10 GiB total
+    public long MaxTotalStorageBytes { get; init; } = 1L * 1024 * 1024 * 1024; // 1 GiB total
 }
