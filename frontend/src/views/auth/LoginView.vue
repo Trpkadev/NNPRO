@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAxiosError } from 'axios'
 const { t, locale } = useI18n()
 const router = useRouter()
 const route = useRoute()
@@ -6,9 +7,18 @@ const toast = useToast()
 
 const loginMutation = useLoginMutation()
 const submitError = ref<unknown>(null)
-const serverError = computed(() =>
-  submitError.value ? getApiErrorMessage(submitError.value, t('auth.loginError')) : null,
-)
+
+const serverError = computed(() => {
+  const error = submitError.value
+
+  if (!error) return null
+
+  if (isAxiosError(error) && error.response?.status === 429) {
+    return t('auth.tooManyRequests')
+  }
+
+  return getApiErrorMessage(error, t('auth.loginError'))
+})
 
 const { handleSubmit, errors, defineField, validateField } = useForm({
   validationSchema: {
