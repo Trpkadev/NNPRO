@@ -131,6 +131,12 @@
   <data name="TooManyLoginAttemptsDetail" xml:space="preserve">
     <value>Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to prosím znovu později.</value>
   </data>
+  <data name="GlobalFileStorageQuotaExceeded" xml:space="preserve">
+    <value>Byla překročena celková kvóta úložiště souborů.</value>
+  </data>
+  <data name="UserFileStorageQuotaExceeded" xml:space="preserve">
+    <value>Byla překročena uživatelská kvóta úložiště souborů.</value>
+  </data>
   <data name="TooManyRequestsMessage" xml:space="preserve">
     <value>Příliš mnoho požadavků. Zkuste to prosím znovu později.</value>
   </data>

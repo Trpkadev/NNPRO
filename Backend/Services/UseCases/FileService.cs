@@ -65,6 +65,17 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         {
             long actualSizeBytes = await WriteWithLimitAsync(content, headerBuffer.AsMemory(0, headerBytesRead), fullPath, options.MaxFileSizeBytes, ct);
 
+            long totalUsedBytes = await db.StoredFiles.SumAsync(f => f.SizeBytes, ct);
+            if (totalUsedBytes + actualSizeBytes > options.MaxTotalStorageBytes)
+                throw ServiceException.InsufficientStorage("Global file storage quota exceeded.");
+
+            long userUsedBytes = await db.StoredFiles
+                .Where(f => f.OwnerId == currentUser.Id)
+                .SumAsync(f => f.SizeBytes, ct);
+
+            if (userUsedBytes + actualSizeBytes > options.MaxUserStorageBytes)
+                throw ServiceException.InsufficientStorage("User file storage quota exceeded.");
+
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             bool userExists = await db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {currentUser.Id} FOR UPDATE")
                 .AsNoTracking()

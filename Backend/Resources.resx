@@ -200,6 +200,12 @@
   <data name="TooManyLoginAttemptsDetail" xml:space="preserve">
     <value>Too many failed login attempts. Please try again later.</value>
   </data>
+  <data name="GlobalFileStorageQuotaExceeded" xml:space="preserve">
+    <value>Global file storage quota exceeded.</value>
+  </data>
+  <data name="UserFileStorageQuotaExceeded" xml:space="preserve">
+    <value>User file storage quota exceeded.</value>
+  </data>
   <data name="ErrorCannotDeleteUserWhoOwnsFile" xml:space="preserve">
     <value>Cannot delete a user who still owns uploaded files.</value>
   </data>
