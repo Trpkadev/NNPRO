@@ -15,9 +15,14 @@ const completedLessonsTotal = computed(() =>
 )
 
 const enrollDialogVisible = ref(false)
-const enrollTargetCourse = ref<{ id: number; title: string } | null>(null)
 
-function openEnrollDialog(course: { id: number; title: string }) {
+const enrollTargetCourse = ref<{
+  id: number
+  title: string
+  needsAccessKey: boolean
+} | null>(null)
+
+function openEnrollDialog(course: { id: number; title: string; needsAccessKey: boolean }) {
   enrollTargetCourse.value = course
   enrollDialogVisible.value = true
 }
@@ -95,6 +100,7 @@ function openEnrollDialog(course: { id: number; title: string }) {
       v-model:visible="enrollDialogVisible"
       :course-id="enrollTargetCourse?.id ?? null"
       :course-title="enrollTargetCourse?.title"
+      :needs-access-key="enrollTargetCourse?.needsAccessKey ?? false"
       @enrolled="(id) => router.push({ name: 'course-detail', params: { id } })"
     />
   </div>

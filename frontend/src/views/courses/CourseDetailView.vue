@@ -186,6 +186,7 @@ function handleUnenroll() {
         v-model:visible="enrollDialogVisible"
         :course-id="course.id"
         :course-title="course.title"
+        :needs-access-key="null"
       />
     </template>
 

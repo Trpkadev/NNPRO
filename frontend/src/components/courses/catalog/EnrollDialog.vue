@@ -4,6 +4,7 @@ const visible = defineModel<boolean>('visible', { default: false })
 const props = defineProps<{
   courseId: number | null
   courseTitle?: string
+  needsAccessKey: boolean | null
 }>()
 
 const emit = defineEmits<{
@@ -25,13 +26,21 @@ watch(visible, (isOpen) => {
 })
 
 async function handleEnroll() {
-  if (!props.courseId) return
+  if (!props.courseId || enrollMutation.isPending.value) return
+
   errorMessage.value = null
+
+  const key = accessKey.value.trim()
+
+  if (props.needsAccessKey === true && !key) {
+    errorMessage.value = t('courses.accessKeyRequired')
+    return
+  }
 
   try {
     await enrollMutation.mutateAsync({
       courseId: props.courseId,
-      accessKey: accessKey.value.trim() || null,
+      accessKey: props.needsAccessKey ? key : null,
     })
 
     toast.add({
@@ -76,14 +85,20 @@ async function handleEnroll() {
 
     <form class="space-y-4" @submit.prevent="handleEnroll">
       <p class="text-sm text-surface-600 dark:text-surface-400">
-        {{ t('courses.enrollDialogDesc') }}
+        {{
+          needsAccessKey === true
+            ? t('courses.enrollDialogDescLocked')
+            : needsAccessKey === false
+              ? t('courses.enrollDialogDescPublic')
+              : t('courses.enrollDialogDesc')
+        }}
       </p>
 
       <Message v-if="errorMessage" severity="error" :closable="false">
         {{ errorMessage }}
       </Message>
 
-      <div class="space-y-1.5">
+      <div v-if="needsAccessKey !== false" class="space-y-1.5">
         <label for="enroll-access-key" class="block text-sm font-medium">
           {{ t('courses.accessKeyLabel') }}
         </label>
@@ -112,6 +127,7 @@ async function handleEnroll() {
           :label="t('courses.enrollBtn')"
           icon="oi oi-check"
           :loading="enrollMutation.isPending.value"
+          :disabled="enrollMutation.isPending.value || (needsAccessKey === true && !accessKey.trim())"
         />
       </div>
     </form>

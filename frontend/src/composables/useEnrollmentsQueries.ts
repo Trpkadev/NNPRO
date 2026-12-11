@@ -45,6 +45,7 @@ export function useUnenrollCourseMutation() {
     mutationFn: (courseId: number) => enrollmentsService.unenroll(courseId),
     onSuccess: (_data, courseId) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.enrollments.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.thumbnails() })
       queryClient.invalidateQueries({ queryKey: queryKeys.courses.detail(courseId) })
       queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
     },

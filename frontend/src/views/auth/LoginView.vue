@@ -6,6 +6,7 @@ const toast = useToast()
 
 const loginMutation = useLoginMutation()
 const submitError = ref<unknown>(null)
+
 const serverError = computed(() =>
   submitError.value ? getApiErrorMessage(submitError.value, t('auth.loginError')) : null,
 )

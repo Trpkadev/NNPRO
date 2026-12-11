@@ -4,7 +4,7 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  requestEnroll: [course: { id: number; title: string }]
+  requestEnroll: [course: { id: number; title: string; needsAccessKey: boolean }]
 }>()
 
 const { t } = useI18n()
@@ -169,6 +169,16 @@ function clearFilters() {
               />
             </div>
 
+            <div class="flex items-center gap-2">
+              <Tag
+                :value="
+                  course.needsAccessKey ? t('courses.requiresAccessKey') : t('courses.publicCourse')
+                "
+                :severity="course.needsAccessKey ? 'warn' : 'secondary'"
+                class="text-xs"
+              />
+            </div>
+
             <p class="text-sm text-surface-600 dark:text-surface-400 line-clamp-3">
               {{ course.shortDescription }}
             </p>
@@ -192,7 +202,13 @@ function clearFilters() {
               icon="oi oi-plus"
               size="small"
               class="flex-1"
-              @click="emit('requestEnroll', { id: course.id, title: course.title })"
+              @click="
+                emit('requestEnroll', {
+                  id: course.id,
+                  title: course.title,
+                  needsAccessKey: course.needsAccessKey,
+                })
+              "
             />
           </div>
         </div>
