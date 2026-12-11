@@ -36,4 +36,4 @@ public record CourseThumbnailResponseDto(
     uint TotalLessons,
     uint CompletedLessons,
     decimal ProgressPercent,
-    bool NeedsAccesKey);
+    bool NeedsAccessKey);

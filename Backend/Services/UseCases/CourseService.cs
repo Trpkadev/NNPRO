@@ -305,11 +305,12 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
     public async Task UpdateAsync(uint id, CourseUpdateRequestDto requestDto, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageAsync(id, ct);
+        string? accessKey = requestDto.AccessKey is not null ? await hasher.HashAsync(requestDto.AccessKey, ct) : null;
         await db.Courses.Where(c => c.Id == id)
-            .ExecuteUpdateAsync(setters => setters
+            .ExecuteUpdateAsync((setters) => setters
                     .SetProperty(c => c.Title, requestDto.Title)
                     .SetProperty(c => c.Description, requestDto.Description)
-                    .SetProperty(c => c.AccessKey, requestDto.AccessKey),
+                    .SetProperty(c => c.AccessKey, accessKey),
                 ct);
 
         logger.CourseUpdated(currentUser.Id, id);
