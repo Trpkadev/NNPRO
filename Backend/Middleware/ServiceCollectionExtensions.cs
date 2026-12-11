@@ -43,15 +43,21 @@ public static class ServiceCollectionExtensions {
             services.AddValidatedOptions<CorsSettings>();
 
             services.Configure<RouteOptions>(options => options.ConstraintMap.Add("uint", typeof(UintRouteConstraint)));
-            (string Ip, byte Prefix)[] knownIPs = [("10.0.0.0", 8), ("172.16.0.0", 12), ("192.168.0.0", 16)];
+
+            // Trust Docker bridge subnets by default so Caddy's dynamic container IP is accepted
+            // for X-Forwarded-For / X-Forwarded-Proto, while excluding 10.0.0.0/8 unless explicitly configured.
+            // Can be narrowed down to the exact Docker network CIDR via ForwardedHeaders:KnownNetworks.
+            string[] configuredNetworks = configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? ["172.16.0.0/12", "192.168.0.0/16"];
 
             services.Configure<ForwardedHeadersOptions>(options => {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
                 options.ForwardLimit = 1;
                 options.KnownProxies.Clear();
                 options.KnownIPNetworks.Clear();
-                foreach ((string ip, byte prefix) in knownIPs)
-                    options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse(ip), prefix));
+
+                foreach (string cidr in configuredNetworks)
+                    if (IPNetwork.TryParse(cidr, out var network))
+                        options.KnownIPNetworks.Add(network);
 
                 foreach (string proxyIp in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
                     if (IPAddress.TryParse(proxyIp, out var ip))
@@ -187,35 +193,36 @@ public static class ServiceCollectionExtensions {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
                 options.OnRejected = (context, _) => {
                     if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-                        context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+                        context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
 
-                    return ValueTask.CompletedTask;
+                    throw new TooManyRequestsException(Resources.TooManyRequestsMessage);
                 };
 
-                options.AddPolicy("PublicGetPolicy", context => {
-                    string? identity = context.User.FindFirstValue("sub") ?? context.Connection.RemoteIpAddress?.ToString();
-                    if (string.IsNullOrEmpty(identity))
-                        return RateLimitPartition.GetNoLimiter("unknown");
+                options.AddPolicy("PublicGetPolicy",
+                    context => {
+                        string? identity = context.User.FindFirstValue("sub") ?? context.Connection.RemoteIpAddress?.ToString();
+                        if (string.IsNullOrEmpty(identity))
+                            return RateLimitPartition.GetNoLimiter("unknown");
 
-                    bool isRead = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
-                    return RateLimitPartition.GetFixedWindowLimiter($"{(isRead ? "read" : "write")}:{identity}",
-                        _ => new FixedWindowRateLimiterOptions {
-                            PermitLimit = isRead ? 100 : 30,
-                            Window = TimeSpan.FromMinutes(1)
-                        });
-                });
+                        bool isRead = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
+                        return RateLimitPartition.GetFixedWindowLimiter($"{(isRead ? "read" : "write")}:{identity}",
+                            _ => new FixedWindowRateLimiterOptions {
+                                PermitLimit = isRead ? 100 : 30,
+                                Window = TimeSpan.FromMinutes(1)
+                            });
+                    });
 
-                options.AddPolicy("AuthPolicy", context => {
-                    string? ip = context.Connection.RemoteIpAddress?.ToString();
-                    if (string.IsNullOrEmpty(ip))
-                        return RateLimitPartition.GetNoLimiter("unknown");
+                options.AddPolicy("AuthPolicy",
+                    context => {
+                        string ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-                    return RateLimitPartition.GetFixedWindowLimiter(ip,
-                        _ => new FixedWindowRateLimiterOptions {
-                            PermitLimit = 10,
-                            Window = TimeSpan.FromMinutes(1)
-                        });
-                });
+                        return RateLimitPartition.GetFixedWindowLimiter(ip,
+                            _ => new FixedWindowRateLimiterOptions {
+                                PermitLimit = 10,
+                                Window = TimeSpan.FromMinutes(1),
+                                QueueLimit = 0
+                            });
+                    });
             });
 
             return services;
@@ -285,6 +292,7 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<IAdminService, AdminService>();
             services.AddScoped<IAdminSessionService, AdminSessionService>();
             services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+            services.AddScoped<ILoginThrottleService, LoginThrottleService>();
 
             services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();

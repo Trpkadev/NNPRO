@@ -1,4 +1,5 @@
 using Backend.Data;
+using Backend.Exceptions;
 using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IPasswordHasher passwordHasher, IRefreshTokenService refreshTokenService) : IAuthService {
+public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IPasswordHasher passwordHasher, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle) : IAuthService {
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
     {
         bool userExists = await db.Users.AsNoTracking()
@@ -60,6 +61,12 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
             return null;
         }
 
+        if (await loginThrottle.IsBlockedAsync(request.Username, request.Email, clientIp, ct))
+        {
+            logger.LoginFailed(clientIp);
+            throw new TooManyRequestsException(Resources.TooManyLoginAttemptsDetail);
+        }
+
         var userQuery = db.Users.AsNoTracking();
         userQuery = hasUsername && hasEmail
             ? userQuery.Where(candidate => candidate.Username == request.Username && candidate.Email == request.Email)
@@ -73,9 +80,12 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
         var passwordValid = await passwordHasher.VerifyAsync(request.Password, passwordHash, ct);
         if (user is null || passwordValid == PasswordCheckResult.Failed)
         {
+            await loginThrottle.RecordFailureAsync(request.Username, request.Email, user?.Id, clientIp, ct);
             logger.LoginFailed(clientIp);
             return null;
         }
+
+        await loginThrottle.ResetAccountAsync(user.Username, user.Email, user.Id, ct);
 
         string? rehashedPassword = passwordValid == PasswordCheckResult.SuccessRehashNeeded ? await passwordHasher.HashAsync(request.Password, ct) : null;
 

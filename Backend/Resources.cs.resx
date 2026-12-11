@@ -125,6 +125,15 @@
   <data name="ErrorAccessTokenRevoked" xml:space="preserve">
     <value>Přístupový token byl zneplatněn.</value>
   </data>
+  <data name="TooManyRequestsTitle" xml:space="preserve">
+    <value>Příliš mnoho požadavků</value>
+  </data>
+  <data name="TooManyLoginAttemptsDetail" xml:space="preserve">
+    <value>Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to prosím znovu později.</value>
+  </data>
+  <data name="TooManyRequestsMessage" xml:space="preserve">
+    <value>Příliš mnoho požadavků. Zkuste to prosím znovu později.</value>
+  </data>
   <data name="ErrorActiveAttempt" xml:space="preserve">
     <value>Pro tento kvíz již máte rozpracovaný pokus.</value>
   </data>

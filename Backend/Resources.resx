@@ -191,6 +191,15 @@
   <data name="ErrorBadRequestTitle" xml:space="preserve">
     <value>Invalid request data</value>
   </data>
+  <data name="TooManyRequestsTitle" xml:space="preserve">
+    <value>Too Many Requests</value>
+  </data>
+  <data name="TooManyRequestsMessage" xml:space="preserve">
+    <value>Too many requests. Please try again later.</value>
+  </data>
+  <data name="TooManyLoginAttemptsDetail" xml:space="preserve">
+    <value>Too many failed login attempts. Please try again later.</value>
+  </data>
   <data name="ErrorCannotDeleteUserWhoOwnsFile" xml:space="preserve">
     <value>Cannot delete a user who still owns uploaded files.</value>
   </data>
