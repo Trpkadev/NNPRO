@@ -152,6 +152,12 @@
   <data name="ErrorAnswerOptionDoesNotBelongToQuestion" xml:space="preserve">
     <value>Možnost odpovědi nepatří k dané otázce.</value>
   </data>
+  <data name="TooManyFiltersError" xml:space="preserve">
+    <value>Bylo zadáno příliš mnoho filtrů. Maximální povolený počet je {0}.</value>
+  </data>
+  <data name="FilterLengthExceededError" xml:space="preserve">
+    <value>Název nebo hodnota filtru je příliš dlouhá (maximálně {0} znaků pro klíč a {1} znaků pro hodnotu).</value>
+  </data>
   <data name="ErrorAnswerOptionImageDeleted" xml:space="preserve">
     <value>Obrázek možnosti odpovědi byl odstraněn.</value>
   </data>

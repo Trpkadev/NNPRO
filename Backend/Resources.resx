@@ -197,6 +197,12 @@
   <data name="TooManyRequestsMessage" xml:space="preserve">
     <value>Too many requests. Please try again later.</value>
   </data>
+  <data name="TooManyFiltersError" xml:space="preserve">
+    <value>Too many filters specified. Maximum allowed is {0}.</value>
+  </data>
+  <data name="FilterLengthExceededError" xml:space="preserve">
+    <value>Filter key or value is too long (maximum {0} characters for key and {1} for value).</value>
+  </data>
   <data name="TooManyLoginAttemptsDetail" xml:space="preserve">
     <value>Too many failed login attempts. Please try again later.</value>
   </data>
