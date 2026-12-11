@@ -6,6 +6,9 @@ namespace Backend.Extensions;
 
 [ProviderAlias("ELearning")]
 public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalScope, IAsyncDisposable {
+    private const int LogRetentionDays = 14;
+    private const long MaxDailyFileSizeBytes = 50L * 1024 * 1024; // 50 MB per day per replica
+
     private readonly Channel<(DateOnly Date, string Line)> _channel;
     private readonly string _logDirectory;
     private readonly ConcurrentDictionary<string, Logger> _loggers = new(StringComparer.Ordinal);
@@ -66,8 +69,10 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
     {
         DateOnly currentDate = default;
         StreamWriter? writer = null;
+        long currentFileBytes = 0;
         bool fileWriteFailed = false;
         bool consoleWriteFailed = false;
+        bool sizeLimitWarned = false;
 
         try
         {
@@ -92,13 +97,37 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                             await SafeDisposeAsync(writer);
 
                             Directory.CreateDirectory(_logDirectory);
+                            CleanupOldLogs();
+
                             string path = Path.Combine(_logDirectory, $"{entry.Date:yyyyMMdd}-{_replicaId}.log");
                             FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, true);
+                            currentFileBytes = stream.Length;
                             writer = new StreamWriter(stream, Encoding.UTF8);
                             currentDate = entry.Date;
+                            sizeLimitWarned = false;
+                        }
+
+                        int entryBytes = Encoding.UTF8.GetByteCount(entry.Line) + Environment.NewLine.Length;
+                        if (currentFileBytes + entryBytes > MaxDailyFileSizeBytes)
+                        {
+                            if (!sizeLimitWarned)
+                            {
+                                sizeLimitWarned = true;
+                                try
+                                {
+                                    await Console.Error.WriteLineAsync($"[WRN] Daily log file size limit ({MaxDailyFileSizeBytes} bytes) reached in '{_logDirectory}'.");
+                                }
+                                catch (Exception consoleEx) when (consoleEx is IOException or ObjectDisposedException)
+                                {
+                                    // stderr not available
+                                }
+                            }
+
+                            continue;
                         }
 
                         await writer.WriteLineAsync(entry.Line);
+                        currentFileBytes += entryBytes;
                         fileWriteFailed = false;
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -136,6 +165,30 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         finally
         {
             await SafeDisposeAsync(writer);
+        }
+    }
+
+    private void CleanupOldLogs()
+    {
+        try
+        {
+            var cutoffUtc = DateTime.UtcNow.AddDays(-LogRetentionDays);
+            foreach (string filePath in Directory.EnumerateFiles(_logDirectory, "*.log"))
+            {
+                try
+                {
+                    if (File.GetLastWriteTimeUtc(filePath) < cutoffUtc)
+                        File.Delete(filePath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Ignore files currently in use by another replica or transient I/O errors
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Skip retention cleanup for this cycle if directory enumeration fails
         }
     }
 
