@@ -307,7 +307,7 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         await courseAuthorization.EnsureCanManageAsync(id, ct);
         string? accessKey = requestDto.AccessKey is not null ? await hasher.HashAsync(requestDto.AccessKey, ct) : null;
         await db.Courses.Where(c => c.Id == id)
-            .ExecuteUpdateAsync((setters) => setters
+            .ExecuteUpdateAsync(setters => setters
                     .SetProperty(c => c.Title, requestDto.Title)
                     .SetProperty(c => c.Description, requestDto.Description)
                     .SetProperty(c => c.AccessKey, accessKey),

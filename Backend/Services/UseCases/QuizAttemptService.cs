@@ -134,6 +134,11 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
             : [];
 
         bool isOwner = attempt.AttempterId == currentUser.Id;
+        if (isOwner)
+            await courseAuthorization.EnsureCanAccessAsync(attempt.CourseId, ct);
+        else
+            await courseAuthorization.EnsureCanManageAsync(attempt.CourseId, ct);
+
         bool canRevealAnswerKeys = isSubmitted && (!isOwner || answersByQuestionId.Count > 0);
 
         var answerIdsByQuestionId = canRevealAnswerKeys
@@ -440,7 +445,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
 
     private void AddAttemptAnswers(uint attemptId, IEnumerable<Question> questions, QuizSubmissionScore score)
     {
-        foreach (var questionId in questions.Select(q => q.Id))
+        foreach (uint questionId in questions.Select(q => q.Id))
         {
             var answer = score.Answers[questionId];
             db.AttempterAnswers.Add(new AttempterAnswer {

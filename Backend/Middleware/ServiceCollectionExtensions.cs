@@ -28,7 +28,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using IPNetwork = System.Net.IPNetwork;
+using IPNetwork=System.Net.IPNetwork;
 
 namespace Backend.Middleware;
 
@@ -193,10 +193,8 @@ public static class ServiceCollectionExtensions {
             services.AddRateLimiter(options => {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
                 options.OnRejected = (context, _) => {
-                    if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-                        context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-
-                    throw new TooManyRequestsException(Resources.TooManyRequestsMessage);
+                    TimeSpan? retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var value) ? value : null;
+                    throw new TooManyRequestsException(Resources.TooManyRequestsMessage, retryAfter);
                 };
 
                 options.AddPolicy("PublicGetPolicy",

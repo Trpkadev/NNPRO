@@ -79,19 +79,26 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
 
             var hashResult = await hasher.VerifyAsync(request.AccessKey, state.AccessKey, ct);
 
-            if (hashResult == HashCheckResult.Failed)
+            switch (hashResult)
             {
-                logger.InvalidCourseAccessKey(currentUser.Id, state.Id);
-                throw ServiceException.Forbidden(Resources.ErrorCourseAccessKeyInvalid);
+                case HashCheckResult.Failed:
+                    logger.InvalidCourseAccessKey(currentUser.Id, state.Id);
+                    throw ServiceException.Forbidden(Resources.ErrorCourseAccessKeyInvalid);
+
+                case HashCheckResult.SuccessRehashNeeded:
+                    string rehashedKey = await hasher.HashAsync(request.AccessKey, ct);
+                    await db.Courses.Where(c => c.Id == request.CourseId)
+                        .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.AccessKey, rehashedKey), ct);
+                    break;
+
+                case HashCheckResult.Success:
+                    break;
+
+                default:
+                    throw ServiceException.BadRequest(Resources.ErrorHashResultTypeInvalid);
             }
 
-            string? rehashedKey = hashResult == HashCheckResult.SuccessRehashNeeded ? await hasher.HashAsync(request.AccessKey, ct) : null;
-
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            if (rehashedKey is not null)
-                await db.Courses.Where(c => c.Id == request.CourseId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.AccessKey, rehashedKey), ct);
-
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }

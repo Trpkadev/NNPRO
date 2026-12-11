@@ -125,21 +125,6 @@
   <data name="ErrorAccessTokenRevoked" xml:space="preserve">
     <value>Přístupový token byl zneplatněn.</value>
   </data>
-  <data name="TooManyRequestsTitle" xml:space="preserve">
-    <value>Příliš mnoho požadavků</value>
-  </data>
-  <data name="TooManyLoginAttemptsDetail" xml:space="preserve">
-    <value>Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to prosím znovu později.</value>
-  </data>
-  <data name="GlobalFileStorageQuotaExceeded" xml:space="preserve">
-    <value>Byla překročena celková kvóta úložiště souborů.</value>
-  </data>
-  <data name="UserFileStorageQuotaExceeded" xml:space="preserve">
-    <value>Byla překročena uživatelská kvóta úložiště souborů.</value>
-  </data>
-  <data name="TooManyRequestsMessage" xml:space="preserve">
-    <value>Příliš mnoho požadavků. Zkuste to prosím znovu později.</value>
-  </data>
   <data name="ErrorActiveAttempt" xml:space="preserve">
     <value>Pro tento kvíz již máte rozpracovaný pokus.</value>
   </data>
@@ -151,12 +136,6 @@
   </data>
   <data name="ErrorAnswerOptionDoesNotBelongToQuestion" xml:space="preserve">
     <value>Možnost odpovědi nepatří k dané otázce.</value>
-  </data>
-  <data name="TooManyFiltersError" xml:space="preserve">
-    <value>Bylo zadáno příliš mnoho filtrů. Maximální povolený počet je {0}.</value>
-  </data>
-  <data name="FilterLengthExceededError" xml:space="preserve">
-    <value>Název nebo hodnota filtru je příliš dlouhá (maximálně {0} znaků pro klíč a {1} znaků pro hodnotu).</value>
   </data>
   <data name="ErrorAnswerOptionImageDeleted" xml:space="preserve">
     <value>Obrázek možnosti odpovědi byl odstraněn.</value>
@@ -244,6 +223,9 @@
   </data>
   <data name="ErrorEnrollmentNotFound" xml:space="preserve">
     <value>Zápis do kurzu nebyl nalezen.</value>
+  </data>
+  <data name="ErrorHashResultTypeInvalid" xml:space="preserve">
+    <value>Typ výsledku hashování je neplatný.</value>
   </data>
   <data name="ErrorHttpContextUnavailable" xml:space="preserve">
     <value>HTTP kontext není dostupný.</value>
@@ -416,8 +398,14 @@
   <data name="FilterJsonValuesMustBeStrings" xml:space="preserve">
     <value>Hodnoty ve filtru ve formátu JSON musí být řetězce.</value>
   </data>
+  <data name="FilterLengthExceededError" xml:space="preserve">
+    <value>Název nebo hodnota filtru je příliš dlouhá (maximálně {0} znaků pro klíč a {1} znaků pro hodnotu).</value>
+  </data>
   <data name="FiltersMustBeJsonObjectOrKeyValuePairs" xml:space="preserve">
     <value>Filtry musí být platný objekt JSON nebo seznam dvojic klíč=hodnota oddělených čárkami.</value>
+  </data>
+  <data name="GlobalFileStorageQuotaExceeded" xml:space="preserve">
+    <value>Byla překročena celková kvóta úložiště souborů.</value>
   </data>
   <data name="ModelBindingFieldInvalidValue" xml:space="preserve">
     <value>Hodnota '{0}' není platná pro pole {1}.</value>
@@ -460,6 +448,21 @@
   </data>
   <data name="OpenApiTitle" xml:space="preserve">
     <value>E-learning systém API</value>
+  </data>
+  <data name="TooManyFiltersError" xml:space="preserve">
+    <value>Bylo zadáno příliš mnoho filtrů. Maximální povolený počet je {0}.</value>
+  </data>
+  <data name="TooManyLoginAttemptsDetail" xml:space="preserve">
+    <value>Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to prosím znovu později.</value>
+  </data>
+  <data name="TooManyRequestsMessage" xml:space="preserve">
+    <value>Příliš mnoho požadavků. Zkuste to prosím znovu později.</value>
+  </data>
+  <data name="TooManyRequestsTitle" xml:space="preserve">
+    <value>Příliš mnoho požadavků</value>
+  </data>
+  <data name="UserFileStorageQuotaExceeded" xml:space="preserve">
+    <value>Byla překročena uživatelská kvóta úložiště souborů.</value>
   </data>
   <data name="ValidationCompare" xml:space="preserve">
     <value>Pole {0} a {1} se neshodují.</value>

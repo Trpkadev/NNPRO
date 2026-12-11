@@ -7,6 +7,8 @@ public interface ILoginThrottleService {
 
     public Task<bool> IsBlockedAsync(string? username, string? email, string? clientIp, CancellationToken ct);
 
+    Task<bool> IsUserBlockedAsync(uint userId, CancellationToken ct);
+
     public Task RecordFailureAsync(string? username, string? email, uint? userId, string? clientIp, CancellationToken ct);
 
     public Task ResetAccountAsync(string username, string email, uint userId, CancellationToken ct);

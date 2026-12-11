@@ -43,13 +43,13 @@ public sealed class Logger(string categoryName, string replicaId, ELearningLogge
 
         if (exception is not null)
             builder.Append(" | Exception: ").Append(Sanitize(exception.ToString()));
-        
+
         string formattedLine = builder.ToString();
         provider.EnqueueFileLog(DateOnly.FromDateTime(nowUtc.UtcDateTime), formattedLine);
     }
-    
+
     private static string Sanitize(string value) => value.ReplaceLineEndings("\\n");
-    
+
     private void AppendScopes(StringBuilder builder)
     {
         bool hasScope = false;

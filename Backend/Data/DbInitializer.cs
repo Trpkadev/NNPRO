@@ -18,7 +18,7 @@ public static class DbInitializer {
         }, ct);
     }
 
-    private async static Task SeedUsersAsync(IDbContextFactory<AppDbContext> dbContextFactory,IHasher hasher, CancellationToken ct)
+    private async static Task SeedUsersAsync(IDbContextFactory<AppDbContext> dbContextFactory, IHasher hasher, CancellationToken ct)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
 

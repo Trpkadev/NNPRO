@@ -16,6 +16,8 @@ public sealed class LoginThrottleService(IDistributedCache cache) : ILoginThrott
         return !string.IsNullOrWhiteSpace(clientIp) && await GetCountAsync(GetIpKey(clientIp), ct) >= ILoginThrottleService.MaxIpFailures;
     }
 
+    public async Task<bool> IsUserBlockedAsync(uint userId, CancellationToken ct) => await GetCountAsync(GetUserIdKey(userId), ct) >= ILoginThrottleService.MaxAccountFailures;
+
     public async Task RecordFailureAsync(string? username, string? email, uint? userId, string? clientIp, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(username))

@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IHasher hasher, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle) : IAuthService {
+public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle, ILogger<AuthService> logger) : IAuthService {
     private const int MaxActiveSessionsPerUser = 10;
 
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
@@ -77,6 +77,11 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IH
                 : userQuery.Where(candidate => candidate.Email == request.Email);
 
         var user = await userQuery.FirstOrDefaultAsync(ct);
+        if (user is not null && await loginThrottle.IsUserBlockedAsync(user.Id, ct))
+        {
+            logger.LoginFailed(clientIp);
+            throw new TooManyRequestsException(Resources.TooManyLoginAttemptsDetail);
+        }
 
         string passwordHash = user?.PasswordHash ?? hasher.HashForTimingEqualization();
         var passwordValid = await hasher.VerifyAsync(request.Password, passwordHash, ct);
@@ -98,7 +103,7 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IH
             await db.Users.Where(u => u.Id == user.Id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.PasswordHash, rehashedPassword), ct);
 
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = timeProvider.GetUtcNow();
         var oldestExcessFamilyIds = await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAtUtc == null && t.ExpiresAtUtc > nowUtc)
             .OrderByDescending(t => t.CreatedAtUtc)
             .Skip(MaxActiveSessionsPerUser - 1)
@@ -108,7 +113,7 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IH
         if (oldestExcessFamilyIds.Count > 0)
             await db.RefreshTokens.Where(t => oldestExcessFamilyIds.Contains(t.TokenFamilyId) && t.RevokedAtUtc == null)
                 .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(t => t.RevokedAtUtc, nowUtc),
+                        .SetProperty(t => t.RevokedAtUtc, nowUtc.UtcDateTime),
                     ct);
 
         db.RefreshTokens.Add(refreshToken);
