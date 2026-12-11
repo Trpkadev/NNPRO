@@ -4,7 +4,7 @@ const visible = defineModel<boolean>('visible', { default: false })
 const props = defineProps<{
   courseId: number | null
   courseTitle?: string
-  needsAccessKey?: boolean
+  needsAccessKey: boolean | null
 }>()
 
 const emit = defineEmits<{
@@ -32,7 +32,7 @@ async function handleEnroll() {
 
   const key = accessKey.value.trim()
 
-  if (props.needsAccessKey && !key) {
+  if (props.needsAccessKey === true && !key) {
     errorMessage.value = t('courses.accessKeyRequired')
     return
   }
@@ -86,7 +86,11 @@ async function handleEnroll() {
     <form class="space-y-4" @submit.prevent="handleEnroll">
       <p class="text-sm text-surface-600 dark:text-surface-400">
         {{
-          needsAccessKey ? t('courses.enrollDialogDescLocked') : t('courses.enrollDialogDescPublic')
+          needsAccessKey === true
+            ? t('courses.enrollDialogDescLocked')
+            : needsAccessKey === false
+              ? t('courses.enrollDialogDescPublic')
+              : t('courses.enrollDialogDesc')
         }}
       </p>
 
@@ -123,7 +127,7 @@ async function handleEnroll() {
           :label="t('courses.enrollBtn')"
           icon="oi oi-check"
           :loading="enrollMutation.isPending.value"
-          :disabled="enrollMutation.isPending.value || (needsAccessKey && !accessKey.trim())"
+          :disabled="enrollMutation.isPending.value || (needsAccessKey === true && !accessKey.trim())"
         />
       </div>
     </form>

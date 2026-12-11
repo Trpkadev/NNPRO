@@ -50,10 +50,12 @@ declare global {
   const defineComponent: typeof import('vue').defineComponent
   const defineRule: typeof import('vee-validate').defineRule
   const defineStore: typeof import('pinia').defineStore
+  const downloadAndSaveFile: typeof import('./services/files.service').downloadAndSaveFile
   const eagerComputed: typeof import('@vueuse/core').eagerComputed
   const effectScope: typeof import('vue').effectScope
   const enrollmentsService: typeof import('./services/enrollments.service').enrollmentsService
   const extendRef: typeof import('@vueuse/core').extendRef
+  const filesService: typeof import('./services/files.service').filesService
   const formatBytes: typeof import('./utils/formatters').formatBytes
   const formatDateTime: typeof import('./utils/formatters').formatDateTime
   const getActivePinia: typeof import('pinia').getActivePinia
@@ -226,7 +228,7 @@ declare global {
   const useDeleteQuestionMutation: typeof import('./composables/useQuestionsQueries').useDeleteQuestionMutation
   const useDeleteQuizMutation: typeof import('./composables/useQuizzesQueries').useDeleteQuizMutation
   const useDeleteSectionMutation: typeof import('./composables/useSectionsQueries').useDeleteSectionMutation
-  const useDeleteUserMutation: typeof import('./composables/useUsersQueries').useDeleteUserMutation
+  const useDeleteUserMutation: typeof import('./composables/useAdminQueries').useDeleteUserMutation
   const useDeviceMotion: typeof import('@vueuse/core').useDeviceMotion
   const useDeviceOrientation: typeof import('@vueuse/core').useDeviceOrientation
   const useDevicePixelRatio: typeof import('@vueuse/core').useDevicePixelRatio
@@ -405,7 +407,7 @@ declare global {
   const useUpdateQuestionMutation: typeof import('./composables/useQuestionsQueries').useUpdateQuestionMutation
   const useUpdateQuizMutation: typeof import('./composables/useQuizzesQueries').useUpdateQuizMutation
   const useUpdateSectionMutation: typeof import('./composables/useSectionsQueries').useUpdateSectionMutation
-  const useUpdateUserMutation: typeof import('./composables/useUsersQueries').useUpdateUserMutation
+  const useUpdateUserMutation: typeof import('./composables/useAdminQueries').useUpdateUserMutation
   const useUpdateUserRoleMutation: typeof import('./composables/useAdminQueries').useUpdateUserRoleMutation
   const useUrlSearchParams: typeof import('@vueuse/core').useUrlSearchParams
   const useUserMedia: typeof import('@vueuse/core').useUserMedia
@@ -452,7 +454,7 @@ declare global {
   export type { SupportedLocale } from './i18n/index'
   import('./i18n/index')
   // @ts-ignore
-  export type { PaginationMetadata, SortingMetadata, FilterMetadata, ServerMetadata, Metadata, ApiWrapper, ProblemDetails, QueryParameters, CourseThumbnailQueryParameters, LoginRequestDto, RegisterRequestDto, AuthResponseDto, AuthUserDto, UserRole, UserResponseDto, UpdateUserRequestDto, UpdateUserRoleRequestDto, AdminUserDetailsDto, AdminSessionResponseDto, UserCourseResponseDto, UserLessonProgressResponseDto, CourseCreateRequestDto, CourseUpdateRequestDto, CourseUpdateInstructorsRequestDto, CourseResponseDto, CourseDetailResponseDto, CourseThumbnailResponseDto, CourseInstructorResponseDto, EnrollmentRequestDto, ForceEnrollmentRequestDto, CreateSectionRequestDto, UpdateSectionRequestDto, SectionResponseDto, SectionDetailResponseDto, CreateLessonRequestDto, UpdateLessonRequestDto, LessonSummaryResponseDto, LessonResponseDto, UpdateProgressDto, AttachmentRequestDto, AttachmentResponseDto, CreateQuizRequestDto, UpdateQuizRequestDto, QuizSummaryResponseDto, QuizResponseDto, StartAttemptRequestDto, EndAttemptRequestDto, QuizAttemptResponseDto, QuizAttemptDetailResponseDto, MyQuizAttemptResponseDto, QuestionType, CreateQuestionRequestDto, UpdateQuestionRequestDto, QuestionResponseDto, CreateAnswerOptionRequestDto, UpdateAnswerOptionRequestDto, AnswerOptionResponseDto, AnswerOptionEditorResponseDto, WrapperOfUint, WrapperOfAdminSessionResponseDtoList, WrapperOfAdminUserDetailsDto, WrapperOfAnswerOptionEditorResponseDtoList, WrapperOfAnswerOptionResponseDtoList, WrapperOfAttachmentResponseDtoList, WrapperOfAuthResponseDto, WrapperOfCourseDetailResponseDto, WrapperOfCourseInstructorResponseDtoList, WrapperOfCourseResponseDto, WrapperOfCourseResponseDtoList, WrapperOfCourseThumbnailResponseDtoList, WrapperOfLessonResponseDto, WrapperOfLessonResponseDtoList, WrapperOfLessonSummaryResponseDtoList, WrapperOfMyQuizAttemptResponseDtoList, WrapperOfQuestionResponseDto, WrapperOfQuestionResponseDtoList, WrapperOfQuizAttemptResponseDto, WrapperOfQuizAttemptDetailResponseDto, WrapperOfQuizAttemptResponseDtoList, WrapperOfQuizResponseDto, WrapperOfQuizResponseDtoList, WrapperOfQuizSummaryResponseDtoList, WrapperOfSectionDetailResponseDtoList, WrapperOfSectionResponseDto, WrapperOfSectionResponseDtoList, WrapperOfUserCourseResponseDtoList, WrapperOfUserLessonProgressResponseDtoList, WrapperOfUserResponseDto, WrapperOfUserResponseDtoList } from './types/api'
+  export type { PaginationMetadata, SortingMetadata, FilterMetadata, ServerMetadata, Metadata, ApiWrapper, ProblemDetails, QueryParameters, CourseThumbnailQueryParameters, LoginRequestDto, RegisterRequestDto, AuthUserDto, AuthResponseDto, UserRole, UserResponseDto, UpdateUserRequestDto, AdminUpdateUserRequestDto, UpdateUserRoleRequestDto, AdminUserCourseSummaryDto, AdminSessionResponseDto, AdminUserDetailsDto, UserCourseResponseDto, UserLessonProgressResponseDto, CourseCreateRequestDto, CourseUpdateRequestDto, CourseUpdateInstructorsRequestDto, CourseInstructorResponseDto, CourseResponseDto, CourseDetailResponseDto, CourseThumbnailResponseDto, EnrollmentRequestDto, ForceEnrollmentRequestDto, EnrolledStudentResponseDto, UpdateSectionRequestDto, CreateSectionRequestDto, SectionResponseDto, SectionDetailResponseDto, CreateLessonRequestDto, UpdateLessonRequestDto, LessonSummaryResponseDto, LessonNeighborDto, LessonResponseDto, UpdateProgressDto, AttachmentRequestDto, AttachmentResponseDto, FileResponseDto, CreateQuizRequestDto, UpdateQuizRequestDto, QuizSummaryResponseDto, MyQuizAttemptResponseDto, QuizResponseDto, QuizEditorResponseDto, StartAttemptRequestDto, EndAttemptRequestDto, QuizAttemptResponseDto, QuizAttemptOptionResponseDto, QuizAttemptQuestionResultDto, QuizAttemptDetailResponseDto, QuestionType, CreateQuestionRequestDto, UpdateQuestionRequestDto, QuestionResponseDto, QuestionWithOptionsResponseDto, QuestionEditorResponseDto, CreateAnswerOptionRequestDto, UpdateAnswerOptionRequestDto, AnswerOptionResponseDto, AnswerOptionEditorResponseDto, WrapperOfUint, WrapperOfAdminSessionResponseDtoList, WrapperOfAdminUserDetailsDto, WrapperOfAnswerOptionEditorResponseDtoList, WrapperOfAnswerOptionResponseDtoList, WrapperOfAttachmentResponseDtoList, WrapperOfAuthResponseDto, WrapperOfCourseInstructorResponseDtoList, WrapperOfCourseDetailResponseDto, WrapperOfCourseResponseDto, WrapperOfCourseResponseDtoList, WrapperOfCourseThumbnailResponseDtoList, WrapperOfFileResponseDto, WrapperOfLessonResponseDto, WrapperOfLessonResponseDtoList, WrapperOfLessonSummaryResponseDtoList, WrapperOfMyQuizAttemptResponseDtoList, WrapperOfQuestionResponseDto, WrapperOfQuestionResponseDtoList, WrapperOfQuestionWithOptionsResponseDtoList, WrapperOfQuizAttemptResponseDto, WrapperOfQuizAttemptDetailResponseDto, WrapperOfQuizAttemptResponseDtoList, WrapperOfQuizEditorResponseDto, WrapperOfQuizResponseDto, WrapperOfQuizResponseDtoList, WrapperOfQuizSummaryResponseDtoList, WrapperOfSectionDetailResponseDtoList, WrapperOfSectionResponseDto, WrapperOfSectionResponseDtoList, WrapperOfUserCourseResponseDtoList, WrapperOfUserLessonProgressResponseDtoList, WrapperOfUserResponseDto, WrapperOfUserResponseDtoList, WrapperOfEnrolledStudentResponseDtoList } from './types/api'
   import('./types/api')
   // @ts-ignore
   export type { JwtPayload, AuthenticatedUser, LayoutType } from './types/auth'
@@ -506,10 +508,12 @@ declare module 'vue' {
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
     readonly defineRule: UnwrapRef<typeof import('vee-validate')['defineRule']>
     readonly defineStore: UnwrapRef<typeof import('pinia')['defineStore']>
+    readonly downloadAndSaveFile: UnwrapRef<typeof import('./services/files.service')['downloadAndSaveFile']>
     readonly eagerComputed: UnwrapRef<typeof import('@vueuse/core')['eagerComputed']>
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly enrollmentsService: UnwrapRef<typeof import('./services/enrollments.service')['enrollmentsService']>
     readonly extendRef: UnwrapRef<typeof import('@vueuse/core')['extendRef']>
+    readonly filesService: UnwrapRef<typeof import('./services/files.service')['filesService']>
     readonly formatBytes: UnwrapRef<typeof import('./utils/formatters')['formatBytes']>
     readonly formatDateTime: UnwrapRef<typeof import('./utils/formatters')['formatDateTime']>
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
@@ -682,7 +686,7 @@ declare module 'vue' {
     readonly useDeleteQuestionMutation: UnwrapRef<typeof import('./composables/useQuestionsQueries')['useDeleteQuestionMutation']>
     readonly useDeleteQuizMutation: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useDeleteQuizMutation']>
     readonly useDeleteSectionMutation: UnwrapRef<typeof import('./composables/useSectionsQueries')['useDeleteSectionMutation']>
-    readonly useDeleteUserMutation: UnwrapRef<typeof import('./composables/useUsersQueries')['useDeleteUserMutation']>
+    readonly useDeleteUserMutation: UnwrapRef<typeof import('./composables/useAdminQueries')['useDeleteUserMutation']>
     readonly useDeviceMotion: UnwrapRef<typeof import('@vueuse/core')['useDeviceMotion']>
     readonly useDeviceOrientation: UnwrapRef<typeof import('@vueuse/core')['useDeviceOrientation']>
     readonly useDevicePixelRatio: UnwrapRef<typeof import('@vueuse/core')['useDevicePixelRatio']>
@@ -790,7 +794,6 @@ declare module 'vue' {
     readonly useQuestionDetailQuery: UnwrapRef<typeof import('./composables/useQuestionsQueries')['useQuestionDetailQuery']>
     readonly useQuestionOptionsEditorQuery: UnwrapRef<typeof import('./composables/useQuestionsQueries')['useQuestionOptionsEditorQuery']>
     readonly useQuestionOptionsQuery: UnwrapRef<typeof import('./composables/useQuestionsQueries')['useQuestionOptionsQuery']>
-    readonly useQuizAnswerOptionsQuery: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useQuizAnswerOptionsQuery']>
     readonly useQuizAttemptDetailQuery: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useQuizAttemptDetailQuery']>
     readonly useQuizAttemptsQuery: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useQuizAttemptsQuery']>
     readonly useQuizDetailQuery: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useQuizDetailQuery']>
@@ -861,7 +864,7 @@ declare module 'vue' {
     readonly useUpdateQuestionMutation: UnwrapRef<typeof import('./composables/useQuestionsQueries')['useUpdateQuestionMutation']>
     readonly useUpdateQuizMutation: UnwrapRef<typeof import('./composables/useQuizzesQueries')['useUpdateQuizMutation']>
     readonly useUpdateSectionMutation: UnwrapRef<typeof import('./composables/useSectionsQueries')['useUpdateSectionMutation']>
-    readonly useUpdateUserMutation: UnwrapRef<typeof import('./composables/useUsersQueries')['useUpdateUserMutation']>
+    readonly useUpdateUserMutation: UnwrapRef<typeof import('./composables/useAdminQueries')['useUpdateUserMutation']>
     readonly useUpdateUserRoleMutation: UnwrapRef<typeof import('./composables/useAdminQueries')['useUpdateUserRoleMutation']>
     readonly useUrlSearchParams: UnwrapRef<typeof import('@vueuse/core')['useUrlSearchParams']>
     readonly useUserMedia: UnwrapRef<typeof import('@vueuse/core')['useUserMedia']>
