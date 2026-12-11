@@ -11,6 +11,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.Services.UseCases;
 
 public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IHasher hasher, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle) : IAuthService {
+    private const int MaxActiveSessionsPerUser = 10;
+
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
     {
         bool userExists = await db.Users.AsNoTracking()
@@ -95,6 +97,19 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IH
         if (rehashedPassword is not null)
             await db.Users.Where(u => u.Id == user.Id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.PasswordHash, rehashedPassword), ct);
+
+        var nowUtc = DateTime.UtcNow;
+        var oldestExcessFamilyIds = await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAtUtc == null && t.ExpiresAtUtc > nowUtc)
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .Skip(MaxActiveSessionsPerUser - 1)
+            .Select(t => t.TokenFamilyId)
+            .ToListAsync(ct);
+
+        if (oldestExcessFamilyIds.Count > 0)
+            await db.RefreshTokens.Where(t => oldestExcessFamilyIds.Contains(t.TokenFamilyId) && t.RevokedAtUtc == null)
+                .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(t => t.RevokedAtUtc, nowUtc),
+                    ct);
 
         db.RefreshTokens.Add(refreshToken);
         await db.SaveChangesAsync(ct);
