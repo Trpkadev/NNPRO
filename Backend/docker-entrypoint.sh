@@ -21,22 +21,34 @@ if [ "${ASPNETCORE_ENVIRONMENT:-}" = "Development" ] && [ -d "$secret_dir" ] && 
             exit 1
         fi
 
-        umask 022
-        openssl rand -base64 48 | tr -d '\r\n' > "$password_source.tmp"
+        old_umask=$(umask)
+        umask 077
+
+        tmp_dir=$(mktemp -d /tmp/dp-init.XXXXXX)
+        trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+
+        openssl rand -base64 48 | tr -d '\r\n' > "$tmp_dir/password"
         openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 \
-            -keyout /tmp/dp-key.pem \
-            -out /tmp/dp-cert.pem \
+            -keyout "$tmp_dir/dp-key.pem" \
+            -out "$tmp_dir/dp-cert.pem" \
             -subj "/CN=NNPRO Data Protection"
         openssl pkcs12 -export \
-            -out "$certificate_source.tmp" \
-            -inkey /tmp/dp-key.pem \
-            -in /tmp/dp-cert.pem \
-            -passout "file:$password_source.tmp"
+            -out "$tmp_dir/cert.pfx" \
+            -inkey "$tmp_dir/dp-key.pem" \
+            -in "$tmp_dir/dp-cert.pem" \
+            -passout "file:$tmp_dir/password"
 
-        rm -f /tmp/dp-key.pem /tmp/dp-cert.pem
-        chmod 644 "$password_source.tmp" "$certificate_source.tmp"
-        mv -f "$password_source.tmp" "$password_source"
-        mv -f "$certificate_source.tmp" "$certificate_source"
+        # Match the host bind-mount owner (e.g. local IDE user) while keeping strict 0600 permissions
+        secret_owner=$(stat -c '%u:%g' "$secret_dir" 2>/dev/null || echo "0:0")
+
+        mv -f "$tmp_dir/password" "$password_source"
+        mv -f "$tmp_dir/cert.pfx" "$certificate_source"
+        chown "$secret_owner" "$password_source" "$certificate_source"
+        chmod 600 "$password_source" "$certificate_source"
+
+        rm -rf "$tmp_dir"
+        trap - EXIT INT TERM
+        umask "$old_umask"
     fi
 fi
 

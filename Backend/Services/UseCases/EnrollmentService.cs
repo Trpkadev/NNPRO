@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<EnrollmentService> logger, TimeProvider timeProvider, ICourseAuthorization courseAuthorization) : IEnrollmentService {
+public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IHasher hasher, ILogger<EnrollmentService> logger, TimeProvider timeProvider, ICourseAuthorization courseAuthorization) : IEnrollmentService {
     public async Task<(EnrolledStudentResponseDto[] Users, Metadata Metadata)> GetEnrolledUsersAsync(uint id, RequestQuery request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageAsync(id, ct);
@@ -69,10 +69,34 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
                         .FirstOrDefaultAsync(ct)
                     ?? throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
-        if (state.AccessKey is not null && !string.Equals(state.AccessKey, request.AccessKey, StringComparison.Ordinal))
+        if (state.AccessKey is not null)
         {
-            logger.InvalidCourseAccessKey(currentUser.Id, state.Id);
-            throw ServiceException.Forbidden(Resources.ErrorCourseAccessKeyInvalid);
+            if (request.AccessKey is null)
+            {
+                logger.InvalidCourseAccessKey(currentUser.Id, state.Id);
+                throw ServiceException.Forbidden(Resources.ErrorCourseAccessKeyInvalid);
+            }
+
+            var hashResult = await hasher.VerifyAsync(request.AccessKey, state.AccessKey, ct);
+
+            switch (hashResult)
+            {
+                case HashCheckResult.Failed:
+                    logger.InvalidCourseAccessKey(currentUser.Id, state.Id);
+                    throw ServiceException.Forbidden(Resources.ErrorCourseAccessKeyInvalid);
+
+                case HashCheckResult.SuccessRehashNeeded:
+                    string rehashedKey = await hasher.HashAsync(request.AccessKey, ct);
+                    await db.Courses.Where(c => c.Id == request.CourseId)
+                        .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.AccessKey, rehashedKey), ct);
+                    break;
+
+                case HashCheckResult.Success:
+                    break;
+
+                default:
+                    throw ServiceException.BadRequest(Resources.ErrorHashResultTypeInvalid);
+            }
         }
 
         if (!state.UserRole.HasValue)

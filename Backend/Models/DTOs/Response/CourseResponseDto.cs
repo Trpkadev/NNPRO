@@ -5,7 +5,6 @@ public sealed record CourseInstructorResponseDto(
     string Username,
     string Email);
 
-// Pro seznamy kurzů: GET /api/courses, GET /api/courses/manageable
 public record CourseResponseDto(
     uint Id,
     string Title,
@@ -16,7 +15,6 @@ public record CourseResponseDto(
     int SectionsCount,
     int LessonsCount);
 
-// Nové DTO pro detail kurzu: GET /api/courses/{id}
 public sealed record CourseDetailResponseDto(
     uint Id,
     string Title,
@@ -28,7 +26,6 @@ public sealed record CourseDetailResponseDto(
     uint TotalLessons,
     decimal ProgressPercent);
 
-// Rozšířené karty pro katalog: GET /api/courses/thumbnails
 public record CourseThumbnailResponseDto(
     uint Id,
     string Title,
@@ -38,4 +35,5 @@ public record CourseThumbnailResponseDto(
     CourseInstructorResponseDto[] Instructors,
     uint TotalLessons,
     uint CompletedLessons,
-    decimal ProgressPercent);
+    decimal ProgressPercent,
+    bool NeedsAccessKey);

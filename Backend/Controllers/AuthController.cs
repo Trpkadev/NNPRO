@@ -22,6 +22,7 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
     [ProducesResponseType<Wrapper<AuthResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(Login), 0, HttpContext.TraceIdentifier);

@@ -1,4 +1,5 @@
 using Backend.Data;
+using Backend.Exceptions;
 using Backend.Logging;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
@@ -9,7 +10,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IPasswordHasher passwordHasher, IRefreshTokenService refreshTokenService) : IAuthService {
+public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle, ILogger<AuthService> logger) : IAuthService {
+    private const int MaxActiveSessionsPerUser = 10;
+
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
     {
         bool userExists = await db.Users.AsNoTracking()
@@ -23,7 +26,7 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
         User user = new() {
             Username = request.Username,
             Email = request.Email,
-            PasswordHash = await passwordHasher.HashAsync(request.Password, ct)
+            PasswordHash = await hasher.HashAsync(request.Password, ct)
         };
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -60,6 +63,12 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
             return null;
         }
 
+        if (await loginThrottle.IsBlockedAsync(request.Username, request.Email, clientIp, ct))
+        {
+            logger.LoginFailed(clientIp);
+            throw new TooManyRequestsException(Resources.TooManyLoginAttemptsDetail);
+        }
+
         var userQuery = db.Users.AsNoTracking();
         userQuery = hasUsername && hasEmail
             ? userQuery.Where(candidate => candidate.Username == request.Username && candidate.Email == request.Email)
@@ -68,16 +77,24 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
                 : userQuery.Where(candidate => candidate.Email == request.Email);
 
         var user = await userQuery.FirstOrDefaultAsync(ct);
-
-        string passwordHash = user?.PasswordHash ?? passwordHasher.HashPasswordForTimingEqualization();
-        var passwordValid = await passwordHasher.VerifyAsync(request.Password, passwordHash, ct);
-        if (user is null || passwordValid == PasswordCheckResult.Failed)
+        if (user is not null && await loginThrottle.IsUserBlockedAsync(user.Id, ct))
         {
+            logger.LoginFailed(clientIp);
+            throw new TooManyRequestsException(Resources.TooManyLoginAttemptsDetail);
+        }
+
+        string passwordHash = user?.PasswordHash ?? hasher.HashForTimingEqualization();
+        var passwordValid = await hasher.VerifyAsync(request.Password, passwordHash, ct);
+        if (user is null || passwordValid == HashCheckResult.Failed)
+        {
+            await loginThrottle.RecordFailureAsync(request.Username, request.Email, user?.Id, clientIp, ct);
             logger.LoginFailed(clientIp);
             return null;
         }
 
-        string? rehashedPassword = passwordValid == PasswordCheckResult.SuccessRehashNeeded ? await passwordHasher.HashAsync(request.Password, ct) : null;
+        await loginThrottle.ResetAccountAsync(user.Username, user.Email, user.Id, ct);
+
+        string? rehashedPassword = passwordValid == HashCheckResult.SuccessRehashNeeded ? await hasher.HashAsync(request.Password, ct) : null;
 
         var (response, refreshToken) = refreshTokenService.CreateTokenPair(user, clientIp, userAgent, request.DeviceName);
 
@@ -85,6 +102,19 @@ public sealed class AuthService(AppDbContext db, ILogger<AuthService> logger, IP
         if (rehashedPassword is not null)
             await db.Users.Where(u => u.Id == user.Id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.PasswordHash, rehashedPassword), ct);
+
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var oldestExcessFamilyIds = await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAtUtc == null && t.ExpiresAtUtc > nowUtc)
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .Skip(MaxActiveSessionsPerUser - 1)
+            .Select(t => t.TokenFamilyId)
+            .ToListAsync(ct);
+
+        if (oldestExcessFamilyIds.Count > 0)
+            await db.RefreshTokens.Where(t => oldestExcessFamilyIds.Contains(t.TokenFamilyId) && t.RevokedAtUtc == null)
+                .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(t => t.RevokedAtUtc, nowUtc),
+                    ct);
 
         db.RefreshTokens.Add(refreshToken);
         await db.SaveChangesAsync(ct);

@@ -31,6 +31,7 @@ services:
     healthcheck:
       start_period: 45s
     environment:
+      AllowedHosts: "${DOMAIN};localhost;127.0.0.1"
       ASPNETCORE_ENVIRONMENT: Production
       CorsSettings__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env}
       DOTNET_gcServer: "0"

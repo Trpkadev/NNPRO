@@ -2,8 +2,7 @@ using Backend.Configuration;
 
 namespace Backend.Tests;
 
-public class ScaffoldTests
-{
+public class ScaffoldTests {
     [Fact]
     public void Can_reference_Backend_project()
     {

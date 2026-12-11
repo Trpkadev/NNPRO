@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.UseCases;
 
-public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<CourseService> logger, ICourseAuthorization courseAuthorization) : ICourseService {
+public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IHasher hasher, ILogger<CourseService> logger, ICourseAuthorization courseAuthorization) : ICourseService {
     public async Task<CourseDetailResponseDto> GetByIdAsync(uint id, CancellationToken ct)
     {
         var authorization = await courseAuthorization.CheckAccessAsync(id, ct);
@@ -181,7 +181,8 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 IsEnrolled = db.Enrollments.Any(enrollment => enrollment.StudentId == currentUser.Id && enrollment.CourseId == course.Id),
                 IsInstructor = role == UserRole.Instructor && course.Instructors.Any(instructor => instructor.Id == currentUser.Id),
                 TotalLessons = (uint)course.Sections.SelectMany(section => section.Lessons).Count(),
-                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.Section.CourseId == course.Id)
+                CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.Lesson.Section.CourseId == course.Id),
+                NeedsAccessKey = course.AccessKey != null
             })
             .Select(item => new {
                 item.Id,
@@ -191,7 +192,8 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 HasAccess = isAdmin || item.IsInstructor || item.IsEnrolled,
                 item.TotalLessons,
                 item.CompletedLessons,
-                ProgressPercent = Math.Round(item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons, 2)
+                ProgressPercent = Math.Round(item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons, 2),
+                item.NeedsAccessKey
             })
             .Filter(requestDto.Filters)
             .OrderByProperty(requestDto.Sorting)
@@ -214,7 +216,8 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                     instructors,
                     course.TotalLessons,
                     course.CompletedLessons,
-                    course.ProgressPercent);
+                    course.ProgressPercent,
+                    course.NeedsAccessKey);
             })
         ];
 
@@ -232,8 +235,10 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         if (creator.Role is not (UserRole.Admin or UserRole.Instructor))
             throw ServiceException.Forbidden(Resources.ErrorCreateCourseForbidden);
 
+        string? accessKey = requestDto.AccessKey is not null ? await hasher.HashAsync(requestDto.AccessKey, ct) : null;
+
         Course course = new() {
-            AccessKey = requestDto.AccessKey,
+            AccessKey = accessKey,
             Description = requestDto.Description,
             Title = requestDto.Title
         };
@@ -300,11 +305,12 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
     public async Task UpdateAsync(uint id, CourseUpdateRequestDto requestDto, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageAsync(id, ct);
+        string? accessKey = requestDto.AccessKey is not null ? await hasher.HashAsync(requestDto.AccessKey, ct) : null;
         await db.Courses.Where(c => c.Id == id)
             .ExecuteUpdateAsync(setters => setters
                     .SetProperty(c => c.Title, requestDto.Title)
                     .SetProperty(c => c.Description, requestDto.Description)
-                    .SetProperty(c => c.AccessKey, requestDto.AccessKey),
+                    .SetProperty(c => c.AccessKey, accessKey),
                 ct);
 
         logger.CourseUpdated(currentUser.Id, id);
@@ -499,11 +505,12 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 .Select(attempt => new { attempt.QuizId, attempt.SubmittedAtUtc, attempt.ScorePercent, attempt.IsPassed })
                 .ToListAsync(ct))
             .GroupBy(attempt => attempt.QuizId)
-            .ToDictionary(group => group.Key, group => new {
-                Count = group.Count(),
-                BestScore = group.Where(a => a.SubmittedAtUtc != null).Select(a => (decimal?)a.ScorePercent).Max(),
-                IsPassed = group.Any(a => a.IsPassed)
-            });
+            .ToDictionary(group => group.Key,
+                group => new {
+                    Count = group.Count(),
+                    BestScore = group.Where(a => a.SubmittedAtUtc != null).Select(a => (decimal?)a.ScorePercent).Max(),
+                    IsPassed = group.Any(a => a.IsPassed)
+                });
 
         return quizzes.Select(quiz => {
                 var stats = attemptsByQuiz.GetValueOrDefault(quiz.Id);

@@ -1,10 +1,11 @@
 using Backend.Models.Entities;
+using Backend.Services.Collaborators.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Data;
 
 public static class DbInitializer {
-    public async static Task SeedDevelopmentDataIfEmptyAsync(IDbContextFactory<AppDbContext> dbContextFactory, CancellationToken ct = default)
+    public async static Task SeedDevelopmentDataIfEmptyAsync(IDbContextFactory<AppDbContext> dbContextFactory, IHasher hasher, CancellationToken ct)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
 
@@ -12,12 +13,12 @@ public static class DbInitializer {
             if (await dbContext.Users.AnyAsync(ct) || await dbContext.Courses.AnyAsync(ct))
                 return;
 
-            await SeedUsersAsync(dbContextFactory, ct);
-            await SeedCoursesAsync(dbContextFactory, ct);
+            await SeedUsersAsync(dbContextFactory, hasher, ct);
+            await SeedCoursesAsync(dbContextFactory, hasher, ct);
         }, ct);
     }
 
-    private async static Task SeedUsersAsync(IDbContextFactory<AppDbContext> dbContextFactory, CancellationToken ct = default)
+    private async static Task SeedUsersAsync(IDbContextFactory<AppDbContext> dbContextFactory, IHasher hasher, CancellationToken ct)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
 
@@ -53,7 +54,7 @@ public static class DbInitializer {
                 dbContext.Users.Add(new User {
                     Username = username,
                     Email = email,
-                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(password),
+                    PasswordHash = await hasher.HashAsync(password, ct),
                     Role = role
                 });
             }
@@ -63,7 +64,7 @@ public static class DbInitializer {
         }, ct);
     }
 
-    private async static Task SeedCoursesAsync(IDbContextFactory<AppDbContext> dbContextFactory, CancellationToken ct = default)
+    private async static Task SeedCoursesAsync(IDbContextFactory<AppDbContext> dbContextFactory, IHasher hasher, CancellationToken ct)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
 
@@ -717,7 +718,7 @@ public static class DbInitializer {
             var securityCourse = new Course {
                 Title = "Úvod do kybernetické bezpečnosti",
                 Description = "Seznamte se s nejčastějšími hrozbami, bezpečným ukládáním hesel, autentizací a ochranou webových aplikací.",
-                AccessKey = "bezpecnost2026",
+                AccessKey = await hasher.HashAsync("bezpecnost2026", ct),
                 Instructors = secondaryInstructors,
                 Sections = [
                     new Section {

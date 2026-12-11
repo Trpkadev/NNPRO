@@ -21,6 +21,11 @@ services:
       retries: 5
     networks:
       - app_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
 
   redis:
     image: redis:7-alpine
@@ -37,6 +42,11 @@ services:
       retries: 5
     networks:
       - app_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
 
   backend:
     build:
@@ -69,6 +79,11 @@ services:
       - filestorage:/app/uploads
     networks:
       - app_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
 
   frontend:
     build:
@@ -86,6 +101,11 @@ services:
       retries: 3
     networks:
       - app_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
 
   caddy:
     image: caddy:2-alpine
@@ -106,3 +126,8 @@ services:
       retries: 3
     networks:
       - app_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"

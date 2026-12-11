@@ -14,7 +14,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, IPasswordHasher passwordHasher, IAuthHttpContext authCtx, ICourseAuthorization courseAuthorization) : IUserService {
+public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, ILogger<UserService> logger, IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, IHasher hasher, IAuthHttpContext authCtx, ICourseAuthorization courseAuthorization) : IUserService {
     public async Task<(UserCourseResponseDto[] Courses, Metadata Metadata)> GetMyCoursesAsync(RequestQuery request, CancellationToken ct)
     {
         var (rawCourses, metadata) = await db.Enrollments.AsNoTracking()
@@ -263,8 +263,8 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
 
         if (currentPassword is not null)
         {
-            var currentPasswordCheck = await passwordHasher.VerifyAsync(currentPassword, state.PasswordHash, ct);
-            if (currentPasswordCheck == PasswordCheckResult.Failed)
+            var currentPasswordCheck = await hasher.VerifyAsync(currentPassword, state.PasswordHash, ct);
+            if (currentPasswordCheck == HashCheckResult.Failed)
                 throw ServiceException.BadRequest(Resources.ErrorInvalidPassword);
         }
 
@@ -275,7 +275,7 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
         }
 
         bool updatePassword = !string.IsNullOrWhiteSpace(newPassword);
-        string? passwordHash = updatePassword ? await passwordHasher.HashAsync(newPassword!, ct) : null;
+        string? passwordHash = updatePassword ? await hasher.HashAsync(newPassword!, ct) : null;
 
         var user = db.Users.Local.FirstOrDefault(candidate => candidate.Id == userId);
         if (user is null)

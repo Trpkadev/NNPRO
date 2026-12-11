@@ -1,9 +1,14 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Backend.Extensions;
 
 public class JsonOrDictionaryModelBinder : IModelBinder {
+    private const int MaxFilterCount = 10;
+    private const int MaxFilterKeyLength = 64;
+    private const int MaxFilterValueLength = 128;
+
     public Task BindModelAsync(ModelBindingContext bindingContext)
     {
         ArgumentNullException.ThrowIfNull(bindingContext);
@@ -53,6 +58,25 @@ public class JsonOrDictionaryModelBinder : IModelBinder {
                 resultDict[parts[0].Trim()] = parts[1].Replace(@"\,", ",", StringComparison.Ordinal).Trim();
             }
         }
+
+        if (resultDict.Count > MaxFilterCount)
+        {
+            bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, string.Format(CultureInfo.InvariantCulture, Resources.TooManyFiltersError, MaxFilterCount));
+            return Task.CompletedTask;
+        }
+
+        foreach ((string key, string? value) in resultDict)
+            if (key.Length > MaxFilterKeyLength || (value?.Length ?? 0) > MaxFilterValueLength)
+            {
+                bindingContext.ModelState.TryAddModelError(
+                    bindingContext.ModelName,
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        Resources.FilterLengthExceededError,
+                        MaxFilterKeyLength,
+                        MaxFilterValueLength));
+                return Task.CompletedTask;
+            }
 
         bindingContext.Result = ModelBindingResult.Success(resultDict);
         return Task.CompletedTask;

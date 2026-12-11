@@ -224,6 +224,9 @@
   <data name="ErrorEnrollmentNotFound" xml:space="preserve">
     <value>Enrollment was not found.</value>
   </data>
+  <data name="ErrorHashResultTypeInvalid" xml:space="preserve">
+    <value>Hash result type is invalid.</value>
+  </data>
   <data name="ErrorHttpContextUnavailable" xml:space="preserve">
     <value>No HTTP context is available.</value>
   </data>
@@ -395,8 +398,14 @@
   <data name="FilterJsonValuesMustBeStrings" xml:space="preserve">
     <value>Filter JSON values must be strings.</value>
   </data>
+  <data name="FilterLengthExceededError" xml:space="preserve">
+    <value>Filter key or value is too long (maximum {0} characters for key and {1} for value).</value>
+  </data>
   <data name="FiltersMustBeJsonObjectOrKeyValuePairs" xml:space="preserve">
     <value>Filters must be a valid JSON object or a comma-separated list of key=value pairs.</value>
+  </data>
+  <data name="GlobalFileStorageQuotaExceeded" xml:space="preserve">
+    <value>Global file storage quota exceeded.</value>
   </data>
   <data name="ModelBindingFieldInvalidValue" xml:space="preserve">
     <value>The value '{0}' is not valid for {1}.</value>
@@ -439,6 +448,21 @@
   </data>
   <data name="OpenApiTitle" xml:space="preserve">
     <value>E-learning System API</value>
+  </data>
+  <data name="TooManyFiltersError" xml:space="preserve">
+    <value>Too many filters specified. Maximum allowed is {0}.</value>
+  </data>
+  <data name="TooManyLoginAttemptsDetail" xml:space="preserve">
+    <value>Too many failed login attempts. Please try again later.</value>
+  </data>
+  <data name="TooManyRequestsMessage" xml:space="preserve">
+    <value>Too many requests. Please try again later.</value>
+  </data>
+  <data name="TooManyRequestsTitle" xml:space="preserve">
+    <value>Too Many Requests</value>
+  </data>
+  <data name="UserFileStorageQuotaExceeded" xml:space="preserve">
+    <value>User file storage quota exceeded.</value>
   </data>
   <data name="ValidationCompare" xml:space="preserve">
     <value>'{0}' and '{1}' do not match.</value>
