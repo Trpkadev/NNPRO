@@ -5,6 +5,7 @@ using Backend.Models.DTOs.Response;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Backend.Controllers;
 
@@ -29,6 +30,7 @@ public class EnrollmentController(IEnrollmentService enrollmentService, ILogger<
 
     [HttpPost]
     [Authorize(Roles = "Student")]
+    [EnableRateLimiting("AuthPolicy")]
     [EndpointSummary("Enroll currently authenticated student into a course")]
     [EndpointDescription("Enrolls the currently authenticated student into a course, requiring an access key if the course is private.")]
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
