@@ -167,6 +167,7 @@ public static class ServiceCollectionExtensions {
             services.AddExceptionHandler<PaginationNeededExceptionHandler>();
             services.AddExceptionHandler<InvalidFilterExceptionHandler>();
             services.AddExceptionHandler<InvalidSortExceptionHandler>();
+            services.AddExceptionHandler<TooManyRequestsExceptionHandler>();
             services.AddExceptionHandler<ServiceExceptionHandler>();
             services.AddExceptionHandler<GlobalExceptionHandler>();
 
