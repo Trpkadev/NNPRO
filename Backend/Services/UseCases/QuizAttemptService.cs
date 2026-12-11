@@ -97,7 +97,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                               candidate.Quiz.PassingThresholdPercent,
                               candidate.Quiz.RandomizeQuestions,
                               candidate.Quiz.RandomizeAnswers,
-                              StudentId = candidate.AttempterId,
+                              candidate.AttempterId,
                               candidate.StartedAtUtc,
                               candidate.SubmittedAtUtc,
                               candidate.ScorePercent,
@@ -107,10 +107,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                           .FirstOrDefaultAsync(ct)
                       ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
-        bool isOwner = attempt.StudentId == currentUser.Id;
-        if (!isOwner)
-            await courseAuthorization.EnsureCanManageAsync(attempt.CourseId, ct);
-
+        await courseAuthorization.EnsureCanAccessAsync(attempt.CourseId, ct);
         IReadOnlyList<Question> questions = await db.Questions.AsNoTracking()
             .AsSplitQuery()
             .Where(question => question.QuizId == attempt.QuizId)
@@ -136,6 +133,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
             .ToDictionary(answer => answer.QuestionId)
             : [];
 
+        bool isOwner = attempt.AttempterId == currentUser.Id;
         bool canRevealAnswerKeys = isSubmitted && (!isOwner || answersByQuestionId.Count > 0);
 
         var answerIdsByQuestionId = canRevealAnswerKeys
@@ -178,7 +176,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
             attempt.QuizId,
             attempt.QuizTitle,
             attempt.PassingThresholdPercent,
-            attempt.StudentId,
+            attempt.AttempterId,
             attempt.StartedAtUtc,
             attempt.SubmittedAtUtc,
             attempt.ScorePercent,
@@ -279,6 +277,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         var data = await db.QuizAttempts.Where(candidate => candidate.Id == request.AttemptId && candidate.AttempterId == currentUser.Id)
                        .Select(candidate => new {
                            Attempt = candidate,
+                           candidate.Quiz.SectionId,
                            QuizTitle = candidate.Quiz.Title,
                            candidate.Quiz.TimeLimitSeconds,
                            candidate.Quiz.PassingThresholdPercent,
@@ -288,6 +287,7 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
                        .FirstOrDefaultAsync(ct)
                    ?? throw ServiceException.NotFound(Resources.ErrorQuizAttemptNotFound);
 
+        await courseAuthorization.EnsureCanAccessSectionAsync(data.SectionId, ct);
         var attempt = data.Attempt;
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
@@ -343,9 +343,10 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
         db.Entry(attempt).State = EntityState.Detached;
         int updatedCount = await db.QuizAttempts.Where(candidate => candidate.Id == attempt.Id && candidate.AttempterId == currentUser.Id && candidate.SubmittedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters
-                .SetProperty(candidate => candidate.SubmittedAtUtc, nowUtc)
-                .SetProperty(candidate => candidate.ScorePercent, score.ScorePercent)
-                .SetProperty(candidate => candidate.IsPassed, score.IsPassed), ct);
+                    .SetProperty(candidate => candidate.SubmittedAtUtc, nowUtc)
+                    .SetProperty(candidate => candidate.ScorePercent, score.ScorePercent)
+                    .SetProperty(candidate => candidate.IsPassed, score.IsPassed),
+                ct);
 
         if (updatedCount == 0)
         {
@@ -439,12 +440,12 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
 
     private void AddAttemptAnswers(uint attemptId, IEnumerable<Question> questions, QuizSubmissionScore score)
     {
-        foreach (var question in questions)
+        foreach (var questionId in questions.Select(q => q.Id))
         {
-            var answer = score.Answers[question.Id];
+            var answer = score.Answers[questionId];
             db.AttempterAnswers.Add(new AttempterAnswer {
                 QuizAttemptId = attemptId,
-                QuestionId = question.Id,
+                QuestionId = questionId,
                 SelectedOptionIds = answer.SelectedOptionIds,
                 IsFullyCorrect = answer.IsFullyCorrect,
                 AwardedPoints = answer.AwardedPoints
