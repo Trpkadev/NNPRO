@@ -346,7 +346,7 @@ function handleBackToOverview() {
               />
             </div>
 
-            <h1 class="text-2xl font-bold">
+            <h1 data-testid="quiz-title" class="text-2xl font-bold">
               {{ quiz.title }}
             </h1>
 
@@ -358,6 +358,7 @@ function handleBackToOverview() {
           <!-- Spuštění kvízu pro povolené role -->
           <div v-if="attemptEnabled" class="shrink-0">
             <Button
+              data-testid="quiz-start"
               :label="t('quizzes.startQuiz')"
               icon="oi oi-play"
               :disabled="!canStartQuiz || isStartingAttempt || isResumingAttempt"

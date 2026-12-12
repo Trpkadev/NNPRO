@@ -16,7 +16,7 @@ function selectedTexts(question: QuizAttemptQuestionResultDto): string[] {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div data-testid="quiz-result" class="space-y-6">
     <!-- Souhrn výsledku pokusu -->
     <div
       class="p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4"

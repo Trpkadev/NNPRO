@@ -75,6 +75,7 @@ const completedInSectionCount = computed(
           <RouterLink
             v-for="lesson in lessons"
             :key="lesson.id"
+            :data-testid="`curriculum-lesson-${lesson.id}`"
             :to="{
               name: 'lesson-detail',
               params: { courseId, lessonId: lesson.id },
@@ -123,6 +124,7 @@ const completedInSectionCount = computed(
           <RouterLink
             v-for="quiz in quizzes"
             :key="quiz.id"
+            :data-testid="`curriculum-quiz-${quiz.id}`"
             :to="{
               name: 'quiz-detail',
               params: { courseId, quizId: quiz.id },

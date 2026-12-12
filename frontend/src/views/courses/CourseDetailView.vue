@@ -132,7 +132,7 @@ function handleUnenroll() {
       />
 
       <!-- Obsah kurzu -->
-      <section class="space-y-4">
+      <section data-testid="course-curriculum" class="space-y-4">
         <h2 class="text-lg font-bold">
           {{ t('courses.curriculum') }}
         </h2>

@@ -68,6 +68,7 @@ function continueCourse(course: UserCourseResponseDto) {
         <div
           v-for="course in myCourses"
           :key="course.id"
+          :data-testid="`my-course-card-${course.id}`"
           class="p-5 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 flex flex-col justify-between gap-4 hover:border-primary/50 transition-colors shadow-xs"
         >
           <div class="space-y-2">
@@ -92,6 +93,7 @@ function continueCourse(course: UserCourseResponseDto) {
             </div>
 
             <Button
+              :data-testid="`my-course-open-${course.id}`"
               :label="t('courses.continueStudy')"
               icon="oi oi-arrow-right"
               icon-pos="right"

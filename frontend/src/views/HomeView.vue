@@ -32,11 +32,14 @@ function openEnrollDialog(course: { id: number; title: string; needsAccessKey: b
   <div class="space-y-8">
     <!-- Uvítací přehledový banner -->
     <div
+      data-testid="home-welcome"
       class="p-6 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-xs"
     >
       <div class="space-y-1.5">
         <div class="flex items-center gap-2">
-          <h1 class="text-2xl font-bold">{{ t('welcome') }}, {{ authStore.user?.username }}!</h1>
+          <h1 data-testid="home-username" class="text-2xl font-bold">
+            {{ t('welcome') }}, {{ authStore.user?.username }}!
+          </h1>
         </div>
         <p class="text-sm text-surface-600 dark:text-surface-400">
           {{ t('app.subtitle') }} &bull;
@@ -75,6 +78,7 @@ function openEnrollDialog(course: { id: number; title: string; needsAccessKey: b
 
         <RoleGuard :roles="[UserRoles.Admin]">
           <Button
+            data-testid="nav-admin"
             :label="t('nav.adminZone')"
             icon="oi oi-shield"
             severity="danger"

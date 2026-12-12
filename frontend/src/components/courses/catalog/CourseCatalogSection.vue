@@ -154,6 +154,7 @@ function clearFilters() {
         <div
           v-for="course in courses"
           :key="course.id"
+          :data-testid="`catalog-course-card-${course.id}`"
           class="p-5 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 flex flex-col justify-between gap-4 hover:border-primary/50 transition-colors shadow-xs"
         >
           <div class="space-y-2">
@@ -188,6 +189,7 @@ function clearFilters() {
             class="flex items-center gap-2 pt-3 border-t border-surface-100 dark:border-surface-800"
           >
             <Button
+              :data-testid="`catalog-course-open-${course.id}`"
               :label="t('courses.openCourse')"
               icon="oi oi-eye"
               severity="secondary"
@@ -198,6 +200,7 @@ function clearFilters() {
             />
             <Button
               v-if="canEnrollAsStudent && !course.isEnrolled"
+              :data-testid="`catalog-course-enroll-${course.id}`"
               :label="t('courses.enrollBtn')"
               icon="oi oi-plus"
               size="small"

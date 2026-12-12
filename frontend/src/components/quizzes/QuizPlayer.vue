@@ -193,7 +193,7 @@ watch(
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div data-testid="quiz-player" class="space-y-6">
     <!-- Horní lišta s časovačem a stavem odpovědí -->
     <div
       class="sticky top-18 z-20 p-4 rounded-2xl bg-surface-0/95 dark:bg-surface-900/95 backdrop-blur border border-surface-200 dark:border-surface-800 flex flex-wrap items-center justify-between gap-4 shadow-sm"
@@ -221,6 +221,7 @@ watch(
         </div>
 
         <Button
+          data-testid="quiz-submit"
           :label="t('quizzes.submitQuiz')"
           icon="oi oi-check"
           size="small"
@@ -249,6 +250,7 @@ watch(
 
     <div class="flex justify-end pt-2">
       <Button
+        data-testid="quiz-submit-bottom"
         :label="t('quizzes.submitQuiz')"
         icon="oi oi-check-circle"
         :loading="endAttemptMutation.isPending.value"

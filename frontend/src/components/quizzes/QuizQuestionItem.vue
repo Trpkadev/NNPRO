@@ -31,6 +31,7 @@ function toggleOption(optionId: number) {
 
 <template>
   <div
+    :data-testid="`quiz-question-${question.id}`"
     class="p-5 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 space-y-4 shadow-xs"
   >
     <!-- Hlavička otázky -->
@@ -73,6 +74,7 @@ function toggleOption(optionId: number) {
         v-for="option in options"
         :key="option.id"
         type="button"
+        :data-testid="`quiz-option-${option.id}`"
         class="w-full p-3.5 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer"
         :class="
           selectedOptionIds.includes(option.id)
