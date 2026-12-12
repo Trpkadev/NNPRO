@@ -1,13 +1,14 @@
 import { test, expect } from '@playwright/test'
-import { loginAs, prepareApp, resetSession, seededUsers } from './helpers/auth'
+import { expectLoggedInAs, prepareApp, useSeededAuth } from './helpers/auth'
+
+useSeededAuth('student')
 
 test.beforeEach(async ({ page }) => {
   await prepareApp(page)
-  await resetSession(page)
 })
 
 test('student cannot open admin zone', async ({ page }) => {
-  await loginAs(page, seededUsers.student)
+  await expectLoggedInAs(page, 'student')
   await expect(page.getByTestId('nav-admin')).toHaveCount(0)
 
   await page.goto('/admin')
@@ -17,7 +18,7 @@ test('student cannot open admin zone', async ({ page }) => {
 })
 
 test('student cannot open instructor zone', async ({ page }) => {
-  await loginAs(page, seededUsers.student)
+  await expectLoggedInAs(page, 'student')
 
   await page.goto('/instructor')
   await expect(page).toHaveURL(/\/forbidden/)
