@@ -16,7 +16,7 @@
 - **Lokalizace:** [Vue I18n](https://vue-i18n.intlify.dev/)
 - **Utilities:** [VueUse](https://vueuse.org/)
 - **Mobilní platforma:** [Capacitor](https://capacitorjs.com/) (iOS & Android)
-- **Testování:** [Vitest](https://vitest.dev/)
+- **Testování:** [Vitest](https://vitest.dev/) (unit), [Playwright](https://playwright.dev/) (e2e)
 
 ---
 
@@ -109,6 +109,13 @@ Pro propojení webové aplikace s nativními platformami iOS a Android slouží 
   ```bash
   npm run test:unit
   ```
+- **End-to-end testy (Playwright):**
+  Předpoklady: běžící backend na `http://localhost:8080` s Development seedem (`student`/`student`, `admin`/`admin`) a DB/Redis (např. `docker compose -f docker-compose.dev.backend.yaml up -d` + backend z IDE, nebo `docker compose -f docker-compose.dev.frontend.yaml up -d`).
+  ```bash
+  npx playwright install chromium
+  npm run test:e2e
+  ```
+  Interaktivní režim: `npm run test:e2e:ui`. Playwright spustí Vite na `http://localhost:5173` se same-origin `/api` (Vite proxy → `http://localhost:8080`).
 - **Kontrola typů (TypeScript):**
   ```bash
   npm run type-check
