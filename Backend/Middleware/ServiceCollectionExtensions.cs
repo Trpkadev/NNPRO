@@ -45,24 +45,24 @@ public static class ServiceCollectionExtensions {
 
             services.Configure<RouteOptions>(options => options.ConstraintMap.Add("uint", typeof(UintRouteConstraint)));
 
-            // Trust Docker bridge subnets by default so Caddy's dynamic container IP is accepted
-            // for X-Forwarded-For / X-Forwarded-Proto, while excluding 10.0.0.0/8 unless explicitly configured.
-            // Can be narrowed down to the exact Docker network CIDR via ForwardedHeaders:KnownNetworks.
-            string[] configuredNetworks = configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? ["172.16.0.0/12", "192.168.0.0/16"];
-
             services.Configure<ForwardedHeadersOptions>(options => {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
                 options.ForwardLimit = 1;
-                options.KnownProxies.Clear();
                 options.KnownIPNetworks.Clear();
+                options.KnownProxies.Clear();
 
-                foreach (string cidr in configuredNetworks)
-                    if (IPNetwork.TryParse(cidr, out var network))
-                        options.KnownIPNetworks.Add(network);
+                string[] proxyIps = configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [];
+                foreach (string ip in proxyIps)
+                    if (IPAddress.TryParse(ip, out var parsedIp))
+                        options.KnownProxies.Add(parsedIp);
 
-                foreach (string proxyIp in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
-                    if (IPAddress.TryParse(proxyIp, out var ip))
-                        options.KnownProxies.Add(ip);
+                string[] proxyCidrs = configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [];
+                foreach (string cidr in proxyCidrs)
+                {
+                    string[] parts = cidr.Split('/');
+                    if (parts.Length == 2 && IPAddress.TryParse(parts[0], out var prefix) && int.TryParse(parts[1], out int prefixLength))
+                        options.KnownIPNetworks.Add(new IPNetwork(prefix, prefixLength));
+                }
             });
 
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -199,19 +199,26 @@ public static class ServiceCollectionExtensions {
                     throw new TooManyRequestsException(Resources.TooManyRequestsMessage, retryAfter);
                 };
 
-                options.AddPolicy("PublicGetPolicy",
-                    context => {
-                        string? identity = context.User.FindFirstValue("sub") ?? context.Connection.RemoteIpAddress?.ToString();
-                        if (string.IsNullOrEmpty(identity))
-                            return RateLimitPartition.GetNoLimiter("unknown");
+                options.AddPolicy("PublicGetPolicy", httpContext => {
+                    string? identity = httpContext.User.FindFirstValue("sub") ?? httpContext.Connection.RemoteIpAddress?.ToString();
 
-                        bool isRead = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
-                        return RateLimitPartition.GetFixedWindowLimiter($"{(isRead ? "read" : "write")}:{identity}",
-                            _ => new FixedWindowRateLimiterOptions {
-                                PermitLimit = isRead ? 100 : 30,
-                                Window = TimeSpan.FromMinutes(1)
+                    if (string.IsNullOrEmpty(identity))
+                        return RateLimitPartition.GetFixedWindowLimiter(
+                            partitionKey: "unknown-fallback",
+                            factory: _ => new FixedWindowRateLimiterOptions {
+                                PermitLimit = 10,
+                                Window = TimeSpan.FromMinutes(1),
+                                QueueLimit = 0
                             });
-                    });
+
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: identity,
+                        factory: _ => new FixedWindowRateLimiterOptions {
+                            PermitLimit = 60,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        });
+                });
 
                 options.AddPolicy("AuthPolicy",
                     context => {
