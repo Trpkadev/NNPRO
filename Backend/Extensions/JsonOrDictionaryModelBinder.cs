@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
@@ -12,81 +13,81 @@ public class JsonOrDictionaryModelBinder : IModelBinder {
     {
         ArgumentNullException.ThrowIfNull(bindingContext);
 
-        var valueProviderResult = bindingContext.ValueProvider.GetValue(bindingContext.ModelName);
-        if (valueProviderResult == ValueProviderResult.None)
-            return Task.CompletedTask;
+        var resultDict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string prefix = bindingContext.FieldName;
 
-        bindingContext.ModelState.SetModelValue(bindingContext.ModelName, valueProviderResult);
-        var rawValues = valueProviderResult.Values;
-        var parsedEntries = new List<KeyValuePair<string, string>>();
+        var valueProviderResult = bindingContext.ValueProvider.GetValue(prefix);
 
-        if (rawValues is [{ Length: > 0 } single] && single.TrimStart().StartsWith('{'))
-            try
-            {
-                using var doc = JsonDocument.Parse(single);
-                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        if (valueProviderResult != ValueProviderResult.None && !string.IsNullOrWhiteSpace(valueProviderResult.FirstValue))
+        {
+            string rawValue = valueProviderResult.FirstValue.Trim();
+
+            // JSON object (e.g. {"title":"C#"})
+            if (rawValue.StartsWith('{'))
+                try
                 {
-                    bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, "Filters must be a JSON object.");
+                    var jsonDict = JsonSerializer.Deserialize<Dictionary<string, string?>>(rawValue);
+                    if (jsonDict is null || jsonDict.Any(pair => pair.Value is null))
+                        throw new JsonException(Resources.FilterJsonValuesMustBeStrings);
+
+                    foreach ((string key, string? value) in jsonDict)
+                        resultDict[key] = value!;
+                }
+                catch (JsonException)
+                {
+                    bindingContext.ModelState.TryAddModelError(prefix, Resources.FiltersMustBeJsonObjectOrKeyValuePairs);
+                    bindingContext.Result = ModelBindingResult.Failed();
                     return Task.CompletedTask;
                 }
-
-                foreach (var prop in doc.RootElement.EnumerateObject())
+            else
+                // Key=Value (e.g. title=C#,description=intro)
+                foreach (string pair in SplitUnescapedCommas(rawValue))
                 {
-                    if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+                    string[] parts = pair.Split('=', 2);
+                    if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
                     {
-                        bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, "Nested filter values are not supported.");
+                        bindingContext.ModelState.TryAddModelError(prefix, Resources.FiltersMustBeJsonObjectOrKeyValuePairs);
+                        bindingContext.Result = ModelBindingResult.Failed();
                         return Task.CompletedTask;
                     }
 
-                    string val = prop.Value.ValueKind == JsonValueKind.Null ? string.Empty : prop.Value.ToString();
-                    parsedEntries.Add(new KeyValuePair<string, string>(prop.Name, val));
+                    resultDict[parts[0].Trim()] = parts[1].Replace(@"\,", ",", StringComparison.Ordinal).Trim();
                 }
-            }
-            catch (JsonException)
-            {
-                bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, "Invalid JSON filter format.");
-                return Task.CompletedTask;
-            }
-        else
-            foreach (string? item in rawValues)
-            {
-                if (string.IsNullOrWhiteSpace(item)) continue;
+        }
 
-                int separatorIndex = item.IndexOf('=');
-                if (separatorIndex <= 0)
-                {
-                    bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, $"Invalid filter entry '{item}'.");
-                    return Task.CompletedTask;
-                }
-
-                parsedEntries.Add(new KeyValuePair<string, string>(item[..separatorIndex], item[(separatorIndex + 1)..]));
-            }
-
-        if (parsedEntries.Count > MaxFilterCount)
+        if (resultDict.Count > MaxFilterCount)
         {
-            bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, $"Maximum number of filters ({MaxFilterCount}) exceeded.");
+            bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, string.Format(CultureInfo.InvariantCulture, Resources.TooManyFiltersError, MaxFilterCount));
+            bindingContext.Result = ModelBindingResult.Failed();
             return Task.CompletedTask;
         }
 
-        var result = new Dictionary<string, string>(parsedEntries.Count, StringComparer.OrdinalIgnoreCase);
-        foreach ((string key, string value) in parsedEntries)
+        foreach ((string key, string? value) in resultDict)
+            if (key.Length > MaxFilterKeyLength || (value?.Length ?? 0) > MaxFilterValueLength)
+            {
+                bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, string.Format(CultureInfo.InvariantCulture, Resources.FilterLengthExceededError, MaxFilterKeyLength, MaxFilterValueLength));
+                bindingContext.Result = ModelBindingResult.Failed();
+                return Task.CompletedTask;
+            }
+
+        bindingContext.Result = ModelBindingResult.Success(resultDict);
+        return Task.CompletedTask;
+    }
+
+    private static string[] SplitUnescapedCommas(string input)
+    {
+        List<string> result = [];
+        int start = 0;
+        for (int i = 0; i < input.Length; i++)
         {
-            if (key.Length > MaxFilterKeyLength)
-            {
-                bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, $"Filter key exceeds maximum length of {MaxFilterKeyLength} characters.");
-                return Task.CompletedTask;
-            }
+            if (input[i] != ',' || i != 0 && input[i - 1] == '\\')
+                continue;
 
-            if (value.Length > MaxFilterValueLength)
-            {
-                bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, $"Filter value exceeds maximum length of {MaxFilterValueLength} characters.");
-                return Task.CompletedTask;
-            }
-
-            result[key] = value;
+            result.Add(input[start..i]);
+            start = i + 1;
         }
 
-        bindingContext.Result = ModelBindingResult.Success(result);
-        return Task.CompletedTask;
+        result.Add(input[start..]);
+        return [.. result];
     }
 }
