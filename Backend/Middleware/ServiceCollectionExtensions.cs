@@ -200,21 +200,22 @@ public static class ServiceCollectionExtensions {
                 };
 
                 options.AddPolicy("PublicGetPolicy", httpContext => {
+                    bool isRead = HttpMethods.IsGet(httpContext.Request.Method) || HttpMethods.IsHead(httpContext.Request.Method);
                     string? identity = httpContext.User.FindFirstValue("sub") ?? httpContext.Connection.RemoteIpAddress?.ToString();
 
                     if (string.IsNullOrEmpty(identity))
                         return RateLimitPartition.GetFixedWindowLimiter(
-                            partitionKey: "unknown-fallback",
+                            partitionKey: $"{(isRead ? "read" : "write")}:unknown",
                             factory: _ => new FixedWindowRateLimiterOptions {
-                                PermitLimit = 10,
+                                PermitLimit = isRead ? 20 : 5,
                                 Window = TimeSpan.FromMinutes(1),
                                 QueueLimit = 0
                             });
 
                     return RateLimitPartition.GetFixedWindowLimiter(
-                        partitionKey: identity,
+                        partitionKey: $"{(isRead ? "read" : "write")}:{identity}",
                         factory: _ => new FixedWindowRateLimiterOptions {
-                            PermitLimit = 60,
+                            PermitLimit = isRead ? 100 : 30,
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0
                         });
