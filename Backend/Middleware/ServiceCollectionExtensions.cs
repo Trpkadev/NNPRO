@@ -28,6 +28,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using StackExchange.Redis;
 using IPNetwork=System.Net.IPNetwork;
 
 namespace Backend.Middleware;
@@ -115,6 +116,7 @@ public static class ServiceCollectionExtensions {
 
             var serverVersion = new MariaDbServerVersion(new Version(12, 3, 0));
             services.AddDbContextFactory<AppDbContext>(options => options.UseMySql(connectionString, serverVersion));
+            services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnectionString));
             services.AddStackExchangeRedisCache(options => {
                 options.Configuration = redisConnectionString;
                 options.InstanceName = "Elearning_";
@@ -292,8 +294,8 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<IAdminService, AdminService>();
             services.AddScoped<IAdminSessionService, AdminSessionService>();
             services.AddScoped<IRefreshTokenService, RefreshTokenService>();
-            services.AddScoped<ILoginThrottleService, LoginThrottleService>();
 
+            services.AddSingleton<ILoginThrottleService, LoginThrottleService>();
             services.AddSingleton<IHasher, Argon2Hasher>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
             services.AddSingleton<IAttemptConcurrencyGate, AttemptConcurrencyGate>();
