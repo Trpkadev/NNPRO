@@ -81,7 +81,10 @@ public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, I
             })
             .Filter(requestQuery.Filters);
 
-        if (questionInfo.RandomizeAnswers && string.IsNullOrWhiteSpace(requestQuery.SortBy))
+        bool isInstructorOrAdmin = manageAuth == CourseAuthorizationResult.Allowed;
+        bool hasExplicitSorting = !string.IsNullOrWhiteSpace(requestQuery.SortBy);
+
+        if (questionInfo.RandomizeAnswers && !(isInstructorOrAdmin && hasExplicitSorting))
             query = quizShuffler.OrderOptions(query, option => option.Id, activeAttemptId ?? currentUser.Id, questionId);
         else
             query = query.OrderByProperty(requestQuery.Sorting);
