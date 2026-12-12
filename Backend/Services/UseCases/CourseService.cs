@@ -24,15 +24,15 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
             case CourseAuthorizationResult.CourseNotFound:
                 throw ServiceException.NotFound(Resources.ErrorCourseNotFound);
 
-            case CourseAuthorizationResult.Allowed:
             case CourseAuthorizationResult.Forbidden:
+                throw ServiceException.Forbidden(Resources.ErrorCourseAccessDenied);
+
+            case CourseAuthorizationResult.Allowed:
                 break;
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(id), id, Resources.ErrorUnexpectedCourseAccessAuthorizationResult);
         }
-
-        bool hasAccess = authorization == CourseAuthorizationResult.Allowed;
 
         var course = await db.Courses.AsNoTracking()
                          .Where(candidate => candidate.Id == id)
@@ -47,22 +47,8 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         var instructors = await db.Users.AsNoTracking()
             .Where(instructor => instructor.TeachingCourses.Any(teachingCourse => teachingCourse.Id == id))
             .OrderBy(instructor => instructor.Id)
-            .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, hasAccess ? instructor.Email : string.Empty))
+            .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, instructor.Email))
             .ToArrayAsync(ct);
-
-        if (!hasAccess)
-        {
-            return new CourseDetailResponseDto(
-                course.Id,
-                course.Title,
-                course.Description,
-                false,
-                instructors,
-                [],
-                0,
-                0,
-                0m);
-        }
 
         var rawSections = await db.Sections.AsNoTracking()
             .Where(section => section.CourseId == id)
