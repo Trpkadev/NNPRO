@@ -3,6 +3,7 @@ import { type Page, expect } from '@playwright/test'
 export const seededUsers = {
   student: { identifier: 'student', password: 'student' },
   admin: { identifier: 'admin', password: 'admin' },
+  instructor: { identifier: 'instructor', password: 'instructor' },
 } as const
 
 export async function prepareApp(page: Page) {

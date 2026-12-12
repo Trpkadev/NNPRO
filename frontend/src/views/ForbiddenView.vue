@@ -12,7 +12,10 @@ function goBack() {
 </script>
 
 <template>
-  <main class="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center select-none">
+  <main
+    data-testid="forbidden-page"
+    class="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center select-none"
+  >
     <div class="max-w-md w-full space-y-6">
       <div class="space-y-2">
         <div
@@ -21,7 +24,7 @@ function goBack() {
           <i class="oi oi-lock text-4xl" />
         </div>
         <p class="text-7xl font-extrabold text-red-500 tracking-tight">403</p>
-        <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0">
+        <h1 data-testid="forbidden-title" class="text-2xl font-bold text-surface-900 dark:text-surface-0">
           {{ t('forbidden.title') }}
         </h1>
         <p class="text-surface-600 dark:text-surface-400 text-sm leading-relaxed">
