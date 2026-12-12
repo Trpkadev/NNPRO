@@ -67,6 +67,7 @@ function openEnrollDialog(course: { id: number; title: string; needsAccessKey: b
 
         <RoleGuard :roles="[UserRoles.Instructor, UserRoles.Admin]">
           <Button
+            data-testid="nav-instructor"
             :label="t('nav.instructorZone')"
             icon="oi oi-briefcase"
             severity="warn"
