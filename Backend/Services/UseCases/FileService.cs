@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text;
 using Backend.Configuration;
 using Backend.Data;
 using Backend.Exceptions;
@@ -36,7 +37,9 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
             throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
 
         string safeOriginalName = Path.GetFileName(fileName);
-        if (string.IsNullOrWhiteSpace(safeOriginalName) || safeOriginalName.Length > StoredFile.MaxFileNameLength)
+        if (string.IsNullOrWhiteSpace(safeOriginalName)
+            || safeOriginalName.Length > StoredFile.MaxFileNameLength
+            || safeOriginalName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
 
         string extension = Path.GetExtension(safeOriginalName);
@@ -55,6 +58,21 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         if (!format.IsValidHeader(headerBuffer.AsSpan(0, headerBytesRead)))
             throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
 
+        long preCheckTotalUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
+                                          .SumAsync(f => (long?)f.SizeBytes, ct)
+                                      ?? 0L;
+        long remainingTotalQuota = options.MaxTotalStorageBytes - preCheckTotalUsedBytes;
+        if (sizeBytes > remainingTotalQuota)
+            throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
+
+        long preCheckUserUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
+                                         .Where(f => f.OwnerId == currentUser.Id)
+                                         .SumAsync(f => (long?)f.SizeBytes, ct)
+                                     ?? 0L;
+        long remainingUserQuota = options.MaxUserStorageBytes - preCheckUserUsedBytes;
+        if (sizeBytes > remainingUserQuota)
+            throw ServiceException.InsufficientStorage(Resources.UserFileStorageQuotaExceeded);
+
         string rootPath = Path.GetFullPath(options.RootPath);
         Directory.CreateDirectory(rootPath);
 
@@ -63,25 +81,38 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
 
         try
         {
-            long actualSizeBytes = await WriteWithLimitAsync(content, headerBuffer.AsMemory(0, headerBytesRead), fullPath, options.MaxFileSizeBytes, ct);
+            long actualSizeBytes = await WriteWithLimitAsync(
+                content,
+                headerBuffer.AsMemory(0, headerBytesRead),
+                fullPath,
+                options.MaxFileSizeBytes,
+                remainingTotalQuota,
+                remainingUserQuota,
+                ct);
 
-            long totalUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
-                .SumAsync(f => f.SizeBytes, ct);
-            if (totalUsedBytes + actualSizeBytes > options.MaxTotalStorageBytes)
-                throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
+            if (string.Equals(normalizedContentType, "text/plain", StringComparison.OrdinalIgnoreCase)
+                && !await IsValidPlainTextFileAsync(fullPath, headerBuffer.AsMemory(0, headerBytesRead), ct))
+                throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
 
-            long userUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
-                .Where(f => f.OwnerId == currentUser.Id)
-                .SumAsync(f => f.SizeBytes, ct);
-            if (userUsedBytes + actualSizeBytes > options.MaxUserStorageBytes)
-                throw ServiceException.InsufficientStorage(Resources.UserFileStorageQuotaExceeded);
-
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             bool userExists = await db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {currentUser.Id} FOR UPDATE")
                 .AsNoTracking()
                 .AnyAsync(ct);
             if (!userExists)
                 throw ServiceException.NotFound(Resources.ErrorUserNotFound);
+
+            long totalUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
+                                      .SumAsync(f => (long?)f.SizeBytes, ct)
+                                  ?? 0L;
+            if (totalUsedBytes + actualSizeBytes > options.MaxTotalStorageBytes)
+                throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
+
+            long userUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
+                                     .Where(f => f.OwnerId == currentUser.Id)
+                                     .SumAsync(f => (long?)f.SizeBytes, ct)
+                                 ?? 0L;
+            if (userUsedBytes + actualSizeBytes > options.MaxUserStorageBytes)
+                throw ServiceException.InsufficientStorage(Resources.UserFileStorageQuotaExceeded);
 
             StoredFile storedFile = new() {
                 FileName = safeOriginalName,
@@ -176,27 +207,44 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         logger.StoredFileDeleted(currentUser.Id, fileId);
     }
 
-    private async static Task<long> WriteWithLimitAsync(Stream source, ReadOnlyMemory<byte> initialChunk, string fullPath, long maxBytes, CancellationToken ct)
+    private async static Task<long> WriteWithLimitAsync(
+        Stream source,
+        ReadOnlyMemory<byte> initialChunk,
+        string fullPath,
+        long maxFileBytes,
+        long remainingTotalQuota,
+        long remainingUserQuota,
+        CancellationToken ct)
     {
         await using FileStream targetStream = new(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
         await targetStream.WriteAsync(initialChunk, ct);
         long totalWritten = initialChunk.Length;
 
-        if (totalWritten > maxBytes)
-            throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
+        ValidateWriteLimits(totalWritten, maxFileBytes, remainingTotalQuota, remainingUserQuota);
 
         byte[] buffer = new byte[81920];
         int bytesRead;
         while ((bytesRead = await source.ReadAsync(buffer, ct)) > 0)
         {
             totalWritten += bytesRead;
-            if (totalWritten > maxBytes)
-                throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
+            ValidateWriteLimits(totalWritten, maxFileBytes, remainingTotalQuota, remainingUserQuota);
 
             await targetStream.WriteAsync(buffer.AsMemory(0, bytesRead), ct);
         }
 
         return totalWritten;
+    }
+
+    private static void ValidateWriteLimits(long totalWritten, long maxFileBytes, long remainingTotalQuota, long remainingUserQuota)
+    {
+        if (totalWritten > maxFileBytes)
+            throw ServiceException.BadRequest(Resources.ErrorStoredFileTooLarge);
+
+        if (totalWritten > remainingTotalQuota)
+            throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
+
+        if (totalWritten > remainingUserQuota)
+            throw ServiceException.InsufficientStorage(Resources.UserFileStorageQuotaExceeded);
     }
 
     private async Task<AuthorizedFileRecord> GetAuthorizedFileAsync(uint fileId, CancellationToken ct)
@@ -247,6 +295,38 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
             [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] or [0xEF, 0xBB, 0xBF, ..] => true,
             _ => !header.Contains((byte)0)
         };
+    }
+
+    private async static Task<bool> IsValidPlainTextFileAsync(string filePath, ReadOnlyMemory<byte> header, CancellationToken ct)
+    {
+        Encoding encoding = header.Span switch {
+            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
+            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
+            [0xEF, 0xBB, 0xBF, ..] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true),
+            _ => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
+        };
+
+        try
+        {
+            await using FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+            using StreamReader reader = new(stream, encoding, detectEncodingFromByteOrderMarks: false);
+
+            char[] buffer = new char[4096];
+            int charsRead;
+            while ((charsRead = await reader.ReadAsync(buffer, ct)) > 0)
+                for (int i = 0; i < charsRead; i++)
+                {
+                    char c = buffer[i];
+                    if (char.IsControl(c) && c is not ('\r' or '\n' or '\t'))
+                        return false;
+                }
+
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
     }
 
     private static string NormalizeContentType(string? contentType)
