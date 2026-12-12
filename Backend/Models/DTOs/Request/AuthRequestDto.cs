@@ -9,8 +9,11 @@ public sealed record LoginRequestDto(
     [MaxLength(100)] string? DeviceName = null) : IValidatableObject {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (string.IsNullOrWhiteSpace(Username) && string.IsNullOrWhiteSpace(Email) || string.IsNullOrWhiteSpace(Password))
+        if (string.IsNullOrWhiteSpace(Username) && string.IsNullOrWhiteSpace(Email))
             yield return new ValidationResult(Resources.ValidationLoginIdentifierRequired, [nameof(Username), nameof(Email)]);
+
+        if (string.IsNullOrWhiteSpace(Password))
+            yield return new ValidationResult(Resources.ErrorInvalidPassword, [nameof(Password)]);
     }
 }
 
