@@ -135,8 +135,16 @@ public static class QueryableExtensions {
 
             if (targetType == typeof(string))
             {
-                var containsMethod = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
-                filterCondition = Expression.Call(propertyAccess, containsMethod, constant);
+                string escaped = ((string)convertedValue!)
+                    .Replace(@"\", @"\\", StringComparison.Ordinal)
+                    .Replace("%", @"\%", StringComparison.Ordinal)
+                    .Replace("_", @"\_", StringComparison.Ordinal);
+
+                var pattern = Expression.Constant($"%{escaped}%", typeof(string));
+                var escapeChar = Expression.Constant(@"\", typeof(string));
+                var efFunctions = Expression.Property(null, typeof(EF), nameof(EF.Functions));
+                var likeMethod = typeof(DbFunctionsExtensions).GetMethod(nameof(DbFunctionsExtensions.Like), [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
+                filterCondition = Expression.Call(null, likeMethod, efFunctions, propertyAccess, pattern, escapeChar);
             }
             else
             {
