@@ -189,6 +189,7 @@ async function handleLogout() {
 
               <!-- Odhlášení -->
               <Button
+                data-testid="nav-logout"
                 icon="oi oi-sign-out"
                 severity="secondary"
                 text

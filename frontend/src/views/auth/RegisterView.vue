@@ -176,6 +176,7 @@ const onSubmit = handleSubmit(async (formValues) => {
 
       <Button
         type="submit"
+        data-testid="register-submit"
         :label="t('auth.registerSubmit')"
         icon="oi oi-user-plus"
         class="w-full mt-2"
