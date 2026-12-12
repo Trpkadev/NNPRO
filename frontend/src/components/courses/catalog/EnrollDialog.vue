@@ -124,6 +124,7 @@ async function handleEnroll() {
 
         <Button
           type="submit"
+          data-testid="enroll-confirm"
           :label="t('courses.enrollBtn')"
           icon="oi oi-check"
           :loading="enrollMutation.isPending.value"

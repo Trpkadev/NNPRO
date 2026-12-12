@@ -144,7 +144,7 @@ function handleUnenroll() {
         >
           <i class="oi oi-lock text-3xl text-surface-400" />
 
-          <p class="font-semibold">
+          <p data-testid="course-content-locked" class="font-semibold">
             {{ t('courses.contentLockedTitle') }}
           </p>
 
