@@ -1,0 +1,79 @@
+<script setup lang="ts">
+defineProps<{
+  quiz: Pick<
+    QuizResponseDto,
+    'title' | 'passingThresholdPercent' | 'maxAttempts' | 'timeLimitSeconds' | 'sectionTitle'
+  >
+  attemptEnabled: boolean
+  canStartQuiz: boolean
+  startDisabled: boolean
+  startLoading: boolean
+}>()
+
+const emit = defineEmits<{
+  start: []
+}>()
+
+const { t } = useI18n()
+</script>
+
+<template>
+  <div
+    class="p-6 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs"
+  >
+    <div class="space-y-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <Tag
+          :value="
+            t('quizzes.passingThreshold', {
+              percent: quiz.passingThresholdPercent,
+            })
+          "
+          severity="warn"
+        />
+
+        <Tag
+          :value="
+            quiz.maxAttempts
+              ? t('quizzes.maxAttempts', {
+                  count: quiz.maxAttempts,
+                })
+              : t('quizzes.unlimitedAttempts')
+          "
+          severity="secondary"
+        />
+
+        <Tag
+          :value="
+            quiz.timeLimitSeconds
+              ? t('quizzes.timeLimit', {
+                  seconds: quiz.timeLimitSeconds,
+                })
+              : t('quizzes.noTimeLimit')
+          "
+          severity="info"
+        />
+      </div>
+
+      <h1 data-testid="quiz-title" class="text-2xl font-bold">
+        {{ quiz.title }}
+      </h1>
+
+      <p v-if="quiz.sectionTitle" class="text-xs text-surface-500">
+        {{ quiz.sectionTitle }}
+      </p>
+    </div>
+
+    <!-- Spuštění kvízu pro povolené role -->
+    <div v-if="attemptEnabled" class="shrink-0">
+      <Button
+        data-testid="quiz-start"
+        :label="t('quizzes.startQuiz')"
+        icon="oi oi-play"
+        :disabled="!canStartQuiz || startDisabled"
+        :loading="startLoading"
+        @click="emit('start')"
+      />
+    </div>
+  </div>
+</template>

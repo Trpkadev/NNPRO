@@ -26,9 +26,7 @@ export function useMyProgressQuery(
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   return useQuery({
-    queryKey: computed(() =>
-      queryKeys.users.myProgress(toValue(courseId), toValue(params)),
-    ),
+    queryKey: computed(() => queryKeys.users.myProgress(toValue(courseId), toValue(params))),
     queryFn: () => usersService.getMyProgress(toValue(courseId), toValue(params)),
     enabled: computed(() => toValue(enabled) && Number(toValue(courseId)) > 0),
   })

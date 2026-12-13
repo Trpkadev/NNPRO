@@ -84,16 +84,6 @@ const isResumingAttempt = ref(false)
 const isStartingAttempt = ref(false)
 const startError = ref<string | null>(null)
 
-const {
-  data: viewedAttempt,
-  isLoading: viewedAttemptLoading,
-  isError: viewedAttemptError,
-  error: viewedAttemptErrorObj,
-} = useQuizAttemptDetailQuery(
-  computed(() => viewedAttemptId.value ?? 0),
-  computed(() => attemptEnabled.value && viewedAttemptId.value !== null),
-)
-
 async function loadAttemptQuestions(): Promise<QuestionWithOptionsResponseDto[]> {
   const response = await quizzesService.getQuestions(quizId.value, {
     Page: 1,
@@ -182,6 +172,12 @@ function handleAttemptCompleted(attempt: QuizAttemptDetailResponseDto) {
   void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.detail(quizId.value) })
 }
 
+function handleCancelAttempt() {
+  activeAttemptId.value = null
+  activeAttemptStartedAt.value = null
+  activeQuestions.value = []
+}
+
 function handleViewAttempt(attemptId: number) {
   if (!attemptEnabled.value || !Number.isSafeInteger(attemptId) || attemptId <= 0) {
     return
@@ -215,11 +211,7 @@ function handleBackToOverview() {
         "
       />
 
-      <RefreshButton
-        v-if="validIds"
-        :loading="isRefreshing"
-        @refresh="handleRefresh"
-      />
+      <RefreshButton v-if="validIds" :loading="isRefreshing" @refresh="handleRefresh" />
     </div>
 
     <Message v-if="courseId === 0" severity="error" :closable="false">
@@ -249,11 +241,7 @@ function handleBackToOverview() {
         :questions="activeQuestions"
         :key="activeAttemptId"
         @completed="handleAttemptCompleted"
-        @cancel="
-          activeAttemptId = null;
-          activeAttemptStartedAt = null;
-          activeQuestions = []
-        "
+        @cancel="handleCancelAttempt"
       />
 
       <!-- Výsledek právě dokončeného pokusu -->
@@ -264,109 +252,23 @@ function handleBackToOverview() {
       />
 
       <!-- Detail historického pokusu -->
-      <div v-else-if="attemptEnabled && viewedAttemptId !== null" class="space-y-4">
-        <div v-if="viewedAttemptLoading" class="space-y-3">
-          <Skeleton height="8rem" class="rounded-2xl" />
-          <Skeleton height="6rem" class="rounded-2xl" />
-        </div>
-
-        <Message v-else-if="viewedAttemptError" severity="error" :closable="false">
-          {{ getApiErrorMessage(viewedAttemptErrorObj) }}
-        </Message>
-
-        <Message
-          v-else-if="!viewedAttempt || viewedAttempt.quizId !== quizId"
-          severity="error"
-          :closable="false"
-        >
-          {{ t('quizzes.quizNotFound') }}
-        </Message>
-
-        <QuizResultSummary
-          v-else-if="viewedAttempt.submittedAtUtc"
-          :attempt="viewedAttempt"
-          @back="handleBackToOverview"
-        />
-
-        <Message v-else severity="info" :closable="false">
-          {{ t('quizzes.inProgress') }}
-        </Message>
-
-        <Button
-          v-if="
-            viewedAttemptError ||
-            !viewedAttempt ||
-            !viewedAttempt.submittedAtUtc ||
-            viewedAttempt.quizId !== quizId
-          "
-          :label="t('quizzes.backToQuizOverview')"
-          icon="oi oi-arrow-left"
-          severity="secondary"
-          outlined
-          @click="handleBackToOverview"
-        />
-      </div>
+      <QuizAttemptDetailPanel
+        v-else-if="attemptEnabled && viewedAttemptId !== null"
+        :quiz-id="quizId"
+        :attempt-id="viewedAttemptId"
+        @back="handleBackToOverview"
+      />
 
       <!-- Přehled kvízu -->
       <template v-else>
-        <div
-          class="p-6 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs"
-        >
-          <div class="space-y-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <Tag
-                :value="
-                  t('quizzes.passingThreshold', {
-                    percent: quiz.passingThresholdPercent,
-                  })
-                "
-                severity="warn"
-              />
-
-              <Tag
-                :value="
-                  quiz.maxAttempts
-                    ? t('quizzes.maxAttempts', {
-                        count: quiz.maxAttempts,
-                      })
-                    : t('quizzes.unlimitedAttempts')
-                "
-                severity="secondary"
-              />
-
-              <Tag
-                :value="
-                  quiz.timeLimitSeconds
-                    ? t('quizzes.timeLimit', {
-                        seconds: quiz.timeLimitSeconds,
-                      })
-                    : t('quizzes.noTimeLimit')
-                "
-                severity="info"
-              />
-            </div>
-
-            <h1 data-testid="quiz-title" class="text-2xl font-bold">
-              {{ quiz.title }}
-            </h1>
-
-            <p v-if="quiz.sectionTitle" class="text-xs text-surface-500">
-              {{ quiz.sectionTitle }}
-            </p>
-          </div>
-
-          <!-- Spuštění kvízu pro povolené role -->
-          <div v-if="attemptEnabled" class="shrink-0">
-            <Button
-              data-testid="quiz-start"
-              :label="t('quizzes.startQuiz')"
-              icon="oi oi-play"
-              :disabled="!canStartQuiz || isStartingAttempt || isResumingAttempt"
-              :loading="startAttemptMutation.isPending.value || attemptsLoading"
-              @click="handleStartQuiz"
-            />
-          </div>
-        </div>
+        <QuizOverviewCard
+          :quiz="quiz"
+          :attempt-enabled="attemptEnabled"
+          :can-start-quiz="canStartQuiz"
+          :start-disabled="isStartingAttempt || isResumingAttempt"
+          :start-loading="startAttemptMutation.isPending.value || attemptsLoading"
+          @start="handleStartQuiz"
+        />
 
         <!-- Pokusy přihlášeného uživatele -->
         <template v-if="attemptEnabled">

@@ -9,9 +9,7 @@ const { t } = useI18n()
 
 const isExpanded = ref(props.initiallyExpanded ?? true)
 
-const lessons = computed(() =>
-  [...(props.section.lessons ?? [])].sort((a, b) => a.order - b.order),
-)
+const lessons = computed(() => [...(props.section.lessons ?? [])].sort((a, b) => a.order - b.order))
 
 const quizzes = computed(() => props.section.quizzes ?? [])
 
@@ -43,10 +41,7 @@ const completedInSectionCount = computed(
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span
-          v-if="lessons.length > 0"
-          class="text-xs font-medium text-surface-500"
-        >
+        <span v-if="lessons.length > 0" class="text-xs font-medium text-surface-500">
           {{ completedInSectionCount }} / {{ lessons.length }}
         </span>
         <i

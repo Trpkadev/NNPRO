@@ -51,12 +51,6 @@ function openUserDetail(userId: number) {
   detailDrawerVisible.value = true
 }
 
-function getRoleSeverity(role: string) {
-  if (role === UserRoles.Admin) return 'danger'
-  if (role === UserRoles.Instructor) return 'warn'
-  return 'info'
-}
-
 function confirmDeleteUser(user: UserResponseDto) {
   confirm.require({
     header: t('common.confirmDeleteTitle'),
@@ -156,56 +150,15 @@ function clearFilters() {
     </div>
 
     <!-- Tabulka uživatelů se stránkováním -->
-    <div
+    <AdminUsersTable
       v-else
-      class="rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 overflow-hidden p-4 space-y-4"
-    >
-      <DataTable :value="users" striped-rows responsive-layout="scroll">
-        <Column field="id" :header="t('admin.id')" />
-        <Column field="username" :header="t('admin.username')">
-          <template #body="{ data }">
-            <span class="font-semibold">{{ data.username }}</span>
-          </template>
-        </Column>
-        <Column field="email" :header="t('admin.email')" />
-        <Column field="role" :header="t('admin.role')">
-          <template #body="{ data }">
-            <Tag :value="data.role" :severity="getRoleSeverity(data.role)" />
-          </template>
-        </Column>
-        <Column field="enrollmentCount" :header="t('admin.enrollmentsCount')" />
-        <Column field="activeSessionCount" :header="t('admin.activeSessionsCount')" />
-        <Column :header="t('common.actions')">
-          <template #body="{ data }">
-            <div class="flex items-center gap-1.5">
-              <Button
-                :label="t('common.edit')"
-                icon="oi oi-cog"
-                size="small"
-                severity="secondary"
-                outlined
-                @click="openUserDetail(data.id)"
-              />
-              <Button
-                icon="oi oi-trash"
-                severity="danger"
-                text
-                rounded
-                size="small"
-                :aria-label="t('common.delete')"
-                @click="confirmDeleteUser(data)"
-              />
-            </div>
-          </template>
-        </Column>
-      </DataTable>
-
-      <PaginationControls
-        :pagination="pagination"
-        :loading="isLoading"
-        @update:page="page = $event"
-      />
-    </div>
+      :users="users"
+      :pagination="pagination"
+      :loading="isLoading"
+      @edit="openUserDetail"
+      @delete="confirmDeleteUser"
+      @update:page="page = $event"
+    />
 
     <!-- Postranní panel detailu uživatele, změny role a správy relací -->
     <AdminUserDetailDrawer v-model:visible="detailDrawerVisible" :user-id="selectedUserId" />

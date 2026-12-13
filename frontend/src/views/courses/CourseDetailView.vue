@@ -111,39 +111,14 @@ function handleUnenroll() {
     </div>
 
     <div v-else-if="courseError" class="space-y-4">
-      <div
+      <CourseLockedCard
         v-if="authStore.isStudent && isForbiddenError"
-        class="p-6 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 text-center space-y-3"
-      >
-        <i class="oi oi-lock text-3xl text-surface-400" />
-
-        <p data-testid="course-content-locked" class="font-semibold">
-          {{ t('courses.contentLockedTitle') }}
-        </p>
-
-        <p class="text-sm text-surface-500">
-          {{ t('courses.contentLockedDescription') }}
-        </p>
-
-        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-          <Button
-            data-testid="course-enroll"
-            :label="t('courses.enrollBtn')"
-            icon="oi oi-user-plus"
-            size="small"
-            @click="enrollDialogVisible = true"
-          />
-
-          <Button
-            :label="t('courses.backToCatalog')"
-            icon="oi oi-arrow-left"
-            severity="secondary"
-            outlined
-            size="small"
-            @click="router.push({ name: 'home' })"
-          />
-        </div>
-      </div>
+        :show-enroll="true"
+        enroll-test-id="course-enroll"
+        :show-back-to-catalog="true"
+        @enroll="enrollDialogVisible = true"
+        @back-to-catalog="router.push({ name: 'home' })"
+      />
 
       <Message v-else-if="isForbiddenError" severity="warn" :closable="false">
         {{ getApiErrorMessage(courseErrorObj, t('courses.loadError')) }}
@@ -177,28 +152,11 @@ function handleUnenroll() {
         </h2>
 
         <!-- Uživatel nemá přístup -->
-        <div
+        <CourseLockedCard
           v-if="!canViewContent"
-          class="p-6 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 text-center space-y-3"
-        >
-          <i class="oi oi-lock text-3xl text-surface-400" />
-
-          <p data-testid="course-content-locked" class="font-semibold">
-            {{ t('courses.contentLockedTitle') }}
-          </p>
-
-          <p class="text-sm text-surface-500">
-            {{ t('courses.contentLockedDescription') }}
-          </p>
-
-          <Button
-            v-if="authStore.isStudent"
-            :label="t('courses.enrollBtn')"
-            icon="oi oi-user-plus"
-            size="small"
-            @click="enrollDialogVisible = true"
-          />
-        </div>
+          :show-enroll="authStore.isStudent"
+          @enroll="enrollDialogVisible = true"
+        />
 
         <!-- Kurz nemá žádné sekce -->
         <div
@@ -219,7 +177,6 @@ function handleUnenroll() {
           />
         </div>
       </section>
-
     </template>
 
     <Message v-else severity="error" :closable="false">

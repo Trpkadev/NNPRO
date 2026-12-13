@@ -66,11 +66,7 @@ async function handleDownload(attachment: AttachmentResponseDto) {
         </div>
 
         <span class="text-xs font-semibold text-primary shrink-0">
-          {{
-            downloadingId === att.id
-              ? t('common.loading')
-              : t('lessons.downloadAttachment')
-          }}
+          {{ downloadingId === att.id ? t('common.loading') : t('lessons.downloadAttachment') }}
         </span>
       </button>
     </div>

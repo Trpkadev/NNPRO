@@ -24,7 +24,10 @@ function goBack() {
           <i class="oi oi-lock text-4xl" />
         </div>
         <p class="text-7xl font-extrabold text-red-500 tracking-tight">403</p>
-        <h1 data-testid="forbidden-title" class="text-2xl font-bold text-surface-900 dark:text-surface-0">
+        <h1
+          data-testid="forbidden-title"
+          class="text-2xl font-bold text-surface-900 dark:text-surface-0"
+        >
           {{ t('forbidden.title') }}
         </h1>
         <p class="text-surface-600 dark:text-surface-400 text-sm leading-relaxed">

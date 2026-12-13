@@ -21,21 +21,18 @@ const deleteOptionMutation = useDeleteAnswerOptionMutation()
 
 const options = computed(() => optionsResponse.value?.data ?? [])
 
-const isSingleChoice = computed(() => props.question.type === QuestionTypes.SingleChoice)
 const isMultipleChoice = computed(() => props.question.type === QuestionTypes.MultipleChoice)
 const isTrueFalse = computed(() => props.question.type === QuestionTypes.TrueFalse)
 
-const newText = ref('')
-const newIsCorrect = ref(false)
-const newImageFile = ref<File | null>(null)
-
 const isSaving = ref(false)
+const isAddingOption = ref(false)
 const deletingOptionId = ref<number | null>(null)
 const errorMessage = ref<string | null>(null)
 
 const isBusy = computed(
   () =>
     isSaving.value ||
+    isAddingOption.value ||
     createOptionMutation.isPending.value ||
     updateOptionMutation.isPending.value ||
     deleteOptionMutation.isPending.value,
@@ -114,49 +111,6 @@ async function handleToggleCorrect(option: AnswerOptionEditorResponseDto) {
         await updateCorrect(option, true)
       }
     }
-  } catch (err) {
-    errorMessage.value = getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError'))
-  } finally {
-    isSaving.value = false
-  }
-}
-
-function handleNewImageSelected(event: Event) {
-  const input = event.target as HTMLInputElement
-  newImageFile.value = input.files?.[0] ?? null
-}
-
-async function handleAddOption() {
-  if (isBusy.value || isTrueFalse.value) return
-
-  errorMessage.value = null
-
-  if (!newText.value.trim()) {
-    errorMessage.value = t('validation.required')
-    return
-  }
-
-  isSaving.value = true
-
-  try {
-    let imageId: number | null = null
-    if (newImageFile.value) {
-      imageId = await filesService.upload(newImageFile.value)
-    }
-
-    await createOptionMutation.mutateAsync({
-      questionId: props.question.id,
-      payload: {
-        text: newText.value.trim(),
-        imageId,
-        // U SingleChoice vybereme správnou odpověď až po přidání
-        isCorrect: isMultipleChoice.value && newIsCorrect.value,
-      },
-    })
-
-    newText.value = ''
-    newIsCorrect.value = false
-    newImageFile.value = null
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError'))
   } finally {
@@ -275,128 +229,30 @@ async function handleDeleteOption(optionId: number) {
 
       <!-- Seznam odpovědí -->
       <div class="space-y-1.5">
-        <div
+        <QuestionOptionRow
           v-for="opt in options"
           :key="opt.id"
-          class="px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs"
-          :class="
-            opt.isCorrect
-              ? 'border-emerald-500/40 bg-emerald-500/10'
-              : 'border-surface-200 dark:border-surface-800'
-          "
-        >
-          <div class="flex items-center gap-2 min-w-0 flex-1">
-            <button
-              type="button"
-              class="px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer shrink-0"
-              :class="
-                opt.isCorrect
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-surface-200 dark:bg-surface-700 text-surface-700 dark:text-surface-200'
-              "
-              :disabled="isBusy || (isTrueFalse && !isTrueFalseReady)"
-              @click="handleToggleCorrect(opt)"
-            >
-              {{
-                opt.isCorrect
-                  ? '✓ ' + t('instructor.optionIsCorrect')
-                  : t('instructor.optionIsCorrect')
-              }}
-            </button>
-
-            <div class="min-w-0 space-y-1">
-              <span class="block truncate font-medium">
-                {{ optionLabel(opt) }}
-              </span>
-              <AuthFileImage
-                v-if="opt.imageId && !isTrueFalse"
-                :file-id="opt.imageId"
-                :alt="t('quizzes.optionImageAlt')"
-                class="max-h-20"
-              />
-            </div>
-          </div>
-
-          <div class="flex items-center gap-1 shrink-0">
-            <Button
-              v-if="opt.imageId && !isTrueFalse"
-              :label="t('instructor.clearQuestionImage')"
-              severity="secondary"
-              text
-              size="small"
-              :disabled="isBusy"
-              @click="handleClearOptionImage(opt)"
-            />
-
-            <!-- U správně nastaveného True/False se odpovědi nemažou -->
-            <Button
-              v-if="!isTrueFalse || !isTrueFalseReady"
-              icon="oi oi-trash"
-              severity="danger"
-              text
-              rounded
-              size="small"
-              :aria-label="t('common.delete')"
-              :loading="deletingOptionId === opt.id"
-              :disabled="isBusy"
-              @click="handleDeleteOption(opt.id)"
-            />
-          </div>
-        </div>
+          :option="opt"
+          :label="optionLabel(opt)"
+          :is-true-false="isTrueFalse"
+          :is-true-false-ready="isTrueFalseReady"
+          :is-busy="isBusy"
+          :is-deleting="deletingOptionId === opt.id"
+          @toggle-correct="handleToggleCorrect"
+          @clear-image="handleClearOptionImage"
+          @delete="handleDeleteOption"
+        />
       </div>
 
       <!-- Přidávání jen pro SingleChoice a MultipleChoice -->
-      <form
+      <QuestionOptionAddForm
         v-if="!isTrueFalse"
-        class="flex flex-col gap-2 pt-1"
-        @submit.prevent="handleAddOption"
-      >
-        <div class="flex flex-wrap items-center gap-2">
-          <InputText
-            v-model="newText"
-            :placeholder="t('instructor.optionTextPlaceholder')"
-            :aria-label="t('instructor.optionTextPlaceholder')"
-            size="small"
-            class="flex-1 min-w-40"
-            :disabled="isBusy"
-          />
-
-          <label
-            v-if="isMultipleChoice"
-            class="flex items-center gap-1.5 text-xs cursor-pointer select-none px-2"
-          >
-            <Checkbox v-model="newIsCorrect" binary :disabled="isBusy" />
-            <span>{{ t('instructor.optionIsCorrect') }}</span>
-          </label>
-
-          <Button
-            type="submit"
-            :label="t('instructor.addOption')"
-            icon="oi oi-plus"
-            size="small"
-            severity="secondary"
-            outlined
-            :loading="createOptionMutation.isPending.value"
-            :disabled="isBusy || !newText.trim()"
-          />
-        </div>
-
-        <div class="space-y-1">
-          <label class="block text-xs text-surface-500">
-            {{ t('instructor.optionImageLabel') }}
-          </label>
-          <input
-            type="file"
-            accept="image/*"
-            class="block w-full text-xs"
-            :disabled="isBusy"
-            @change="handleNewImageSelected"
-          />
-          <p v-if="newImageFile" class="text-xs text-surface-500">
-            {{ newImageFile.name }}
-          </p>
-        </div>
-      </form>
+        :question-id="question.id"
+        :is-multiple-choice="isMultipleChoice"
+        :disabled="isBusy"
+        @error="errorMessage = $event"
+        @update:busy="isAddingOption = $event"
+      />
     </template>
   </div>
 </template>

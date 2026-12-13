@@ -71,8 +71,8 @@ const { data: userDetail, isLoading: detailLoading } = useAdminUserDetailQuery(
           >
             <p class="font-semibold truncate">{{ course.title }}</p>
             <p class="text-surface-500">
-              {{ course.completedLessons }}/{{ course.totalLessons }}
-              · {{ Math.round(Number(course.progressPercent)) }}%
+              {{ course.completedLessons }}/{{ course.totalLessons }} ·
+              {{ Math.round(Number(course.progressPercent)) }}%
             </p>
           </div>
         </div>
