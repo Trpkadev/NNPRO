@@ -21,7 +21,7 @@ public static class QueryableExtensions {
 
         GetProperties(typeof(T)).TryGetValue(propertyName, out var property);
 
-        if (property is null || QueryPolicyCache<T>.SortableProperties.Contains(property.Name) || !IsSortableProperty(property))
+        if (property is null || !QueryPolicyCache<T>.SortableProperties.Contains(property.Name) || !IsSortableProperty(property))
             throw new InvalidSortException(propertyName);
 
         var parameter = Expression.Parameter(typeof(T), "x");

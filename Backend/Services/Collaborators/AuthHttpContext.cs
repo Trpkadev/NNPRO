@@ -75,7 +75,8 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
         // Login / Register without Origin header:
         string fetchSite = request.Headers["Sec-Fetch-Site"].ToString();
         if (!string.IsNullOrWhiteSpace(fetchSite))
-            return fetchSite is "same-origin" or "none";
+            return string.Equals(fetchSite, "same-origin", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(fetchSite, "none", StringComparison.OrdinalIgnoreCase);
 
         // Fallback for old browsers without Sec-Fetch-Site:
         string referer = request.Headers.Referer.ToString();
@@ -103,5 +104,13 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
 
     private static string NormalizeOrigin(string origin) => origin.Trim().TrimEnd('/');
 
-    private bool IsAllowedOrigin(string? origin) => !string.IsNullOrWhiteSpace(origin) && !string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase) && _allowedOrigins.Contains(NormalizeOrigin(origin));
+    private bool IsAllowedOrigin(string? origin)
+    {
+        if (string.IsNullOrWhiteSpace(origin) || string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        string normalizedOrigin = NormalizeOrigin(origin);
+        string requestOrigin = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}";
+        return string.Equals(normalizedOrigin, requestOrigin, StringComparison.OrdinalIgnoreCase) || _allowedOrigins.Contains(normalizedOrigin);
+    }
 }

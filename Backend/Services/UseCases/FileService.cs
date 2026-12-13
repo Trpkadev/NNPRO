@@ -114,7 +114,8 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
                 remainingUserQuota,
                 ct);
 
-            if (string.Equals(normalizedContentType, "text/plain", StringComparison.OrdinalIgnoreCase)
+            if (actualSizeBytes == 0
+                || string.Equals(normalizedContentType, "text/plain", StringComparison.OrdinalIgnoreCase)
                 && !await IsValidPlainTextFileAsync(fullPath, headerBuffer.AsMemory(0, headerBytesRead), ct))
                 throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
 
@@ -141,7 +142,14 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         }
         finally
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT RELEASE_LOCK({quotaLockName})", CancellationToken.None);
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT RELEASE_LOCK({quotaLockName})", CancellationToken.None);
+            }
+            catch
+            {
+                // Spojení mohlo být uzavřeno po timeoutu nebo zrušení požadavku; zámek se uvolní automaticky při uzavření session.
+            }
         }
     }
 

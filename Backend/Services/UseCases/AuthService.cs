@@ -1,4 +1,3 @@
-using Backend.Configuration;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Logging;
@@ -8,11 +7,10 @@ using Backend.Models.Entities;
 using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public sealed class AuthService(AppDbContext db, IHasher hasher, IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle, ITokenBlacklistService tokenBlacklist, ILogger<AuthService> logger) : IAuthService {
+public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle, ILogger<AuthService> logger) : IAuthService {
     private const int MaxActiveSessionsPerUser = 10;
 
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
@@ -112,19 +110,24 @@ public sealed class AuthService(AppDbContext db, IHasher hasher, IOptions<JwtOpt
             .Select(t => t.TokenFamilyId)
             .ToListAsync(ct);
 
-        List<string> evictedJwtIds = [];
+        List<(string JwtId, DateTime CreatedAtUtc, DateTime? AccessTokenExpiresAtUtc)> evictedTokens = [];
         if (oldestExcessFamilyIds.Count > 0)
         {
-            evictedJwtIds = await db.RefreshTokens
-                .Where(t => oldestExcessFamilyIds.Contains(t.TokenFamilyId) && t.RevokedAtUtc == null && t.ExpiresAtUtc > nowUtc)
-                .Select(t => t.JwtId)
-                .Where(jwtId => !string.IsNullOrWhiteSpace(jwtId))
-                .Distinct()
+            var rawEvicted = await db.RefreshTokens
+                .Where(t => oldestExcessFamilyIds.Contains(t.TokenFamilyId) && t.RevokedAtUtc == null)
+                .Select(t => new { t.JwtId, t.CreatedAtUtc, t.AccessTokenExpiresAtUtc })
                 .ToListAsync(ct);
+
+            evictedTokens = [
+                .. rawEvicted
+                    .Where(t => !string.IsNullOrWhiteSpace(t.JwtId))
+                    .Select(t => (t.JwtId, t.CreatedAtUtc, t.AccessTokenExpiresAtUtc))
+            ];
 
             await db.RefreshTokens.Where(t => oldestExcessFamilyIds.Contains(t.TokenFamilyId) && t.RevokedAtUtc == null)
                 .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(t => t.RevokedAtUtc, nowUtc),
+                        .SetProperty(t => t.RevokedAtUtc, nowUtc)
+                        .SetProperty(t => t.ReasonRevoked, "Session limit exceeded"),
                     ct);
         }
 
@@ -132,9 +135,8 @@ public sealed class AuthService(AppDbContext db, IHasher hasher, IOptions<JwtOpt
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
-        var accessTokenLifetime = TimeSpan.FromMinutes(jwtOptions.Value.AccessTokenExpirationMinutes);
-        foreach (string jwtId in evictedJwtIds)
-            await tokenBlacklist.BlacklistTokenAsync(jwtId, accessTokenLifetime, ct);
+        if (evictedTokens.Count > 0)
+            await refreshTokenService.BlacklistAccessTokensAsync(evictedTokens, ct);
 
         if (currentUserId.HasValue && !string.IsNullOrWhiteSpace(currentJwtId))
             await refreshTokenService.RevokeCurrentSessionAsync(currentUserId.Value, currentJwtId, clientIp, ct);

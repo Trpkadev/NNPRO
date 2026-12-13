@@ -7,8 +7,9 @@ namespace Backend.Extensions;
 [ProviderAlias("ELearning")]
 public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalScope, IAsyncDisposable {
     private const int LogRetentionDays = 14;
-    private const long StandardDailyLimitBytes = 45 * 1024 * 1024;
-    private const long MaxDailyFileSizeBytes = 50 * 1024 * 1024;
+    private const int MaxDailySegments = 10;
+    private const long StandardDailyLimitBytes = 45L * 1024 * 1024;
+    private const long MaxDailyFileSizeBytes = 50L * 1024 * 1024;
 
     private readonly Channel<(DateOnly Date, LogLevel Level, string Line)> _channel;
     private readonly string _logDirectory;
@@ -80,6 +81,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         bool consoleWriteFailed = false;
         bool standardQuotaWarned = false;
         bool sizeLimitWarned = false;
+        int currentSegment = 0;
 
         try
         {
@@ -118,12 +120,12 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                         int entryBytes = Encoding.UTF8.GetByteCount(entry.Line) + Environment.NewLine.Length;
                         bool isHighSeverity = entry.Level >= LogLevel.Warning;
 
-                        if (!isHighSeverity && currentFileBytes + entryBytes > StandardDailyLimitBytes)
+                        if (!isHighSeverity && (currentSegment > 0 || currentFileBytes + entryBytes > StandardDailyLimitBytes))
                         {
                             if (!standardQuotaWarned)
                             {
                                 standardQuotaWarned = true;
-                                string warningLine = $"[{DateTime.UtcNow:O}] [{_replicaId}] [WRN] Standard daily log quota ({StandardDailyLimitBytes} bytes) reached in '{_logDirectory}'; suppressing logs below Warning.";
+                                string warningLine = $"[{_timeProvider.GetUtcNow():O}] [{_replicaId}] [WRN] Standard daily log quota ({StandardDailyLimitBytes} bytes) reached in '{_logDirectory}'; suppressing logs below Warning.";
                                 int warningBytes = Encoding.UTF8.GetByteCount(warningLine) + Environment.NewLine.Length;
                                 if (currentFileBytes + warningBytes <= MaxDailyFileSizeBytes)
                                 {
@@ -146,20 +148,31 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
 
                         if (currentFileBytes + entryBytes > MaxDailyFileSizeBytes)
                         {
-                            if (!sizeLimitWarned)
+                            if (currentSegment + 1 < MaxDailySegments)
                             {
-                                sizeLimitWarned = true;
-                                try
-                                {
-                                    await Console.Error.WriteLineAsync($"[WRN] Daily log file size limit ({MaxDailyFileSizeBytes} bytes) reached in '{_logDirectory}'.");
-                                }
-                                catch (Exception consoleEx) when (consoleEx is IOException or ObjectDisposedException)
-                                {
-                                    // stderr not available
-                                }
+                                await writer.DisposeAsync();
+                                currentSegment++;
+                                var nextStream = OpenSegmentStream(_logDirectory, entry.Date, _replicaId, currentSegment);
+                                currentFileBytes = nextStream.Length;
+                                writer = new StreamWriter(nextStream, Encoding.UTF8);
                             }
+                            else
+                            {
+                                if (!sizeLimitWarned)
+                                {
+                                    sizeLimitWarned = true;
+                                    try
+                                    {
+                                        await Console.Error.WriteLineAsync($"[WRN] Daily log file size limit ({MaxDailyFileSizeBytes} bytes) reached in '{_logDirectory}'.");
+                                    }
+                                    catch (Exception consoleEx) when (consoleEx is IOException or ObjectDisposedException)
+                                    {
+                                        // stderr not available
+                                    }
+                                }
 
-                            continue;
+                                continue;
+                            }
                         }
 
                         await writer.WriteLineAsync(entry.Line);
@@ -208,7 +221,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
     {
         try
         {
-            var cutoffUtc = DateTime.UtcNow.AddDays(-LogRetentionDays);
+            var cutoffUtc = _timeProvider.GetUtcNow().AddDays(-LogRetentionDays);
             foreach (string filePath in Directory.EnumerateFiles(_logDirectory, "*.log"))
             {
                 try
@@ -244,6 +257,13 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
 
         return null;
     }
+
+    private static string GetLogFilePath(string logDirectory, DateOnly date, string replicaId, int segment) =>
+        segment == 0
+            ? Path.Combine(logDirectory, $"app-{date:yyyy-MM-dd}-{replicaId}.log")
+            : Path.Combine(logDirectory, $"app-{date:yyyy-MM-dd}-{replicaId}.{segment}.log");
+
+    private static FileStream OpenSegmentStream(string logDirectory, DateOnly date, string replicaId, int segment) => new(GetLogFilePath(logDirectory, date, replicaId, segment), FileMode.Append, FileAccess.Write, FileShare.Read, 4096, true);
 
     private static string ResolveReplicaId()
     {

@@ -58,11 +58,8 @@ public static class ServiceCollectionExtensions {
 
                 string[] proxyCidrs = configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [];
                 foreach (string cidr in proxyCidrs)
-                {
-                    string[] parts = cidr.Split('/');
-                    if (parts.Length == 2 && IPAddress.TryParse(parts[0], out var prefix) && int.TryParse(parts[1], out int prefixLength))
-                        options.KnownIPNetworks.Add(new IPNetwork(prefix, prefixLength));
-                }
+                    if (IPNetwork.TryParse(cidr, out var network))
+                        options.KnownIPNetworks.Add(network);
             });
 
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));

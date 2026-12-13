@@ -33,11 +33,18 @@ public sealed class RedisFixedWindowRateLimiter(IConnectionMultiplexer redis, st
         if (permitCount <= 0)
             return new RedisLease(true, null);
 
-        var rawResult = (RedisResult[]?)await _db.ScriptEvaluateAsync(Script, [_redisKey], [_windowMs]);
-        long current = rawResult is { Length: >= 1 } ? (long)rawResult[0] : 1;
-        long ttlMs = rawResult is { Length: >= 2 } ? (long)rawResult[1] : _windowMs;
+        try
+        {
+            var rawResult = (RedisResult[]?)await _db.ScriptEvaluateAsync(Script, [_redisKey], [_windowMs]);
+            long current = rawResult is { Length: >= 1 } ? (long)rawResult[0] : 1;
+            long ttlMs = rawResult is { Length: >= 2 } ? (long)rawResult[1] : _windowMs;
 
-        return current <= permitLimit ? new RedisLease(true, null) : new RedisLease(false, TimeSpan.FromMilliseconds(Math.Max(ttlMs, 1000)));
+            return current <= permitLimit ? new RedisLease(true, null) : new RedisLease(false, TimeSpan.FromMilliseconds(Math.Max(ttlMs, 1000)));
+        }
+        catch (RedisException)
+        {
+            return new RedisLease(true, null);
+        }
     }
 
     private sealed class RedisLease(bool isAcquired, TimeSpan? retryAfter) : RateLimitLease {

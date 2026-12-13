@@ -132,12 +132,9 @@ public sealed class Argon2Hasher : IHasher {
 
                 default: return false;
             }
-
-            if (!AreParametersWithinBounds(memory, iterations, parallelism))
-                return false;
         }
 
-        return memory > 0 && iterations > 0 && parallelism > 0;
+        return AreParametersWithinBounds(memory, iterations, parallelism);
     }
 
     private static byte[] FromUnpaddedBase64(string base64)
