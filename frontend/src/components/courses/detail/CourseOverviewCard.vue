@@ -41,12 +41,14 @@ const { t } = useI18n()
       <div v-if="isStudent" class="shrink-0">
         <Button
           v-if="!isEnrolled"
+          data-testid="course-enroll"
           :label="t('courses.enrollBtn')"
           icon="oi oi-plus"
           @click="emit('enroll')"
         />
         <Button
           v-else
+          data-testid="course-unenroll"
           :label="t('courses.unenrollBtn')"
           icon="oi oi-sign-out"
           severity="danger"

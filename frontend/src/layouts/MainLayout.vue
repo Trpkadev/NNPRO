@@ -122,6 +122,7 @@ async function handleLogout() {
             v-for="item in navItems"
             :key="item.to.name"
             :to="item.to"
+            :data-testid="`main-nav-${String(item.to.name)}`"
             class="px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 no-underline"
             :class="
               route.name === item.to.name
@@ -189,6 +190,7 @@ async function handleLogout() {
 
               <!-- Odhlášení -->
               <Button
+                data-testid="nav-logout"
                 icon="oi oi-sign-out"
                 severity="secondary"
                 text

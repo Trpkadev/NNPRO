@@ -99,7 +99,7 @@ function clearFilters() {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div data-testid="admin-dashboard" class="space-y-6">
     <!-- Filtry, řazení a přepnutí do správy kurzů -->
     <div
       class="p-4 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 flex flex-wrap items-center justify-between gap-3"

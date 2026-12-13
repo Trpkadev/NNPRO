@@ -82,7 +82,7 @@ function confirmDeleteCourse(course: CourseResponseDto) {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div data-testid="instructor-dashboard" class="space-y-6">
     <!-- Horní lišta s vyhledáváním, řazením a tlačítkem Nový kurz -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div>

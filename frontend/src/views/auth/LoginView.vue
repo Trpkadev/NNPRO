@@ -76,7 +76,7 @@ const onSubmit = handleSubmit(async (values) => {
       </p>
     </div>
 
-    <Message v-if="serverError" severity="error" :closable="false">
+    <Message v-if="serverError" data-testid="login-error" severity="error" :closable="false">
       {{ serverError }}
     </Message>
 
@@ -119,6 +119,7 @@ const onSubmit = handleSubmit(async (values) => {
 
       <Button
         type="submit"
+        data-testid="login-submit"
         :label="t('auth.loginSubmit')"
         icon="oi oi-sign-in"
         class="w-full mt-2"

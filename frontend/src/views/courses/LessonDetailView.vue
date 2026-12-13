@@ -132,7 +132,10 @@ async function handleToggleComplete() {
             />
           </div>
 
-          <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0">
+          <h1
+            data-testid="lesson-title"
+            class="text-2xl font-bold text-surface-900 dark:text-surface-0"
+          >
             {{ lesson.title }}
           </h1>
 

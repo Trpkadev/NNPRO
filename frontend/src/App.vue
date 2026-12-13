@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { VueQueryDevtools } from '@tanstack/vue-query-devtools'
 
+const showQueryDevtools = import.meta.env.DEV && import.meta.env.VITE_PLAYWRIGHT !== '1'
+
 // Aktualizace atributu lang v HTML dokumentu při změně locale
 const { locale } = useI18n()
 watch(
@@ -22,5 +24,5 @@ watch(
     <RouterView />
   </div>
 
-  <VueQueryDevtools />
+  <VueQueryDevtools v-if="showQueryDevtools" />
 </template>

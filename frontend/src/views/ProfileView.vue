@@ -11,7 +11,7 @@ const roleLabel = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div data-testid="profile-page" class="space-y-6">
     <!-- Společná profilová hlavička -->
     <div
       class="rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 overflow-hidden"

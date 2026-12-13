@@ -132,7 +132,7 @@ function handleUnenroll() {
       />
 
       <!-- Obsah kurzu -->
-      <section class="space-y-4">
+      <section data-testid="course-curriculum" class="space-y-4">
         <h2 class="text-lg font-bold">
           {{ t('courses.curriculum') }}
         </h2>
@@ -144,7 +144,7 @@ function handleUnenroll() {
         >
           <i class="oi oi-lock text-3xl text-surface-400" />
 
-          <p class="font-semibold">
+          <p data-testid="course-content-locked" class="font-semibold">
             {{ t('courses.contentLockedTitle') }}
           </p>
 
