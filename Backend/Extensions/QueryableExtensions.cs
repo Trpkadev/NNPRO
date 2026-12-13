@@ -70,26 +70,60 @@ public static class QueryableExtensions {
     /// <summary>
     ///     Applies pagination, or requires pagination when the result exceeds the configured limit.
     /// </summary>
-    public async static Task<(T[] Items, PaginationMetadata Metadata)> ToPagedResultAsync<T>(this IQueryable<T> query, RequestQuery request, int maxItemsWithoutPagination, CancellationToken ct = default)
+    public async static Task<(T[] Items, PaginationMetadata Metadata)> ToPagedResultAsync<T>(this IQueryable<T> query, RequestQuery request, int maxItemsWithoutPagination, CancellationToken ct)
     {
         int totalItems = await query.CountAsync(ct);
+        (int skip, int take, var metadata) = BuildPagination(totalItems, request, maxItemsWithoutPagination);
 
-        if (request is { Page: {} page, PageSize: {} pageSize })
-        {
-            int totalPages = totalItems > 0 ? 1 + (totalItems - 1) / pageSize : 0;
-            if (page > totalPages)
-                return ([], new PaginationMetadata { Page = page, PageSize = pageSize, TotalItems = totalItems });
+        if (take == 0)
+            return ([], metadata);
 
-            int skip = (int)((long)(page - 1) * pageSize);
-            var pagedItems = await query.Skip(skip).Take(pageSize).ToArrayAsync(ct);
-            return (pagedItems, new PaginationMetadata { Page = page, PageSize = pageSize, TotalItems = totalItems });
-        }
+        var items = request is { Page: not null, PageSize: not null }
+            ? await query.Skip(skip).Take(take).ToArrayAsync(ct)
+            : await query.ToArrayAsync(ct);
 
-        if (totalItems > maxItemsWithoutPagination)
-            throw new PaginationNeededException();
+        return (items, metadata);
+    }
 
-        var allItems = await query.ToArrayAsync(ct);
-        return (allItems, new PaginationMetadata { Page = 1, PageSize = totalItems, TotalItems = totalItems });
+    public async static Task<(T[] Items, PaginationMetadata Metadata)> ToShuffledPagedResultAsync<T>(this IQueryable<T> filteredQuery, Expression<Func<T, uint>> idSelector, Func<IReadOnlyList<uint>, IReadOnlyList<uint>> shuffleIds, RequestQuery request, int maxItemsWithoutPagination, CancellationToken ct)
+    {
+        uint[] allIds = await filteredQuery.Select(idSelector).ToArrayAsync(ct);
+
+        var shuffledIds = shuffleIds(allIds);
+
+        (int skip, int take, var metadata) = BuildPagination(shuffledIds.Count, request, maxItemsWithoutPagination);
+        if (take == 0)
+            return ([], metadata);
+
+        uint[] pageIds = [.. shuffledIds.Skip(skip).Take(take)];
+
+        Expression<Func<uint, bool>> containsTemplate = id => pageIds.Contains(id);
+        var predicateBody = new ParameterReplaceVisitor(containsTemplate.Parameters[0], idSelector.Body).Visit(containsTemplate.Body);
+        var predicate = Expression.Lambda<Func<T, bool>>(predicateBody, idSelector.Parameters[0]);
+
+        var pageItems = await filteredQuery.Where(predicate).ToArrayAsync(ct);
+
+        var getId = idSelector.Compile();
+        var orderById = new Dictionary<uint, int>(pageIds.Length);
+        for (int i = 0; i < pageIds.Length; i++)
+            orderById[pageIds[i]] = i;
+
+        Array.Sort(pageItems, (a, b) => orderById[getId(a)].CompareTo(orderById[getId(b)]));
+
+        return (pageItems, metadata);
+    }
+
+    private static (int Skip, int Take, PaginationMetadata Metadata) BuildPagination(int totalItems, RequestQuery request, int maxItemsWithoutPagination)
+    {
+        if (request is not { Page: {} page, PageSize: {} pageSize })
+            return totalItems > maxItemsWithoutPagination ? throw new PaginationNeededException() : (0, totalItems, new PaginationMetadata { Page = 1, PageSize = totalItems, TotalItems = totalItems });
+
+        var metadata = new PaginationMetadata { Page = page, PageSize = pageSize, TotalItems = totalItems };
+        if (page > metadata.TotalPages)
+            return (0, 0, metadata);
+
+        int skip = (int)((long)(page - 1) * pageSize);
+        return (skip, pageSize, metadata);
     }
 
     /// <summary>
@@ -163,5 +197,9 @@ public static class QueryableExtensions {
 
         var lambda = Expression.Lambda<Func<T, bool>>(combinedExpression, parameter);
         return source.Where(lambda);
+    }
+
+    private sealed class ParameterReplaceVisitor(ParameterExpression source, Expression target) : ExpressionVisitor {
+        protected override Expression VisitParameter(ParameterExpression node) => node == source ? target : base.VisitParameter(node);
     }
 }

@@ -90,13 +90,18 @@ public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, I
 
         bool isInstructorOrAdmin = manageAuth == CourseAuthorizationResult.Allowed;
         bool hasExplicitSorting = !string.IsNullOrWhiteSpace(requestQuery.SortBy);
+        uint shuffleKey = activeAttemptId ?? currentUser.Id;
 
-        if (questionInfo.RandomizeAnswers && !(isInstructorOrAdmin && hasExplicitSorting))
-            query = quizShuffler.OrderOptions(query, option => option.Id, activeAttemptId ?? currentUser.Id, questionId);
-        else
-            query = query.OrderByProperty(requestQuery.Sorting);
+        var (options, metadata) = questionInfo.RandomizeAnswers && !(isInstructorOrAdmin && hasExplicitSorting)
+            ? await query.ToShuffledPagedResultAsync(
+                option => option.Id,
+                ids => quizShuffler.OrderOptions(ids, id => id, shuffleKey, questionId),
+                requestQuery,
+                paginationPolicy.MaxUnpagedItems,
+                ct)
+            : await query.OrderByProperty(requestQuery.Sorting)
+                .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
-        var (options, metadata) = await query.ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
         return (options, new Metadata(metadata, requestQuery));
     }
 

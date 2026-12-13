@@ -47,12 +47,16 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
 
         bool useRandomOrder = string.IsNullOrWhiteSpace(requestQuery.SortBy);
         uint shuffleKey = activeAttemptId ?? currentUser.Id;
-        if (quizInfo.RandomizeQuestions && useRandomOrder)
-            query = quizShuffler.OrderQuestions(query, question => question.Id, shuffleKey);
-        else
-            query = query.OrderByProperty(requestQuery.Sorting);
 
-        var (rawQuestions, metadata) = await query.ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
+        var (rawQuestions, metadata) = quizInfo.RandomizeQuestions && useRandomOrder
+            ? await query.ToShuffledPagedResultAsync(
+                question => question.Id,
+                ids => quizShuffler.OrderQuestions(ids, id => id, shuffleKey),
+                requestQuery,
+                paginationPolicy.MaxUnpagedItems,
+                ct)
+            : await query.OrderByProperty(requestQuery.Sorting)
+                .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
         uint[] questionIds = [.. rawQuestions.Select(question => question.Id)];
         var optionsByQuestion = questionIds.Length == 0

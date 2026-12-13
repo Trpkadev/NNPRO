@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
 using Backend.Configuration;
@@ -11,13 +10,10 @@ namespace Backend.Services.Collaborators;
 public sealed class QuizShuffler(IOptions<JwtOptions> jwtOptions) : IQuizShuffler {
     private readonly byte[] _shuffleKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(jwtOptions.Value.SecretKey), 32, null, [.. "quiz-shuffler-v1"u8]);
 
-    public IQueryable<T> OrderQuestions<T>(IQueryable<T> query, Expression<Func<T, uint>> idSelector, uint shuffleKey) => OrderQuestions(query, idSelector.Compile(), shuffleKey).AsQueryable();
-
     public IReadOnlyList<T> OrderQuestions<T>(IEnumerable<T> items, Func<T, uint> idSelector, uint shuffleKey) => ShuffleCore(items, idSelector, $"q:{shuffleKey}");
 
-    public IQueryable<T> OrderOptions<T>(IQueryable<T> query, Expression<Func<T, uint>> idSelector, uint shuffleKey, uint questionId) => OrderOptions(query, idSelector.Compile(), shuffleKey, questionId).AsQueryable();
-
     public IReadOnlyList<T> OrderOptions<T>(IEnumerable<T> items, Func<T, uint> idSelector, uint shuffleKey, uint questionId) => ShuffleCore(items, idSelector, $"o:{shuffleKey}:{questionId}");
+
 
     private T[] ShuffleCore<T>(IEnumerable<T> items, Func<T, uint> idSelector, string context)
     {
