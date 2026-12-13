@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import axios from 'axios'
-
 const { t } = useI18n()
 const router = useRouter()
 const confirm = useConfirm()
@@ -75,7 +73,7 @@ async function handleUpdateProfile() {
 
     await router.replace({ name: 'login' })
   } catch (err) {
-    const isConflict = axios.isAxiosError(err) && err.response?.status === 409
+    const isConflict = isApiErrorStatus(err, 409)
     errorMessage.value = getApiErrorMessage(
       err,
       isConflict ? t('profile.identityConflictError') : t('profile.updateError'),
@@ -96,7 +94,7 @@ function confirmDeleteAccount() {
         await deleteCurrentUserMutation.mutateAsync()
         await router.replace({ name: 'login' })
       } catch (err) {
-        const isConflict = axios.isAxiosError(err) && err.response?.status === 409
+        const isConflict = isApiErrorStatus(err, 409)
         errorMessage.value = getApiErrorMessage(
           err,
           isConflict ? t('profile.deleteConflictError') : undefined,

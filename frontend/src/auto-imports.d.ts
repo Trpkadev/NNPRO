@@ -69,6 +69,7 @@ declare global {
   const ignorableWatch: typeof import('@vueuse/core').ignorableWatch
   const inject: typeof import('vue').inject
   const injectLocal: typeof import('@vueuse/core').injectLocal
+  const isApiErrorStatus: typeof import('./services/api').isApiErrorStatus
   const isAuthInvalidError: typeof import('./services/api').isAuthInvalidError
   const isDefined: typeof import('@vueuse/core').isDefined
   const isProxy: typeof import('vue').isProxy
@@ -527,6 +528,7 @@ declare module 'vue' {
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly injectLocal: UnwrapRef<typeof import('@vueuse/core')['injectLocal']>
+    readonly isApiErrorStatus: UnwrapRef<typeof import('./services/api')['isApiErrorStatus']>
     readonly isAuthInvalidError: UnwrapRef<typeof import('./services/api')['isAuthInvalidError']>
     readonly isDefined: UnwrapRef<typeof import('@vueuse/core')['isDefined']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>

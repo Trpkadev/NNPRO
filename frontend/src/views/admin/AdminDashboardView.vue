@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import axios from 'axios'
-
 const { t } = useI18n()
 const router = useRouter()
 const confirm = useConfirm()
@@ -75,7 +73,7 @@ function confirmDeleteUser(user: UserResponseDto) {
           life: 3000,
         })
       } catch (err) {
-        const isConflict = axios.isAxiosError(err) && err.response?.status === 409
+        const isConflict = isApiErrorStatus(err, 409)
         toast.add({
           severity: 'error',
           summary: getApiErrorMessage(

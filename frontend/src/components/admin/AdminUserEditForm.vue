@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import axios from 'axios'
-
 const props = defineProps<{
   userDetail: AdminUserDetailsDto
 }>()
@@ -36,7 +34,7 @@ watch(
 )
 
 function conflictFallback(err: unknown, fallback: string) {
-  const isConflict = axios.isAxiosError(err) && err.response?.status === 409
+  const isConflict = isApiErrorStatus(err, 409)
   return getApiErrorMessage(err, isConflict ? fallback : undefined)
 }
 

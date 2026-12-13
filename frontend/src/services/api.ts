@@ -128,6 +128,9 @@ const GENERIC_PROBLEM_TITLES = new Set([
   'an error occurred while processing your request.',
 ])
 
+export function isApiErrorStatus(error: unknown, status: number): boolean {
+  return axios.isAxiosError(error) && error.response?.status === status
+}
 /**
  * Získá čitelnou chybovou zprávu z API odpovědi (ProblemDetails)
  */

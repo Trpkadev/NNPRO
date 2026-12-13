@@ -40,7 +40,7 @@ async function handleEnroll() {
   try {
     await enrollMutation.mutateAsync({
       courseId: props.courseId,
-      accessKey: props.needsAccessKey ? key : null,
+      accessKey: props.needsAccessKey === false ? null : key || null,
     })
 
     toast.add({
@@ -128,7 +128,9 @@ async function handleEnroll() {
           :label="t('courses.enrollBtn')"
           icon="oi oi-check"
           :loading="enrollMutation.isPending.value"
-          :disabled="enrollMutation.isPending.value || (needsAccessKey === true && !accessKey.trim())"
+          :disabled="
+            enrollMutation.isPending.value || (needsAccessKey === true && !accessKey.trim())
+          "
         />
       </div>
     </form>
