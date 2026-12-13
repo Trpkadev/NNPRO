@@ -11,7 +11,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
     private const long StandardDailyLimitBytes = 45L * 1024 * 1024;
     private const long MaxDailyFileSizeBytes = 50L * 1024 * 1024;
 
-    private readonly Channel<(DateOnly Date, LogLevel Level, string Line)> _channel;
+    private readonly Channel<(DateOnly Date, LogLevel Level, int EventId, string Line)> _channel;
     private readonly string _logDirectory;
     private readonly ConcurrentDictionary<string, Logger> _loggers = new(StringComparer.Ordinal);
     private readonly string _replicaId;
@@ -27,7 +27,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         _replicaId = ResolveReplicaId();
         _timeProvider = timeProvider;
 
-        _channel = Channel.CreateBounded<(DateOnly, LogLevel, string)>(new BoundedChannelOptions(10_000) {
+        _channel = Channel.CreateBounded<(DateOnly, LogLevel, int, string)>(new BoundedChannelOptions(10_000) {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true
         });
@@ -68,7 +68,9 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
 
     public void SetScopeProvider(IExternalScopeProvider scopeProvider) => ScopeProvider = scopeProvider;
 
-    internal void EnqueueFileLog(DateOnly date, LogLevel logLevel, string line) => _channel.Writer.TryWrite((date, logLevel, line));
+    internal void EnqueueFileLog(DateOnly date, LogLevel logLevel, int eventId, string line) => _channel.Writer.TryWrite((date, logLevel, eventId, line));
+
+    private static bool IsAuditEvent(int eventId) => eventId is >= 9000 and < 10000 or >= 11000 and < 12000;
 
     private async Task ProcessFileQueueAsync()
     {
@@ -116,9 +118,9 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                         }
 
                         int entryBytes = Encoding.UTF8.GetByteCount(entry.Line) + Environment.NewLine.Length;
-                        bool isHighSeverity = entry.Level >= LogLevel.Warning;
+                        bool bypassStandardQuota = entry.Level >= LogLevel.Warning || IsAuditEvent(entry.EventId);
 
-                        if (!isHighSeverity && (currentSegment > 0 || currentFileBytes + entryBytes > StandardDailyLimitBytes))
+                        if (!bypassStandardQuota && (currentSegment > 0 || currentFileBytes + entryBytes > StandardDailyLimitBytes))
                         {
                             if (!standardQuotaWarned)
                             {
