@@ -99,10 +99,9 @@ public static class ServiceCollectionExtensions {
                 .PersistKeysToFileSystem(new DirectoryInfo(dpKeyDirectory))
                 .ProtectKeysWithCertificate(certificate);
 
-            const long multipartOverheadBytes = 1024L * 1024L;
+            services.Configure<KestrelServerOptions>(options => { options.Limits.MaxRequestBodySize = 2 * 1024 * 1024; });
 
-            services.AddOptions<KestrelServerOptions>()
-                .Configure<IOptions<FileStorageOptions>>((kestrel, fileOptions) => kestrel.Limits.MaxRequestBodySize = fileOptions.Value.MaxFileSizeBytes + multipartOverheadBytes);
+            const long multipartOverheadBytes = 1024L * 1024L;
             services.AddOptions<FormOptions>()
                 .Configure<IOptions<FileStorageOptions>>((form, fileOptions) => form.MultipartBodyLengthLimit = fileOptions.Value.MaxFileSizeBytes + multipartOverheadBytes);
 

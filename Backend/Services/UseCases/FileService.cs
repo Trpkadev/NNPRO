@@ -79,8 +79,32 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         string storageFileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
         string fullPath = Path.Combine(rootPath, storageFileName);
 
+        const string quotaLockName = "Elearning_file_storage_quota";
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        int? lockAcquired = await db.Database.SqlQuery<int?>($"SELECT GET_LOCK({quotaLockName}, 10) AS `Value`")
+            .SingleAsync(ct);
+
+        if (lockAcquired != 1)
+            throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
+
         try
         {
+            long totalUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
+                                      .SumAsync(f => (long?)f.SizeBytes, ct)
+                                  ?? 0L;
+            remainingTotalQuota = options.MaxTotalStorageBytes - totalUsedBytes;
+            if (sizeBytes > remainingTotalQuota)
+                throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
+
+            long userUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
+                                     .Where(f => f.OwnerId == currentUser.Id)
+                                     .SumAsync(f => (long?)f.SizeBytes, ct)
+                                 ?? 0L;
+            remainingUserQuota = options.MaxUserStorageBytes - userUsedBytes;
+            if (sizeBytes > remainingUserQuota)
+                throw ServiceException.InsufficientStorage(Resources.UserFileStorageQuotaExceeded);
+
             long actualSizeBytes = await WriteWithLimitAsync(
                 content,
                 headerBuffer.AsMemory(0, headerBytesRead),
@@ -93,26 +117,6 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
             if (string.Equals(normalizedContentType, "text/plain", StringComparison.OrdinalIgnoreCase)
                 && !await IsValidPlainTextFileAsync(fullPath, headerBuffer.AsMemory(0, headerBytesRead), ct))
                 throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
-
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-            bool userExists = await db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {currentUser.Id} FOR UPDATE")
-                .AsNoTracking()
-                .AnyAsync(ct);
-            if (!userExists)
-                throw ServiceException.NotFound(Resources.ErrorUserNotFound);
-
-            long totalUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
-                                      .SumAsync(f => (long?)f.SizeBytes, ct)
-                                  ?? 0L;
-            if (totalUsedBytes + actualSizeBytes > options.MaxTotalStorageBytes)
-                throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
-
-            long userUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
-                                     .Where(f => f.OwnerId == currentUser.Id)
-                                     .SumAsync(f => (long?)f.SizeBytes, ct)
-                                 ?? 0L;
-            if (userUsedBytes + actualSizeBytes > options.MaxUserStorageBytes)
-                throw ServiceException.InsufficientStorage(Resources.UserFileStorageQuotaExceeded);
 
             StoredFile storedFile = new() {
                 FileName = safeOriginalName,
@@ -134,6 +138,10 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         {
             TryDeletePhysicalFile(fullPath, 0);
             throw;
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT RELEASE_LOCK({quotaLockName})", CancellationToken.None);
         }
     }
 
@@ -300,16 +308,16 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
     private async static Task<bool> IsValidPlainTextFileAsync(string filePath, ReadOnlyMemory<byte> header, CancellationToken ct)
     {
         Encoding encoding = header.Span switch {
-            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
-            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
-            [0xEF, 0xBB, 0xBF, ..] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true),
-            _ => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
+            [0xFF, 0xFE, ..] => new UnicodeEncoding(false, true, true),
+            [0xFE, 0xFF, ..] => new UnicodeEncoding(true, true, true),
+            [0xEF, 0xBB, 0xBF, ..] => new UTF8Encoding(true, true),
+            _ => new UTF8Encoding(false, true)
         };
 
         try
         {
-            await using FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-            using StreamReader reader = new(stream, encoding, detectEncodingFromByteOrderMarks: false);
+            await using FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+            using StreamReader reader = new(stream, encoding, false);
 
             char[] buffer = new char[4096];
             int charsRead;

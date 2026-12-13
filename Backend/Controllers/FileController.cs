@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Backend.Extensions;
 using Backend.Logging;
 using Backend.Models.DTOs.Response;
 using Backend.Services.UseCases.Interfaces;
@@ -15,6 +16,7 @@ public class FileController(IFileService fileService, ILogger<FileController> lo
     [HttpPost]
     [Authorize(Roles = "Admin, Instructor")]
     [Consumes("multipart/form-data")]
+    [FileUploadSizeLimit]
     [EndpointSummary("Upload a file")]
     [EndpointDescription("Uploads a file and returns the created file id.")]
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]
