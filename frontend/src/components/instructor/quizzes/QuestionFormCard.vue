@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import FileUpload, { type FileUploadSelectEvent } from 'primevue/fileupload'
+import FileUpload, { type FileUploadSelectEvent } from 'openvue/fileupload'
 const props = defineProps<{
   quizId: number
   editingQuestion: QuestionEditorResponseDto | null
@@ -18,7 +18,7 @@ const updateQuestionMutation = useUpdateQuestionMutation()
 const text = ref('')
 const currentImageId = ref<number | null>(null)
 const selectedImageFile = ref<File | null>(null)
-const imageUpload = ref<InstanceType<typeof FileUpload> | null>(null)
+const imageUpload = useTemplateRef<{ clear: () => void }>('imageUpload')
 const clearExistingImage = ref(false)
 const isUploadingImage = ref(false)
 const type = ref<QuestionType>(QuestionTypes.SingleChoice)
@@ -118,6 +118,7 @@ async function handleSave() {
     text.value = ''
     currentImageId.value = null
     selectedImageFile.value = null
+    imageUpload.value?.clear()
     clearExistingImage.value = false
     type.value = QuestionTypes.SingleChoice
     points.value = 1
@@ -179,9 +180,9 @@ async function handleSave() {
       </div>
 
       <div class="space-y-1">
-        <label for="question-image-input" class="block text-xs font-medium">
+        <span class="block text-xs font-medium">
           {{ t('instructor.questionImageLabel') }}
-        </label>
+        </span>
         <FileUpload
           ref="imageUpload"
           mode="basic"

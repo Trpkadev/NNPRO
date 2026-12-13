@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import FileUpload, { type FileUploadSelectEvent } from 'primevue/fileupload'
+import FileUpload, { type FileUploadSelectEvent } from 'openvue/fileupload'
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
@@ -19,7 +19,7 @@ const lessonContent = ref('')
 const lessonError = ref<string | null>(null)
 const currentVideoId = ref<number | null>(null)
 const selectedVideoFile = ref<File | null>(null)
-const videoUpload = ref<InstanceType<typeof FileUpload> | null>(null)
+const videoUpload = useTemplateRef<{ clear: () => void }>('videoUpload')
 const clearExistingVideo = ref(false)
 const isUploadingVideo = ref(false)
 
@@ -161,9 +161,9 @@ async function handleSaveLesson() {
       </div>
 
       <div class="space-y-2">
-        <label for="lesson-video-input" class="block text-sm font-medium">
+        <span class="block text-sm font-medium">
           {{ t('instructor.lessonVideoLabel') }}
-        </label>
+        </span>
 
         <FileUpload
           ref="videoUpload"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import FileUpload, { type FileUploadSelectEvent } from 'primevue/fileupload'
+import FileUpload, { type FileUploadSelectEvent } from 'openvue/fileupload'
 const props = defineProps<{
   questionId: number
   isMultipleChoice: boolean
@@ -17,7 +17,7 @@ const createOptionMutation = useCreateAnswerOptionMutation()
 const newText = ref('')
 const newIsCorrect = ref(false)
 const newImageFile = ref<File | null>(null)
-const imageUpload = ref<InstanceType<typeof FileUpload> | null>(null)
+const imageUpload = useTemplateRef<{ clear: () => void }>('imageUpload')
 const isSaving = ref(false)
 
 const isSubmitting = computed(() => isSaving.value || createOptionMutation.isPending.value)

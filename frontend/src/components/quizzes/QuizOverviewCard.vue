@@ -14,36 +14,19 @@ const emit = defineEmits<{
   start: []
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 function formatTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   const remainingSeconds = seconds % 60
-  const language = locale.value.startsWith('cs') ? 'cs' : 'en'
 
-  const minuteLabel =
-    language === 'cs'
-      ? minutes === 1
-        ? 'minuta'
-        : minutes >= 2 && minutes <= 4
-          ? 'minuty'
-          : 'minut'
-      : minutes === 1
-        ? 'minute'
-        : 'minutes'
-
-  const secondLabel =
-    language === 'cs'
-      ? remainingSeconds === 1
-        ? 'sekunda'
-        : remainingSeconds >= 2 && remainingSeconds <= 4
-          ? 'sekundy'
-          : 'sekund'
-      : remainingSeconds === 1
-        ? 'second'
-        : 'seconds'
-
-  return `${minutes} ${minuteLabel} ${language === 'cs' ? 'a' : 'and'} ${remainingSeconds} ${secondLabel}`
+  if (minutes > 0 && remainingSeconds > 0) {
+    return t('quizzes.timeLimitMinutesSeconds', { minutes, seconds: remainingSeconds })
+  }
+  if (minutes > 0) {
+    return t('quizzes.timeLimitMinutes', { minutes })
+  }
+  return t('quizzes.timeLimitSeconds', { seconds: remainingSeconds })
 }
 </script>
 

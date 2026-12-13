@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import FileUpload, { type FileUploadSelectEvent } from 'primevue/fileupload'
+import FileUpload, { type FileUploadSelectEvent } from 'openvue/fileupload'
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
@@ -19,7 +19,7 @@ const deleteMutation = useDeleteLessonAttachmentMutation()
 const attachments = computed(() => lessonDetail.value?.attachments ?? [])
 const selectedFile = ref<File | null>(null)
 
-const fileUpload = ref<InstanceType<typeof FileUpload> | null>(null)
+const fileUpload = useTemplateRef<{ clear: () => void }>('fileUpload')
 const isUploading = ref(false)
 const deletingAttachmentId = ref<number | null>(null)
 const downloadingId = ref<number | null>(null)
@@ -162,9 +162,9 @@ async function handleDownload(attachment: AttachmentResponseDto) {
         @submit.prevent="handleAdd"
       >
         <div class="space-y-1">
-          <label for="att-file-input" class="block text-xs font-medium">
+          <span class="block text-xs font-medium">
             {{ t('instructor.attachmentFile') }}
-          </label>
+          </span>
           <FileUpload
             ref="fileUpload"
             mode="basic"
