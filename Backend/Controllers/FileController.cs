@@ -47,6 +47,8 @@ public class FileController(IFileService fileService, ILogger<FileController> lo
     public async Task<IActionResult> Download(uint fileId, CancellationToken ct)
     {
         var download = await fileService.OpenDownloadAsync(fileId, ct);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
         return File(download.Stream, download.ContentType, download.FileName, true);
     }
 
