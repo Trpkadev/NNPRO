@@ -63,22 +63,27 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
 
         var nextLessonByCourse = courseIds.Length == 0
             ? new Dictionary<uint, (uint Id, string Title)>()
-            : (await db.Courses.AsNoTracking()
-                .Where(course => courseIds.Contains(course.Id))
-                .Select(course => new {
-                    course.Id,
-                    NextLesson = db.Lessons.Where(lesson => lesson.Section.CourseId == course.Id
-                                                            && !db.StudentLessonProgresses.Any(progress => progress.StudentId == currentUser.Id && progress.IsCompleted && progress.LessonId == lesson.Id))
-                        .OrderBy(lesson => lesson.Section.Order)
-                        .ThenBy(lesson => lesson.Section.Id)
-                        .ThenBy(lesson => lesson.Order)
-                        .ThenBy(lesson => lesson.Id)
-                        .Select(lesson => new { lesson.Id, lesson.Title })
-                        .FirstOrDefault()
+            : (await db.Lessons.AsNoTracking()
+                .Where(lesson => courseIds.Contains(lesson.Section.CourseId)
+                                 && !db.StudentLessonProgresses.Any(progress =>
+                                     progress.StudentId == currentUser.Id
+                                     && progress.IsCompleted
+                                     && progress.LessonId == lesson.Id))
+                .OrderBy(lesson => lesson.Section.Order)
+                .ThenBy(lesson => lesson.Section.Id)
+                .ThenBy(lesson => lesson.Order)
+                .ThenBy(lesson => lesson.Id)
+                .Select(lesson => new {
+                    lesson.Section.CourseId,
+                    lesson.Id,
+                    lesson.Title
                 })
-                .Where(item => item.NextLesson != null)
                 .ToListAsync(ct))
-            .ToDictionary(item => item.Id, item => (item.NextLesson!.Id, item.NextLesson.Title));
+            .GroupBy(lesson => lesson.CourseId)
+            .ToDictionary(group => group.Key, group => {
+                var first = group.First();
+                return (first.Id, first.Title);
+            });
 
         UserCourseResponseDto[] courses = [
             .. rawCourses.Select(course => {

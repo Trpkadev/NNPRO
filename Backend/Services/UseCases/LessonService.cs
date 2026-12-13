@@ -273,30 +273,30 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         if (!lessonExists)
             throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
 
-        var state = await db.Lessons.AsNoTracking()
-                        .Where(candidate => candidate.Id == request.LessonId)
-                        .Select(candidate => new {
-                            File = db.StoredFiles.Where(file => file.Id == request.FileId && file.DeletedAtUtc == null)
-                                .Select(file => new {
-                                    file.OwnerId,
-                                    IsAdmin = db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Admin)
-                                })
-                                .FirstOrDefault(),
-                            AlreadyAttached = candidate.Attachments.Select(file => file.Id).Contains(request.FileId),
-                            AttachmentsCount = candidate.Attachments.Count
-                        })
-                        .FirstOrDefaultAsync(ct)
-                    ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
+        var fileInfo = await db.StoredFiles.AsNoTracking()
+                           .Where(file => file.Id == request.FileId && file.DeletedAtUtc == null)
+                           .Select(file => new {
+                               file.OwnerId,
+                               IsAdmin = db.Users.Any(user => user.Id == currentUser.Id && user.Role == UserRole.Admin)
+                           })
+                           .FirstOrDefaultAsync(ct)
+                       ?? throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
 
-        if (state.File is null)
-            throw ServiceException.NotFound(Resources.ErrorStoredFileNotFound);
-
-        if (state.File.OwnerId != currentUser.Id && !state.File.IsAdmin)
+        if (fileInfo.OwnerId != currentUser.Id && !fileInfo.IsAdmin)
             throw ServiceException.Forbidden(Resources.ErrorStoredFileForbidden);
 
-        if (!state.AlreadyAttached)
+        var attachmentState = await db.Lessons.AsNoTracking()
+                                  .Where(candidate => candidate.Id == request.LessonId)
+                                  .Select(candidate => new {
+                                      AlreadyAttached = candidate.Attachments.Any(file => file.Id == request.FileId),
+                                      AttachmentsCount = candidate.Attachments.Count
+                                  })
+                                  .FirstOrDefaultAsync(ct)
+                              ?? throw ServiceException.NotFound(Resources.ErrorLessonNotFound);
+
+        if (!attachmentState.AlreadyAttached)
         {
-            if (state.AttachmentsCount >= Lesson.MaxAttachmentsCount)
+            if (attachmentState.AttachmentsCount >= Lesson.MaxAttachmentsCount)
                 throw ServiceException.BadRequest(Resources.ErrorLessonMaxAttachmentsExceeded);
 
             var lesson = db.Lessons.Local.FirstOrDefault(candidate => candidate.Id == request.LessonId);
