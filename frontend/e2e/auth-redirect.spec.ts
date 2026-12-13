@@ -1,21 +1,15 @@
 import { test, expect } from '@playwright/test'
-import {
-  loginAs,
-  prepareApp,
-  resetSession,
-  seededUsers,
-  submitLogin,
-} from './helpers/auth'
+import { asGuest, loginAs, prepareApp, resetSession, seededUsers, submitLogin } from './helpers/auth'
 
-test.describe('guest redirects', () => {
-  test.use({ storageState: { cookies: [], origins: [] } })
+test.describe('redirects', () => {
+  asGuest()
 
   test.beforeEach(async ({ page }) => {
     await prepareApp(page)
     await resetSession(page)
   })
 
-  test('deep link redirects to login and returns after sign-in', async ({ page }) => {
+  test('returns to deep link after sign-in', async ({ page }) => {
     await page.goto('/profile')
     await expect(page).toHaveURL(/\/login\?.*redirect=(%2F|\/)profile/)
 
@@ -25,7 +19,7 @@ test.describe('guest redirects', () => {
     await expect(page.getByTestId('profile-page')).toContainText('student')
   })
 
-  test('rejects open-redirect style login redirect targets', async ({ page }) => {
+  test('ignores open-redirect login targets', async ({ page }) => {
     await page.goto('/login?redirect=//evil.example')
     await submitLogin(page, seededUsers.student)
     await expect(page.getByTestId('home-welcome')).toBeVisible()
@@ -34,16 +28,15 @@ test.describe('guest redirects', () => {
   })
 })
 
-// Must not reuse shared student storageState — logout revokes that refresh token server-side.
 test.describe('logout', () => {
-  test.use({ storageState: { cookies: [], origins: [] } })
+  asGuest()
 
   test.beforeEach(async ({ page }) => {
     await prepareApp(page)
     await resetSession(page)
   })
 
-  test('protected routes stay blocked after logout', async ({ page }) => {
+  test('blocks protected routes after sign-out', async ({ page }) => {
     await loginAs(page, seededUsers.student)
     await page.getByTestId('nav-logout').click()
     await expect(page).toHaveURL(/\/login/)

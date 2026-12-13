@@ -115,7 +115,7 @@ Pro propojení webové aplikace s nativními platformami iOS a Android slouží 
   npx playwright install chromium
   npm run test:e2e
   ```
-  Interaktivní režim: `npm run test:e2e:ui`. Před spuštěním Playwright naseeduje `e2e/.auth/*.json` přes backend API (`globalSetup`), takže v UI uvidíš rovnou všechny spec soubory (žádný samostatný `auth.setup` project). Playwright spustí Vite na `http://localhost:5173` se same-origin `/api` (Vite proxy → `http://localhost:8080`). V UI módu vypni **Watch**, jinak Vite HMR / regenerované soubory můžou testy znovu spouštět dokola (toasty se pak hromadí a stránka „bliká“).
+  Interaktivní režim: `npm run test:e2e:ui`. Playwright spustí Vite na `http://localhost:5173` se same-origin `/api` (Vite proxy → `http://localhost:8080`). V UI módu vypni **Watch**, jinak Vite HMR může testy znovu spouštět dokola.
 - **Kontrola typů (TypeScript):**
   ```bash
   npm run type-check

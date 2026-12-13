@@ -35,6 +35,7 @@ export default defineConfig({
     env: {
       ...process.env,
       PLAYWRIGHT: '1',
+      VITE_PLAYWRIGHT: '1',
       VITE_API_URL: process.env.VITE_API_URL ?? '',
       VITE_DEV_API_PROXY: process.env.VITE_DEV_API_PROXY ?? 'http://localhost:8080',
     },

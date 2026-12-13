@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { prepareApp, registerFreshStudent, resetSession } from './helpers/auth'
+import { asGuest, prepareApp, registerFreshStudent, resetSession } from './helpers/auth'
 
-test.use({ storageState: { cookies: [], origins: [] } })
+asGuest()
 
 test.beforeEach(async ({ page }) => {
   await prepareApp(page)
@@ -12,12 +12,11 @@ test('registers a new student and can log out', async ({ page }) => {
   const { username } = await registerFreshStudent(page, 'e2e')
   await expect(page.getByTestId('home-username')).toContainText(username)
 
-  const logoutResponse = page.waitForResponse(
-    (response) =>
-      response.url().includes('/api/auth/logout') && response.request().method() === 'POST',
+  const logout = page.waitForResponse(
+    (res) => res.url().includes('/api/auth/logout') && res.request().method() === 'POST',
   )
   await page.getByTestId('nav-logout').click()
-  await logoutResponse
+  await logout
 
   await expect(page).toHaveURL(/\/login/)
   await expect(page.locator('#identifier')).toBeVisible()
