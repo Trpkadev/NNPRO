@@ -17,6 +17,7 @@ export function useEnrollCourseMutation() {
     mutationFn: (payload: EnrollmentRequestDto) => enrollmentsService.enroll(payload),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.enrollments.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.courses.thumbnails() })
       queryClient.invalidateQueries({ queryKey: queryKeys.courses.detail(variables.courseId) })
       queryClient.invalidateQueries({ queryKey: queryKeys.courses.lists() })
       queryClient.invalidateQueries({ queryKey: queryKeys.users.all })

@@ -63,6 +63,8 @@ export function useCourseDetailQuery(
     queryKey: computed(() => queryKeys.courses.detail(toValue(courseId))),
     queryFn: () => coursesService.getById(toValue(courseId)),
     enabled: computed(() => toValue(enabled) && Number(toValue(courseId)) > 0),
+    retry: (failureCount, error) =>
+      failureCount < 1 && !isApiErrorStatus(error, 403) && !isApiErrorStatus(error, 404),
   })
 }
 

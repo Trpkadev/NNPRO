@@ -111,26 +111,47 @@ function handleUnenroll() {
     </div>
 
     <div v-else-if="courseError" class="space-y-4">
-      <Message v-if="isForbiddenError" severity="warn" :closable="false">
-        {{
-          authStore.isStudent
-            ? t('courses.contentLockedDescription')
-            : getApiErrorMessage(courseErrorObj, t('courses.loadError'))
-        }}
+      <div
+        v-if="authStore.isStudent && isForbiddenError"
+        class="p-6 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-0 dark:bg-surface-900 text-center space-y-3"
+      >
+        <i class="oi oi-lock text-3xl text-surface-400" />
+
+        <p data-testid="course-content-locked" class="font-semibold">
+          {{ t('courses.contentLockedTitle') }}
+        </p>
+
+        <p class="text-sm text-surface-500">
+          {{ t('courses.contentLockedDescription') }}
+        </p>
+
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <Button
+            data-testid="course-enroll"
+            :label="t('courses.enrollBtn')"
+            icon="oi oi-user-plus"
+            size="small"
+            @click="enrollDialogVisible = true"
+          />
+
+          <Button
+            :label="t('courses.backToCatalog')"
+            icon="oi oi-arrow-left"
+            severity="secondary"
+            outlined
+            size="small"
+            @click="router.push({ name: 'home' })"
+          />
+        </div>
+      </div>
+
+      <Message v-else-if="isForbiddenError" severity="warn" :closable="false">
+        {{ getApiErrorMessage(courseErrorObj, t('courses.loadError')) }}
       </Message>
 
       <Message v-else severity="error" :closable="false">
         {{ getApiErrorMessage(courseErrorObj, t('courses.loadError')) }}
       </Message>
-
-      <Button
-        v-if="authStore.isStudent && isForbiddenError"
-        :label="t('courses.backToCatalog')"
-        icon="oi oi-arrow-left"
-        severity="secondary"
-        outlined
-        @click="router.push({ name: 'home' })"
-      />
     </div>
 
     <template v-else-if="course">
@@ -199,17 +220,19 @@ function handleUnenroll() {
         </div>
       </section>
 
-      <!-- Dialog pro zápis -->
-      <EnrollDialog
-        v-model:visible="enrollDialogVisible"
-        :course-id="course.id"
-        :course-title="course.title"
-        :needs-access-key="null"
-      />
     </template>
 
     <Message v-else severity="error" :closable="false">
       {{ t('courses.courseNotFound') }}
     </Message>
+
+    <!-- Dialog pro zápis -->
+    <EnrollDialog
+      v-if="authStore.isStudent && courseId > 0"
+      v-model:visible="enrollDialogVisible"
+      :course-id="course?.id ?? courseId"
+      :course-title="course?.title"
+      :needs-access-key="null"
+    />
   </div>
 </template>
