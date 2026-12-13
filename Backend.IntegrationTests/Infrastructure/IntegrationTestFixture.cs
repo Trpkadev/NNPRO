@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Backend.Data;
@@ -8,7 +9,7 @@ using Testcontainers.Redis;
 namespace Backend.IntegrationTests.Infrastructure;
 
 public sealed class IntegrationTestFixture : IAsyncLifetime {
-    public static readonly MariaDbServerVersion ServerVersion = new(new Version(12, 3, 0));
+    private static readonly MariaDbServerVersion ServerVersion = new(new Version(12, 3, 0));
 
     private readonly MariaDbContainer _mariaDb = new MariaDbBuilder("mariadb:12.3")
         .WithDatabase("elearning_test")
@@ -23,14 +24,14 @@ public sealed class IntegrationTestFixture : IAsyncLifetime {
     public string MariaDbConnectionString => _mariaDb.GetConnectionString();
     public string RedisConnectionString => _redis.GetConnectionString();
 
-    public string TempRootDirectory { get; private set; } = "";
+    private string TempRootDirectory { get; set; } = "";
     public string DataProtectionKeyDirectory { get; private set; } = "";
     public string DataProtectionCertPath { get; private set; } = "";
     public string DataProtectionPasswordPath { get; private set; } = "";
     public string FileStorageRootPath { get; private set; } = "";
-    public string LogDirectory { get; private set; } = "";
+    private string LogDirectory { get; set; } = "";
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         SetupTempEnvironment();
         await Task.WhenAll(_mariaDb.StartAsync(), _redis.StartAsync());
@@ -38,35 +39,35 @@ public sealed class IntegrationTestFixture : IAsyncLifetime {
         await using var db = CreateDbContext();
         await db.Database.MigrateAsync();
 
-        _tableNames = db.Model.GetEntityTypes()
-            .Select(e => e.GetTableName())
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Cast<string>()
-            .ToArray();
+        _tableNames = [
+            .. db.Model.GetEntityTypes()
+                .Select(e => e.GetTableName())
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Cast<string>()
+        ];
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await Task.WhenAll(_mariaDb.DisposeAsync().AsTask(), _redis.DisposeAsync().AsTask());
 
         if (!string.IsNullOrEmpty(TempRootDirectory) && Directory.Exists(TempRootDirectory))
-        {
-            try { Directory.Delete(TempRootDirectory, recursive: true); }
-            catch { }
-        }
+            try
+            {
+                Directory.Delete(TempRootDirectory, true);
+            }
+            catch
+            {
+                // ignored
+            }
     }
 
-    public DbContextOptions<AppDbContext> CreateDbContextOptions() =>
-        new DbContextOptionsBuilder<AppDbContext>()
-            .UseMySql(MariaDbConnectionString, ServerVersion)
-            .Options;
+    private DbContextOptions<AppDbContext> CreateDbContextOptions() => new DbContextOptionsBuilder<AppDbContext>().UseMySql(MariaDbConnectionString, ServerVersion).Options;
 
-    public AppDbContext CreateDbContext(TimeProvider? timeProvider = null) =>
-        new(CreateDbContextOptions(), timeProvider ?? TimeProvider.System);
+    public AppDbContext CreateDbContext(TimeProvider? timeProvider = null) => new(CreateDbContextOptions(), timeProvider ?? TimeProvider.System);
 
-    public IDbContextFactory<AppDbContext> CreateDbContextFactory(TimeProvider? timeProvider = null) =>
-        new TestDbContextFactory(CreateDbContextOptions(), timeProvider ?? TimeProvider.System);
+    public IDbContextFactory<AppDbContext> CreateDbContextFactory(TimeProvider? timeProvider = null) => new TestDbContextFactory(CreateDbContextOptions(), timeProvider ?? TimeProvider.System);
 
     public async Task ResetStateAsync()
     {
@@ -83,19 +84,21 @@ public sealed class IntegrationTestFixture : IAsyncLifetime {
         await db.Database.OpenConnectionAsync();
         try
         {
-            await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0;");
+            await db.Database.ExecuteSqlAsync($"SET FOREIGN_KEY_CHECKS = 0;");
             foreach (string table in _tableNames)
             {
                 string escaped = table.Replace("`", "``", StringComparison.Ordinal);
-#pragma warning disable EF1002
-                await db.Database.ExecuteSqlRawAsync($"TRUNCATE TABLE `{escaped}`;");
-#pragma warning restore EF1002
+                string sql = string.Concat("TRUNCATE TABLE `", escaped, "`;");
+                await db.Database.ExecuteSqlRawAsync(sql);
             }
         }
         finally
         {
-            await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 1;");
-            await db.Database.CloseConnectionAsync();
+            if (db.Database.GetDbConnection().State == ConnectionState.Open)
+            {
+                await db.Database.ExecuteSqlAsync($"SET FOREIGN_KEY_CHECKS = 1;");
+                await db.Database.CloseConnectionAsync();
+            }
         }
     }
 
@@ -113,12 +116,10 @@ public sealed class IntegrationTestFixture : IAsyncLifetime {
             foreach (string file in Directory.EnumerateFiles(FileStorageRootPath, "*", SearchOption.AllDirectories))
                 File.Delete(file);
             foreach (string dir in Directory.EnumerateDirectories(FileStorageRootPath))
-                Directory.Delete(dir, recursive: true);
+                Directory.Delete(dir, true);
         }
         else
-        {
             Directory.CreateDirectory(FileStorageRootPath);
-        }
     }
 
     private void SetupTempEnvironment()
@@ -146,10 +147,8 @@ public sealed class IntegrationTestFixture : IAsyncLifetime {
     }
 }
 
-public sealed class TestDbContextFactory(DbContextOptions<AppDbContext> options, TimeProvider timeProvider)
-    : IDbContextFactory<AppDbContext> {
+public sealed class TestDbContextFactory(DbContextOptions<AppDbContext> options, TimeProvider timeProvider) : IDbContextFactory<AppDbContext> {
     public AppDbContext CreateDbContext() => new(options, timeProvider);
 
-    public Task<AppDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(CreateDbContext());
+    public Task<AppDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext());
 }

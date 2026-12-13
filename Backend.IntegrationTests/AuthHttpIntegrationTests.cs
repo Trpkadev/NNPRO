@@ -17,11 +17,10 @@ public class AuthHttpIntegrationTests(IntegrationTestFixture fixture) {
         await using var factory = fixture.CreateWebApplicationFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
-        using var register = new HttpRequestMessage(HttpMethod.Post, "/api/auth/register") {
-            Content = JsonContent.Create(new RegisterRequestDto("apiuser", "api@test.local", "Password123!"))
-        };
+        using var register = new HttpRequestMessage(HttpMethod.Post, "/api/auth/register");
+        register.Content = JsonContent.Create(new RegisterRequestDto("apiuser", "api@test.local", "Password123!"));
         register.Headers.Add("Origin", BackendWebApplicationFactory.AllowedOrigin);
-        var registerResponse = await client.SendAsync(register);
+        var registerResponse = await client.SendAsync(register, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
         var registered = await HttpHelpers.ReadWrapperAsync<AuthResponseDto>(registerResponse);
@@ -30,12 +29,12 @@ public class AuthHttpIntegrationTests(IntegrationTestFixture fixture) {
 
         using var me = new HttpRequestMessage(HttpMethod.Get, "/api/users/me/courses?page=1&pageSize=10");
         me.Headers.Authorization = new AuthenticationHeaderValue("Bearer", registered.Data.AccessToken);
-        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(me)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(me, TestContext.Current.CancellationToken)).StatusCode);
 
         using var refresh = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
         refresh.Headers.Add("Origin", BackendWebApplicationFactory.AllowedOrigin);
         refresh.Headers.Add("Cookie", $"refreshToken={refreshCookie}");
-        var refreshResponse = await client.SendAsync(refresh);
+        var refreshResponse = await client.SendAsync(refresh, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, refreshResponse.StatusCode);
         var refreshed = await HttpHelpers.ReadWrapperAsync<AuthResponseDto>(refreshResponse);
@@ -47,10 +46,10 @@ public class AuthHttpIntegrationTests(IntegrationTestFixture fixture) {
         logout.Headers.Add("Origin", BackendWebApplicationFactory.AllowedOrigin);
         logout.Headers.Add("Cookie", $"refreshToken={rotated}");
         logout.Headers.Authorization = new AuthenticationHeaderValue("Bearer", refreshed.Data.AccessToken);
-        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(logout)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(logout, TestContext.Current.CancellationToken)).StatusCode);
 
         using var afterLogout = new HttpRequestMessage(HttpMethod.Get, "/api/users/me/courses?page=1&pageSize=10");
         afterLogout.Headers.Authorization = new AuthenticationHeaderValue("Bearer", refreshed.Data.AccessToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(afterLogout)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(afterLogout, TestContext.Current.CancellationToken)).StatusCode);
     }
 }

@@ -8,9 +8,9 @@ public class RefreshTokenHasherTests {
     {
         var hasher = new RefreshTokenHasher();
 
-        var a = hasher.Hash("sample-refresh-token");
-        var b = hasher.Hash("sample-refresh-token");
-        var other = hasher.Hash("different-token");
+        string a = hasher.Hash("sample-refresh-token");
+        string b = hasher.Hash("sample-refresh-token");
+        string other = hasher.Hash("different-token");
 
         Assert.Equal(a, b);
         Assert.NotEqual(a, other);

@@ -12,21 +12,18 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Backend.IntegrationTests;
 
 internal static class HttpHelpers {
-    public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) {
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public static async Task<(User User, string AccessToken)> CreateUserAndTokenAsync(
-        BackendWebApplicationFactory factory,
-        UserRole role,
-        string? username = null)
+    public async static Task<(User User, string AccessToken)> CreateUserAndTokenAsync(BackendWebApplicationFactory factory, UserRole role, string? username = null)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var jwt = scope.ServiceProvider.GetRequiredService<IJwtTokenGenerator>();
 
-        var user = await TestDataFactory.AddUserAsync(db, username: username, role: role);
-        var (token, _, _) = jwt.GenerateAccessToken(user);
+        var user = await TestDataFactory.AddUserAsync(db, username, role: role);
+        (string token, _, _) = jwt.GenerateAccessToken(user);
         return (user, token);
     }
 
@@ -37,11 +34,11 @@ internal static class HttpHelpers {
         return client;
     }
 
-    public static async Task<Wrapper<T>> ReadWrapperAsync<T>(HttpResponseMessage response)
+    public async static Task<Wrapper<T>> ReadWrapperAsync<T>(HttpResponseMessage response)
     {
         var wrapper = await response.Content.ReadFromJsonAsync<Wrapper<T>>(JsonOptions);
         Assert.NotNull(wrapper);
-        return wrapper!;
+        return wrapper;
     }
 
     public static string? CookieValue(HttpResponseMessage response, string name)
@@ -50,14 +47,6 @@ internal static class HttpHelpers {
             return null;
 
         string prefix = $"{name}=";
-        foreach (string header in cookies)
-        {
-            if (!header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                continue;
-            int end = header.IndexOf(';', prefix.Length);
-            return end < 0 ? header[prefix.Length..] : header[prefix.Length..end];
-        }
-
-        return null;
+        return (from header in cookies where header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) let end = header.IndexOf(';', prefix.Length) select end < 0 ? header[prefix.Length..] : header[prefix.Length..end]).FirstOrDefault();
     }
 }

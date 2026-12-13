@@ -15,20 +15,16 @@ public class RoleAuthorizationIntegrationTests(IntegrationTestFixture fixture) {
         await using var factory = fixture.CreateWebApplicationFactory();
 
         using var anon = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/courses?page=1&pageSize=10")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/users/me/courses?page=1&pageSize=10")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/courses?page=1&pageSize=10", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/users/me/courses?page=1&pageSize=10", TestContext.Current.CancellationToken)).StatusCode);
 
-        var (_, studentToken) = await HttpHelpers.CreateUserAndTokenAsync(factory, UserRole.Student);
+        (_, string studentToken) = await HttpHelpers.CreateUserAndTokenAsync(factory, UserRole.Student);
         using var student = HttpHelpers.AuthedClient(factory, studentToken);
-        Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync("/api/courses?page=1&pageSize=10")).StatusCode);
-        Assert.Equal(
-            HttpStatusCode.Forbidden,
-            (await student.PostAsJsonAsync("/api/courses", new CourseCreateRequestDto("Nope", "Desc", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync("/api/courses?page=1&pageSize=10", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.PostAsJsonAsync("/api/courses", new CourseCreateRequestDto("Nope", "Desc", null), TestContext.Current.CancellationToken)).StatusCode);
 
-        var (_, instructorToken) = await HttpHelpers.CreateUserAndTokenAsync(factory, UserRole.Instructor);
+        (_, string instructorToken) = await HttpHelpers.CreateUserAndTokenAsync(factory, UserRole.Instructor);
         using var instructor = HttpHelpers.AuthedClient(factory, instructorToken);
-        Assert.Equal(
-            HttpStatusCode.Forbidden,
-            (await instructor.PostAsJsonAsync("/api/enrollments", new EnrollmentRequestDto(1, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await instructor.PostAsJsonAsync("/api/enrollments", new EnrollmentRequestDto(1, null), TestContext.Current.CancellationToken)).StatusCode);
     }
 }

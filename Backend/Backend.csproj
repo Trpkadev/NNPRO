@@ -8,8 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Backend.Tests" />
-    <InternalsVisibleTo Include="Backend.IntegrationTests" />
+    <InternalsVisibleTo Include="Backend.Tests"/>
+    <InternalsVisibleTo Include="Backend.IntegrationTests"/>
   </ItemGroup>
 
   <ItemGroup>
@@ -54,5 +54,9 @@
 
   <ItemGroup>
     <Folder Include="Migrations\"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="fix_review.diff"/>
   </ItemGroup>
 </Project>

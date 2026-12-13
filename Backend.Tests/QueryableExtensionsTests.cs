@@ -6,16 +6,8 @@ using Backend.Models.Entities;
 namespace Backend.Tests;
 
 public class QueryableExtensionsTests {
-    private sealed class SampleItem {
-        [Sortable] public uint Id { get; init; }
-        [Sortable, Filterable] public string Title { get; init; } = "";
-        [Sortable, Filterable] public int Priority { get; init; }
-        [Sortable, Filterable] public UserRole Role { get; init; }
-        public string[] Tags { get; init; } = [];
-    }
 
-    private static readonly SampleItem[] Items =
-    [
+    private static readonly SampleItem[] Items = [
         new() { Id = 3, Title = "Alpha C#", Priority = 2, Role = UserRole.Admin },
         new() { Id = 1, Title = "Beta SQL", Priority = 2, Role = UserRole.Student },
         new() { Id = 2, Title = "Gamma C#", Priority = 1, Role = UserRole.Instructor }
@@ -24,30 +16,30 @@ public class QueryableExtensionsTests {
     [Fact]
     public void OrderByProperty_defaults_to_id_and_tie_breaks()
     {
-        var byId = Items.AsQueryable().OrderByProperty(null).Select(x => x.Id).ToArray();
+        uint[] byId = Items.AsQueryable().OrderByProperty(null).Select(x => x.Id).ToArray();
         Assert.Equal([1u, 2u, 3u], byId);
 
-        var byPriority = Items.AsQueryable()
-            .OrderByProperty(new SortingMetadata { SortBy = "priority", IsDescending = false })
-            .Select(x => x.Id).ToArray();
+        uint[] byPriority = [
+            .. Items.AsQueryable()
+                .OrderByProperty(new SortingMetadata { SortBy = "priority", IsDescending = false })
+                .Select(x => x.Id)
+        ];
         Assert.Equal([2u, 1u, 3u], byPriority);
 
-        var byTitleDesc = Items.AsQueryable()
-            .OrderByProperty(new SortingMetadata { SortBy = "Title", IsDescending = true })
-            .Select(x => x.Id).ToArray();
+        uint[] byTitleDesc = [
+            .. Items.AsQueryable()
+                .OrderByProperty(new SortingMetadata { SortBy = "Title", IsDescending = true })
+                .Select(x => x.Id)
+        ];
         Assert.Equal([2u, 1u, 3u], byTitleDesc);
     }
 
     [Fact]
     public void OrderByProperty_rejects_unknown_or_unsortable()
     {
-        Assert.Equal("DoesNotExist",
-            Assert.Throws<InvalidSortException>(() =>
-                Items.AsQueryable().OrderByProperty(new SortingMetadata { SortBy = "DoesNotExist" }).ToArray()).SortBy);
+        Assert.Equal("DoesNotExist", Assert.Throws<InvalidSortException>(() => Items.AsQueryable().OrderByProperty(new SortingMetadata { SortBy = "DoesNotExist" }).ToArray()).SortBy);
 
-        Assert.Equal("Tags",
-            Assert.Throws<InvalidSortException>(() =>
-                Items.AsQueryable().OrderByProperty(new SortingMetadata { SortBy = "Tags" }).ToArray()).SortBy);
+        Assert.Equal("Tags", Assert.Throws<InvalidSortException>(() => Items.AsQueryable().OrderByProperty(new SortingMetadata { SortBy = "Tags" }).ToArray()).SortBy);
     }
 
     [Fact]
@@ -67,15 +59,28 @@ public class QueryableExtensionsTests {
     [Fact]
     public void Filter_rejects_bad_property_or_value()
     {
-        Assert.ThrowsAny<Exception>(() =>
-            Items.AsQueryable().Filter(new Dictionary<string, string> { ["UnknownProp"] = "x" }).ToArray());
+        Assert.ThrowsAny<Exception>(() => Items.AsQueryable().Filter(new Dictionary<string, string> { ["UnknownProp"] = "x" }).ToArray());
 
-        var badValue = Assert.Throws<InvalidFilterException>(() =>
-            Items.AsQueryable().Filter(new Dictionary<string, string> { ["Priority"] = "nope" }).ToArray());
+        var badValue = Assert.Throws<InvalidFilterException>(() => Items.AsQueryable().Filter(new Dictionary<string, string> { ["Priority"] = "nope" }).ToArray());
         Assert.Equal("Priority", badValue.FilterParam);
 
-        var badEnum = Assert.Throws<InvalidFilterException>(() =>
-            Items.AsQueryable().Filter(new Dictionary<string, string> { ["Role"] = "NotARole" }).ToArray());
+        var badEnum = Assert.Throws<InvalidFilterException>(() => Items.AsQueryable().Filter(new Dictionary<string, string> { ["Role"] = "NotARole" }).ToArray());
         Assert.Equal("Role", badEnum.FilterParam);
+    }
+
+    private sealed class SampleItem {
+        [Sortable] public uint Id { get; init; }
+
+        // ReSharper disable once UnusedAutoPropertyAccessor.Local
+        [Sortable] [Filterable] public string Title { get; init; } = "";
+
+        // ReSharper disable once UnusedAutoPropertyAccessor.Local
+        [Sortable] [Filterable] public int Priority { get; init; }
+
+        // ReSharper disable once UnusedAutoPropertyAccessor.Local
+        [Sortable] [Filterable] public UserRole Role { get; init; }
+
+        // ReSharper disable once UnusedMember.Local
+        public string[] Tags { get; init; } = [];
     }
 }

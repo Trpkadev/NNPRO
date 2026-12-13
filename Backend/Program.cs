@@ -52,7 +52,6 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
-#if DEBUG
 if (app.Environment.IsDevelopment())
 {
     await app.Services.InitializeDevelopmentDatabaseAsync(app.Environment, app.Lifetime.ApplicationStopping);
@@ -60,11 +59,12 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
     app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
 }
-#endif
 
 app.MapControllers();
 app.MapHealthChecks("/health").DisableRateLimiting();
 
 await app.RunAsync();
 
-public partial class Program;
+ #pragma warning disable ASP0027
+public abstract partial class Program;
+ #pragma warning restore ASP0027

@@ -240,7 +240,7 @@
     <value>Parametr {0} je ve filtru neplatný.</value>
   </data>
   <data name="ErrorInvalidFilterGeneric" xml:space="preserve">
-    <value>Jeden z parametrů ve filtru není povolen</value>
+    <value>Jeden z parametrů ve filtru není povolen.</value>
   </data>
   <data name="ErrorInvalidPassword" xml:space="preserve">
     <value>Zadané heslo není platné.</value>

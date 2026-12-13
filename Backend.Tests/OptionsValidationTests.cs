@@ -7,7 +7,7 @@ public class OptionsValidationTests {
     private static List<ValidationResult> Validate(object instance)
     {
         List<ValidationResult> results = [];
-        Validator.TryValidateObject(instance, new ValidationContext(instance), results, validateAllProperties: true);
+        Validator.TryValidateObject(instance, new ValidationContext(instance), results, true);
         return results;
     }
 
@@ -25,8 +25,7 @@ public class OptionsValidationTests {
 
         Assert.Empty(Validate(valid with { SecretKey = new string('ě', 16) }));
 
-        Assert.Contains(Validate(valid with { SecretKey = new string('a', 31) }),
-            r => r.ErrorMessage == Resources.ErrorJwtSigningKeyTooShort);
+        Assert.Contains(Validate(valid with { SecretKey = new string('a', 31) }), r => r.ErrorMessage == Resources.ErrorJwtSigningKeyTooShort);
 
         Assert.Equal(2, Validate(valid with {
             AccessTokenExpirationMinutes = 0,

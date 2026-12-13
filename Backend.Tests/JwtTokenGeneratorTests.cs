@@ -8,9 +8,6 @@ using Microsoft.Extensions.Options;
 namespace Backend.Tests;
 
 public class JwtTokenGeneratorTests {
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 
     private static JwtTokenGenerator Create(string secret = "0123456789abcdef0123456789abcdef")
     {
@@ -22,10 +19,7 @@ public class JwtTokenGeneratorTests {
             RefreshTokenExpirationDays = 7
         });
 
-        return new JwtTokenGenerator(
-            opts,
-            NullLogger<JwtTokenGenerator>.Instance,
-            new FixedClock(new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero)));
+        return new JwtTokenGenerator(opts, NullLogger<JwtTokenGenerator>.Instance, new FixedClock(new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero)));
     }
 
     [Fact]
@@ -39,7 +33,7 @@ public class JwtTokenGeneratorTests {
             Role = UserRole.Instructor
         };
 
-        var (token, jwtId, expires) = generator.GenerateAccessToken(user);
+        (string token, string jwtId, var expires) = generator.GenerateAccessToken(user);
         var parsed = new JwtSecurityTokenHandler().ReadJwtToken(token);
 
         Assert.Equal(new DateTime(2026, 5, 1, 10, 15, 0, DateTimeKind.Utc), expires);
@@ -57,8 +51,8 @@ public class JwtTokenGeneratorTests {
     public void Refresh_tokens_are_unique_and_url_safe()
     {
         var generator = Create();
-        var a = generator.GenerateRefreshToken();
-        var b = generator.GenerateRefreshToken();
+        string a = generator.GenerateRefreshToken();
+        string b = generator.GenerateRefreshToken();
 
         Assert.NotEqual(a, b);
         Assert.Equal(86, a.Length);
@@ -79,5 +73,9 @@ public class JwtTokenGeneratorTests {
         };
 
         Assert.Throws<InvalidOperationException>(() => generator.GenerateAccessToken(user));
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }

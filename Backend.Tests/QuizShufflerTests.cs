@@ -14,17 +14,16 @@ public class QuizShufflerTests {
         RefreshTokenExpirationDays = 7
     }));
 
-    private static List<Question> SampleQuestions() =>
-        Enumerable.Range(1, 15).Select(i => new Question { Id = (uint)i }).ToList();
+    private static List<Question> SampleQuestions() => [.. Enumerable.Range(1, 15).Select(i => new Question { Id = (uint)i })];
 
     [Fact]
     public void OrderQuestions_is_deterministic_for_same_key()
     {
         var items = SampleQuestions();
 
-        var first = _shuffler.OrderQuestions(items, q => q.Id, 42).Select(q => q.Id).ToArray();
-        var second = _shuffler.OrderQuestions(items, q => q.Id, 42).Select(q => q.Id).ToArray();
-        var otherKey = _shuffler.OrderQuestions(items, q => q.Id, 43).Select(q => q.Id).ToArray();
+        uint[] first = _shuffler.OrderQuestions(items, q => q.Id, 42).Select(q => q.Id).ToArray();
+        uint[] second = _shuffler.OrderQuestions(items, q => q.Id, 42).Select(q => q.Id).ToArray();
+        uint[] otherKey = _shuffler.OrderQuestions(items, q => q.Id, 43).Select(q => q.Id).ToArray();
 
         Assert.Equal(first, second);
         Assert.NotEqual(first, otherKey);
@@ -36,12 +35,18 @@ public class QuizShufflerTests {
     {
         var items = SampleQuestions();
 
-        var forQ7 = _shuffler.OrderOptions(items, q => q.Id, 42, questionId: 7)
-            .Select(q => q.Id).ToArray();
-        var forQ7Again = _shuffler.OrderOptions(items, q => q.Id, 42, questionId: 7)
-            .Select(q => q.Id).ToArray();
-        var forQ50 = _shuffler.OrderOptions(items, q => q.Id, 42, questionId: 50)
-            .Select(q => q.Id).ToArray();
+        uint[] forQ7 = [
+            .. _shuffler.OrderOptions(items, q => q.Id, 42, 7)
+                .Select(q => q.Id)
+        ];
+        uint[] forQ7Again = [
+            .. _shuffler.OrderOptions(items, q => q.Id, 42, 7)
+                .Select(q => q.Id)
+        ];
+        uint[] forQ50 = [
+            .. _shuffler.OrderOptions(items, q => q.Id, 42, 50)
+                .Select(q => q.Id)
+        ];
 
         Assert.Equal(forQ7, forQ7Again);
         Assert.NotEqual(forQ7, forQ50);

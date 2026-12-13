@@ -7,7 +7,7 @@ public class EntityValidationTests {
     private static List<ValidationResult> Validate(object instance)
     {
         List<ValidationResult> results = [];
-        Validator.TryValidateObject(instance, new ValidationContext(instance), results, validateAllProperties: true);
+        Validator.TryValidateObject(instance, new ValidationContext(instance), results, true);
         return results;
     }
 
@@ -34,7 +34,7 @@ public class EntityValidationTests {
         var deleted = new AnswerOption {
             Text = "Option A",
             ImageId = 1,
-            Image = ValidFile("image/png", deletedAt: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc))
+            Image = ValidFile("image/png", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc))
         };
         Assert.Contains(Validate(deleted), r => r.ErrorMessage == Resources.ErrorAnswerOptionImageDeleted);
 
@@ -200,7 +200,7 @@ public class EntityValidationTests {
             Title = "L1",
             Content = "Body",
             SectionId = 1,
-            Video = ValidFile("video/mp4", deletedAt: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc))
+            Video = ValidFile("video/mp4", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc))
         };
         Assert.Contains(Validate(deletedVideo), r => r.ErrorMessage == Resources.ErrorLessonVideoDeleted);
 
@@ -208,7 +208,7 @@ public class EntityValidationTests {
             Title = "L1",
             Content = "Body",
             SectionId = 1,
-            Video = ValidFile("image/png")
+            Video = ValidFile()
         };
         Assert.Contains(Validate(invalidVideoMime), r => r.ErrorMessage == Resources.ErrorLessonVideoInvalidType);
 
@@ -224,7 +224,7 @@ public class EntityValidationTests {
             Title = "L1",
             Content = "Body",
             SectionId = 1,
-            Attachments = [ValidFile("text/plain", deletedAt: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), id: 1)]
+            Attachments = [ValidFile("text/plain", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc))]
         };
         Assert.Contains(Validate(deletedAttachment), r => r.ErrorMessage == Resources.ErrorLessonAttachmentDeleted);
 
@@ -242,7 +242,7 @@ public class EntityValidationTests {
     {
         Assert.Empty(Validate(new Question { Text = "Q", Type = QuestionType.SingleChoice, Points = 5 }));
 
-        Assert.Contains(Validate(new Question { Text = "Q", Type = QuestionType.SingleChoice, Points = 5, Image = ValidFile("image/png", deletedAt: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)) }), r => r.ErrorMessage == Resources.ErrorQuestionImageDeleted);
+        Assert.Contains(Validate(new Question { Text = "Q", Type = QuestionType.SingleChoice, Points = 5, Image = ValidFile("image/png", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)) }), r => r.ErrorMessage == Resources.ErrorQuestionImageDeleted);
         Assert.Contains(Validate(new Question { Text = "Q", Type = QuestionType.SingleChoice, Points = 5, Image = ValidFile("application/pdf") }), r => r.ErrorMessage == Resources.ErrorQuestionImageInvalidType);
 
         var tooMany = new Question {
@@ -302,8 +302,7 @@ public class EntityValidationTests {
             AnswerOptions = [new AnswerOption { Text = "A", IsCorrect = true }, new AnswerOption { Text = "B", IsCorrect = false }]
         };
         Assert.NotEmpty(Validate(invalidType));
-        Assert.Contains(invalidType.Validate(new ValidationContext(invalidType)),
-            r => r.ErrorMessage == Resources.ErrorQuestionTypeInvalid);
+        Assert.Contains(invalidType.Validate(new ValidationContext(invalidType)), r => r.ErrorMessage == Resources.ErrorQuestionTypeInvalid);
     }
 
     [Fact]

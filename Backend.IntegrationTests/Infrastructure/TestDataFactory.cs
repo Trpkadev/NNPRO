@@ -9,12 +9,7 @@ public sealed class FixedCurrentUser(uint id) : ICurrentUser {
 }
 
 public static class TestDataFactory {
-    public static async Task<User> AddUserAsync(
-        AppDbContext db,
-        string? username = null,
-        string? email = null,
-        UserRole role = UserRole.Student,
-        string? passwordHash = null)
+    public async static Task<User> AddUserAsync(AppDbContext db, string? username = null, string? email = null, UserRole role = UserRole.Student, string? passwordHash = null)
     {
         string suffix = Guid.NewGuid().ToString("N")[..8];
         var user = new User {
@@ -28,11 +23,7 @@ public static class TestDataFactory {
         return user;
     }
 
-    public static async Task<Course> AddCourseAsync(
-        AppDbContext db,
-        string? title = null,
-        string? accessKeyHash = null,
-        params User[] instructors)
+    public async static Task<Course> AddCourseAsync(AppDbContext db, string? title = null, string? accessKeyHash = null, params User[] instructors)
     {
         string suffix = Guid.NewGuid().ToString("N")[..8];
         var course = new Course {
@@ -49,7 +40,7 @@ public static class TestDataFactory {
         return course;
     }
 
-    public static async Task<Section> AddSectionAsync(AppDbContext db, Course course, string? title = null, ushort order = 1)
+    public async static Task<Section> AddSectionAsync(AppDbContext db, Course course, string? title = null, ushort order = 1)
     {
         var section = new Section {
             CourseId = course.Id,
@@ -61,7 +52,7 @@ public static class TestDataFactory {
         return section;
     }
 
-    public static async Task<Lesson> AddLessonAsync(AppDbContext db, Section section, string? title = null, ushort order = 1)
+    public async static Task<Lesson> AddLessonAsync(AppDbContext db, Section section, string? title = null, ushort order = 1)
     {
         var lesson = new Lesson {
             SectionId = section.Id,
@@ -74,12 +65,7 @@ public static class TestDataFactory {
         return lesson;
     }
 
-    public static async Task<Quiz> AddQuizAsync(
-        AppDbContext db,
-        Section section,
-        string title = "Quiz 1",
-        decimal passingThresholdPercent = 50m,
-        ushort? maxAttempts = null)
+    public async static Task<Quiz> AddQuizAsync(AppDbContext db, Section section, string title = "Quiz 1", decimal passingThresholdPercent = 50m, ushort? maxAttempts = null)
     {
         var quiz = new Quiz {
             SectionId = section.Id,
@@ -94,21 +80,14 @@ public static class TestDataFactory {
         return quiz;
     }
 
-    public static async Task<Question> AddSingleChoiceQuestionAsync(
-        AppDbContext db,
-        Quiz quiz,
-        string text,
-        ushort points,
-        string correct,
-        string wrong)
+    public async static Task<Question> AddSingleChoiceQuestionAsync(AppDbContext db, Quiz quiz, string text, ushort points, string correct, string wrong)
     {
         var question = new Question {
             QuizId = quiz.Id,
             Text = text,
             Type = QuestionType.SingleChoice,
             Points = points,
-            AnswerOptions =
-            [
+            AnswerOptions = [
                 new AnswerOption { Text = correct, IsCorrect = true },
                 new AnswerOption { Text = wrong, IsCorrect = false }
             ]

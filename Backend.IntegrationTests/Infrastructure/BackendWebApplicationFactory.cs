@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace Backend.IntegrationTests.Infrastructure;
@@ -48,12 +47,12 @@ public sealed class BackendWebApplicationFactory(IntegrationTestFixture fixture)
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings));
 
         builder.ConfigureTestServices(services => {
-            var hosted = services
-                .Where(d => d.ServiceType == typeof(IHostedService) &&
-                            (d.ImplementationType == typeof(ExpiredQuizAttemptCleanupService) ||
-                             d.ImplementationType == typeof(FileCleanupService) ||
-                             d.ImplementationType == typeof(ExpiredRefreshTokenCleanupService)))
-                .ToList();
+            List<ServiceDescriptor> hosted = [
+                .. services.Where(d => d.ServiceType == typeof(IHostedService)
+                                       && (d.ImplementationType == typeof(ExpiredQuizAttemptCleanupService)
+                                           || d.ImplementationType == typeof(FileCleanupService)
+                                           || d.ImplementationType == typeof(ExpiredRefreshTokenCleanupService)))
+            ];
 
             foreach (var descriptor in hosted)
                 services.Remove(descriptor);

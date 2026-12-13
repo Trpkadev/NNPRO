@@ -15,29 +15,22 @@ public class CourseEnrollmentIntegrationTests(IntegrationTestFixture fixture) {
         await using var db = fixture.CreateDbContext();
 
         var instructor = await TestDataFactory.AddUserAsync(db, "inst1", "inst1@test.local", UserRole.Instructor);
-        var student = await TestDataFactory.AddUserAsync(db, "stud1", "stud1@test.local", UserRole.Student);
+        var student = await TestDataFactory.AddUserAsync(db, "stud1", "stud1@test.local");
 
         var instructorServices = new AppServices(fixture, db, instructor.Id);
-        uint courseId = await instructorServices.Courses.CreateAsync(
-            new CourseCreateRequestDto("Public C#", "Intro course", null),
-            CancellationToken.None);
+        uint courseId = await instructorServices.Courses.CreateAsync(new CourseCreateRequestDto("Public C#", "Intro course", null), TestContext.Current.CancellationToken);
 
         var studentServices = new AppServices(fixture, db, student.Id);
 
-        var denied = await Assert.ThrowsAsync<ServiceException>(() =>
-            studentServices.Courses.CreateAsync(
-                new CourseCreateRequestDto("Nope", "Desc", null),
-                CancellationToken.None));
+        var denied = await Assert.ThrowsAsync<ServiceException>(() => studentServices.Courses.CreateAsync(new CourseCreateRequestDto("Nope", "Desc", null), TestContext.Current.CancellationToken));
         Assert.Equal(403, denied.StatusCode);
 
-        uint enrollmentId = await studentServices.Enrollments.EnrollIntoCourseAsync(
-            new EnrollmentRequestDto(courseId, null),
-            CancellationToken.None);
+        uint enrollmentId = await studentServices.Enrollments.EnrollIntoCourseAsync(new EnrollmentRequestDto(courseId, null), TestContext.Current.CancellationToken);
         Assert.True(enrollmentId > 0);
-        Assert.True(await db.Enrollments.AnyAsync(e => e.StudentId == student.Id && e.CourseId == courseId));
+        Assert.True(await db.Enrollments.AnyAsync(e => e.StudentId == student.Id && e.CourseId == courseId, TestContext.Current.CancellationToken));
 
-        await studentServices.Enrollments.UnenrollAsync(courseId, CancellationToken.None);
-        Assert.False(await db.Enrollments.AnyAsync(e => e.StudentId == student.Id && e.CourseId == courseId));
+        await studentServices.Enrollments.UnenrollAsync(courseId, TestContext.Current.CancellationToken);
+        Assert.False(await db.Enrollments.AnyAsync(e => e.StudentId == student.Id && e.CourseId == courseId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -50,21 +43,14 @@ public class CourseEnrollmentIntegrationTests(IntegrationTestFixture fixture) {
         var student = await TestDataFactory.AddUserAsync(db, role: UserRole.Student);
 
         var instructorServices = new AppServices(fixture, db, instructor.Id);
-        uint courseId = await instructorServices.Courses.CreateAsync(
-            new CourseCreateRequestDto("Locked course", "Needs key", "SecretKey1"),
-            CancellationToken.None);
+        uint courseId = await instructorServices.Courses.CreateAsync(new CourseCreateRequestDto("Locked course", "Needs key", "SecretKey1"), TestContext.Current.CancellationToken);
 
         var studentServices = new AppServices(fixture, db, student.Id);
 
-        var wrongKey = await Assert.ThrowsAsync<ServiceException>(() =>
-            studentServices.Enrollments.EnrollIntoCourseAsync(
-                new EnrollmentRequestDto(courseId, "wrong"),
-                CancellationToken.None));
+        var wrongKey = await Assert.ThrowsAsync<ServiceException>(() => studentServices.Enrollments.EnrollIntoCourseAsync(new EnrollmentRequestDto(courseId, "wrong"), TestContext.Current.CancellationToken));
         Assert.Equal(403, wrongKey.StatusCode);
 
-        uint enrollmentId = await studentServices.Enrollments.EnrollIntoCourseAsync(
-            new EnrollmentRequestDto(courseId, "SecretKey1"),
-            CancellationToken.None);
+        uint enrollmentId = await studentServices.Enrollments.EnrollIntoCourseAsync(new EnrollmentRequestDto(courseId, "SecretKey1"), TestContext.Current.CancellationToken);
         Assert.True(enrollmentId > 0);
     }
 }

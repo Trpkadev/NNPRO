@@ -10,8 +10,7 @@ namespace Backend.Tests;
 public class TokenBlacklistTests {
     private static TokenBlacklistService CreateService()
     {
-        IDistributedCache cache = new MemoryDistributedCache(
-            Options.Create(new MemoryDistributedCacheOptions()));
+        IDistributedCache cache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
         return new TokenBlacklistService(cache, NullLogger<TokenBlacklistService>.Instance);
     }
 
@@ -20,10 +19,10 @@ public class TokenBlacklistTests {
     {
         var service = CreateService();
 
-        await service.BlacklistTokenAsync("active-jti", TimeSpan.FromMinutes(5));
+        await service.BlacklistTokenAsync("active-jti", TimeSpan.FromMinutes(5), TestContext.Current.CancellationToken);
 
-        Assert.True(await service.IsBlacklistedAsync("active-jti"));
-        Assert.False(await service.IsBlacklistedAsync("unknown-jti"));
+        Assert.True(await service.IsBlacklistedAsync("active-jti", TestContext.Current.CancellationToken));
+        Assert.False(await service.IsBlacklistedAsync("unknown-jti", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -31,14 +30,14 @@ public class TokenBlacklistTests {
     {
         var service = CreateService();
 
-        await service.BlacklistTokenAsync("", TimeSpan.FromMinutes(5));
-        await service.BlacklistTokenAsync("   ", TimeSpan.FromMinutes(5));
-        await service.BlacklistTokenAsync("expired-jti", TimeSpan.Zero);
-        await service.BlacklistTokenAsync("negative-jti", TimeSpan.FromSeconds(-1));
+        await service.BlacklistTokenAsync("", TimeSpan.FromMinutes(5), TestContext.Current.CancellationToken);
+        await service.BlacklistTokenAsync("   ", TimeSpan.FromMinutes(5), TestContext.Current.CancellationToken);
+        await service.BlacklistTokenAsync("expired-jti", TimeSpan.Zero, TestContext.Current.CancellationToken);
+        await service.BlacklistTokenAsync("negative-jti", TimeSpan.FromSeconds(-1), TestContext.Current.CancellationToken);
 
-        Assert.False(await service.IsBlacklistedAsync(""));
-        Assert.False(await service.IsBlacklistedAsync("expired-jti"));
-        Assert.False(await service.IsBlacklistedAsync("negative-jti"));
+        Assert.False(await service.IsBlacklistedAsync("", TestContext.Current.CancellationToken));
+        Assert.False(await service.IsBlacklistedAsync("expired-jti", TestContext.Current.CancellationToken));
+        Assert.False(await service.IsBlacklistedAsync("negative-jti", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -48,8 +47,7 @@ public class TokenBlacklistTests {
         var now = new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc);
         var fallback = TimeSpan.FromMinutes(10);
 
-        (string JwtId, DateTime CreatedAtUtc, DateTime? AccessTokenExpiresAtUtc)[] tokens =
-        [
+        (string JwtId, DateTime CreatedAtUtc, DateTime? AccessTokenExpiresAtUtc)[] tokens = [
             ("jti-1", now.AddMinutes(-2), now.AddMinutes(8)),
             ("jti-1", now.AddMinutes(-1), now.AddMinutes(9)), // duplicate
             ("jti-fallback", now.AddMinutes(-3), null),
@@ -75,7 +73,6 @@ public class TokenBlacklistTests {
             return Task.CompletedTask;
         }
 
-        public Task<bool> IsBlacklistedAsync(string jwtId, CancellationToken ct = default) =>
-            Task.FromResult(false);
+        public Task<bool> IsBlacklistedAsync(string jwtId, CancellationToken ct = default) => Task.FromResult(false);
     }
 }

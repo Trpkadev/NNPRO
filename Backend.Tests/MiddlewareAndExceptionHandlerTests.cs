@@ -4,30 +4,20 @@ using Backend.Exceptions;
 using Backend.Middleware;
 using Backend.Models.DTOs.Response;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Backend.Tests;
 
 public class MiddlewareAndExceptionHandlerTests {
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    private sealed class TestHostEnvironment : IHostEnvironment {
-        public string EnvironmentName { get; set; } = Environments.Development;
-        public string ApplicationName { get; set; } = "Backend.Tests";
-        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
-    }
 
     [Fact]
     public async Task ApiResponseWrapper_wraps_2xx_objects_and_skips_errors()
@@ -40,7 +30,7 @@ public class MiddlewareAndExceptionHandlerTests {
         var wrapper = Assert.IsType<Wrapper<string>>(wrapped.Value);
         Assert.Equal("hello", wrapper.Data);
         Assert.NotNull(wrapper.Metadata?.ServerInfo);
-        Assert.Equal(now, wrapper.Metadata!.ServerInfo!.Timestamp);
+        Assert.Equal(now, wrapper.Metadata.ServerInfo.Timestamp);
         Assert.True(wrapper.Metadata.ServerInfo.ExecutionTimeMs >= 0);
 
         var existing = new Wrapper<int>(42, new Metadata {
@@ -62,7 +52,7 @@ public class MiddlewareAndExceptionHandlerTests {
     public void LocalizedValidationMetadataProvider_maps_common_attributes()
     {
         var provider = new LocalizedValidationMetadataProvider();
-        var explicitRequired = new RequiredAttribute { ErrorMessage = "Custom message" };
+        var explicitRequired = new RequiredAttribute { ErrorMessage = @"Custom message" };
         var required = new RequiredAttribute();
         var range = new RangeAttribute(1, 10);
         var stringLengthNoMin = new StringLengthAttribute(20);
@@ -75,9 +65,7 @@ public class MiddlewareAndExceptionHandlerTests {
         var compare = new CompareAttribute("Other");
         var creditCard = new CreditCardAttribute();
 
-        var ctx = new ValidationMetadataProviderContext(
-            ModelMetadataIdentity.ForType(typeof(string)),
-            ModelAttributes.GetAttributesForType(typeof(string)));
+        var ctx = new ValidationMetadataProviderContext(ModelMetadataIdentity.ForType(typeof(string)), ModelAttributes.GetAttributesForType(typeof(string)));
         foreach (object a in new object[] {
                      explicitRequired, required, range, stringLengthNoMin, stringLengthWithMin,
                      maxLength, minLength, email, url, regex, compare, creditCard
@@ -153,8 +141,7 @@ public class MiddlewareAndExceptionHandlerTests {
     public async Task ProblemDetailsWriter_requires_status()
     {
         var (ctx, _) = Http("/api/test");
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ProblemDetailsWriter.WriteAsync(ctx, new ProblemDetails { Title = "No status" }, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ProblemDetailsWriter.WriteAsync(ctx, new ProblemDetails { Title = "No status" }, CancellationToken.None));
     }
 
     [Fact]
@@ -167,7 +154,7 @@ public class MiddlewareAndExceptionHandlerTests {
         Assert.Equal(409, ServiceException.Conflict("m").StatusCode);
     }
 
-    private static async Task<ActionExecutedContext> RunFilter(ApiResponseWrapperFilter filter, IActionResult result)
+    private async static Task<ActionExecutedContext> RunFilter(ApiResponseWrapperFilter filter, IActionResult result)
     {
         var actionContext = new ActionContext(new DefaultHttpContext(), new RouteData(), new ActionDescriptor());
         var executing = new ActionExecutingContext(actionContext, [], new Dictionary<string, object?>(), new object());
@@ -181,16 +168,33 @@ public class MiddlewareAndExceptionHandlerTests {
         var body = new MemoryStream();
         var services = new ServiceCollection();
         services.AddSingleton<IHostEnvironment>(new TestHostEnvironment());
-        var ctx = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
-        ctx.Request.Method = HttpMethods.Get;
-        ctx.Request.Path = path;
-        ctx.Response.Body = body;
+        var ctx = new DefaultHttpContext {
+            RequestServices = services.BuildServiceProvider(),
+            Request = {
+                Method = HttpMethods.Get,
+                Path = path
+            },
+            Response = {
+                Body = body
+            }
+        };
         return (ctx, body);
     }
 
-    private static async Task<ProblemDetails> ReadProblem(MemoryStream body)
+    private async static Task<ProblemDetails> ReadProblem(MemoryStream body)
     {
         body.Position = 0;
         return (await JsonSerializer.DeserializeAsync<ProblemDetails>(body))!;
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class TestHostEnvironment : IHostEnvironment {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "Backend.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

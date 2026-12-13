@@ -8,7 +8,7 @@ public class RequestDtoValidationTests {
     private static List<ValidationResult> Validate(object instance)
     {
         List<ValidationResult> results = [];
-        Validator.TryValidateObject(instance, new ValidationContext(instance), results, validateAllProperties: true);
+        Validator.TryValidateObject(instance, new ValidationContext(instance), results, true);
         return results;
     }
 
@@ -19,10 +19,8 @@ public class RequestDtoValidationTests {
         Assert.Empty(Validate(new LoginRequestDto(null, "alice@test.local", "Password123!")));
         Assert.Empty(Validate(new LoginRequestDto("alice", "alice@test.local", "Password123!")));
 
-        Assert.Contains(Validate(new LoginRequestDto(null, null, "Password123!")),
-            r => r.ErrorMessage == Resources.ValidationLoginIdentifierRequired);
-        Assert.Contains(Validate(new LoginRequestDto("   ", "   ", "Password123!")),
-            r => r.ErrorMessage == Resources.ValidationLoginIdentifierRequired);
+        Assert.Contains(Validate(new LoginRequestDto(null, null, "Password123!")), r => r.ErrorMessage == Resources.ValidationLoginIdentifierRequired);
+        Assert.Contains(Validate(new LoginRequestDto("   ", "   ", "Password123!")), r => r.ErrorMessage == Resources.ValidationLoginIdentifierRequired);
     }
 
     [Fact]
@@ -30,10 +28,8 @@ public class RequestDtoValidationTests {
     {
         Assert.Empty(Validate(new CourseCreateRequestDto("Title", "Desc", null)));
         Assert.Empty(Validate(new CourseCreateRequestDto("Title", "Desc", "KEY123")));
-        Assert.Contains(Validate(new CourseCreateRequestDto("Title", "Desc", "   ")),
-            r => r.ErrorMessage == Resources.ValidationCourseAccessKeyWhitespace);
-        Assert.Contains(Validate(new CourseUpdateRequestDto("Title", "Desc", "\t ")),
-            r => r.ErrorMessage == Resources.ValidationCourseAccessKeyWhitespace);
+        Assert.Contains(Validate(new CourseCreateRequestDto("Title", "Desc", "   ")), r => r.ErrorMessage == Resources.ValidationCourseAccessKeyWhitespace);
+        Assert.Contains(Validate(new CourseUpdateRequestDto("Title", "Desc", "\t ")), r => r.ErrorMessage == Resources.ValidationCourseAccessKeyWhitespace);
     }
 
     [Fact]
@@ -56,10 +52,8 @@ public class RequestDtoValidationTests {
         Assert.True(paged.Sorting.IsDescending);
         Assert.Equal("C#", paged.FilterMetadata.AppliedFilters["title"]);
 
-        Assert.Contains(Validate(new RequestQuery { Page = 1 }),
-            r => r.ErrorMessage == Resources.ErrorPagingInvalidParams && r.MemberNames.Contains(nameof(RequestQuery.PageSize)));
-        Assert.Contains(Validate(new RequestQuery { PageSize = 20 }),
-            r => r.ErrorMessage == Resources.ErrorPagingInvalidParams && r.MemberNames.Contains(nameof(RequestQuery.Page)));
+        Assert.Contains(Validate(new RequestQuery { Page = 1 }), r => r.ErrorMessage == Resources.ErrorPagingInvalidParams && r.MemberNames.Contains(nameof(RequestQuery.PageSize)));
+        Assert.Contains(Validate(new RequestQuery { PageSize = 20 }), r => r.ErrorMessage == Resources.ErrorPagingInvalidParams && r.MemberNames.Contains(nameof(RequestQuery.Page)));
     }
 
     [Fact]
@@ -68,25 +62,20 @@ public class RequestDtoValidationTests {
         Assert.Empty(Validate(new CourseThumbnailRequestDto(100) { Page = 1, PageSize = 10, SortBy = "title" }));
         Assert.Empty(Validate(new CourseThumbnailRequestDto(null) { SortBy = "ProgressPercent" }));
 
-        Assert.Contains(Validate(new CourseThumbnailRequestDto(100) { SortBy = "Instructors" }),
-            r => r.MemberNames.Contains(nameof(RequestQuery.SortBy)));
-        Assert.Contains(Validate(new CourseThumbnailRequestDto(100) { SortBy = "NonExistent" }),
-            r => r.MemberNames.Contains(nameof(RequestQuery.SortBy)));
-        Assert.Contains(Validate(new CourseThumbnailRequestDto(100) { Page = 1 }),
-            r => r.ErrorMessage == Resources.ErrorPagingInvalidParams);
+        Assert.Contains(Validate(new CourseThumbnailRequestDto(100) { SortBy = "Instructors" }), r => r.MemberNames.Contains(nameof(RequestQuery.SortBy)));
+        Assert.Contains(Validate(new CourseThumbnailRequestDto(100) { SortBy = "NonExistent" }), r => r.MemberNames.Contains(nameof(RequestQuery.SortBy)));
+        Assert.Contains(Validate(new CourseThumbnailRequestDto(100) { Page = 1 }), r => r.ErrorMessage == Resources.ErrorPagingInvalidParams);
     }
 
     [Fact]
     public void User_update_dtos_reject_blank_password()
     {
-        Assert.Empty(Validate(new UpdateUserRequestDto("alice", "alice@test.local", "OldPassword1!", null)));
+        Assert.Empty(Validate(new UpdateUserRequestDto("alice", "alice@test.local", "OldPassword1!")));
         Assert.Empty(Validate(new UpdateUserRequestDto("alice", "alice@test.local", "OldPassword1!", "NewPassword1!")));
-        Assert.Contains(Validate(new UpdateUserRequestDto("alice", "alice@test.local", "OldPassword1!", "        ")),
-            r => r.ErrorMessage == Resources.ErrorInvalidPassword);
+        Assert.Contains(Validate(new UpdateUserRequestDto("alice", "alice@test.local", "OldPassword1!", "        ")), r => r.ErrorMessage == Resources.ErrorInvalidPassword);
 
-        Assert.Empty(Validate(new AdminUpdateUserRequestDto("alice", "alice@test.local", null)));
-        Assert.Contains(Validate(new AdminUpdateUserRequestDto("alice", "alice@test.local", "        ")),
-            r => r.ErrorMessage == Resources.ErrorInvalidPassword);
+        Assert.Empty(Validate(new AdminUpdateUserRequestDto("alice", "alice@test.local")));
+        Assert.Contains(Validate(new AdminUpdateUserRequestDto("alice", "alice@test.local", "        ")), r => r.ErrorMessage == Resources.ErrorInvalidPassword);
     }
 
     [Theory]

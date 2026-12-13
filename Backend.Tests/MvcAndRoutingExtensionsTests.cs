@@ -13,20 +13,8 @@ using Microsoft.AspNetCore.Routing;
 namespace Backend.Tests;
 
 public class MvcAndRoutingExtensionsTests {
-    private sealed class SimpleValueProvider(string key, string? value) : IValueProvider {
-        public bool ContainsPrefix(string prefix) => prefix == key;
 
-        public ValueProviderResult GetValue(string keyName) =>
-            keyName == key && value is not null
-                ? new ValueProviderResult(value, CultureInfo.InvariantCulture)
-                : ValueProviderResult.None;
-    }
-
-    private sealed class Accessor(HttpContext? ctx) : IHttpContextAccessor {
-        public HttpContext? HttpContext { get; set; } = ctx;
-    }
-
-    private static async Task<DefaultModelBindingContext> BindFilters(string? rawValue)
+    private async static Task<DefaultModelBindingContext> BindFilters(string? rawValue)
     {
         var context = new DefaultModelBindingContext {
             FieldName = "Filters",
@@ -102,8 +90,7 @@ public class MvcAndRoutingExtensionsTests {
         var missing = Assert.Throws<ServiceException>(() => _ = new CurrentUser(new Accessor(null)).Id);
         Assert.Equal(StatusCodes.Status401Unauthorized, missing.StatusCode);
 
-        var bad = Assert.Throws<ServiceException>(() =>
-            new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "not-a-uint")])).GetRequiredUserId());
+        var bad = Assert.Throws<ServiceException>(() => new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "not-a-uint")])).GetRequiredUserId());
         Assert.Equal(StatusCodes.Status401Unauthorized, bad.StatusCode);
     }
 
@@ -127,15 +114,28 @@ public class MvcAndRoutingExtensionsTests {
         Assert.True(details.Errors.ContainsKey(nameof(RequestQuery.PageSize)));
         Assert.True(details.Extensions.ContainsKey("traceId"));
 
-        Assert.Throws<InvalidOperationException>(() =>
-            attr.OnActionExecuting(Executing(new Dictionary<string, object?> { ["id"] = 1u })));
+        Assert.Throws<InvalidOperationException>(() => attr.OnActionExecuting(Executing(new Dictionary<string, object?> { ["id"] = 1u })));
     }
 
     private static ActionExecutingContext Executing(IDictionary<string, object?> args)
     {
-        var httpContext = new DefaultHttpContext { TraceIdentifier = "trace-123" };
-        httpContext.Request.Path = "/api/test";
+        var httpContext = new DefaultHttpContext {
+            TraceIdentifier = "trace-123",
+            Request = {
+                Path = "/api/test"
+            }
+        };
         var actionContext = new ActionContext(httpContext, new RouteData(), new ActionDescriptor());
-        return new ActionExecutingContext(actionContext, [], args, controller: new object());
+        return new ActionExecutingContext(actionContext, [], args, new object());
+    }
+
+    private sealed class SimpleValueProvider(string myKey, string? value) : IValueProvider {
+        public bool ContainsPrefix(string prefix) => prefix == myKey;
+
+        public ValueProviderResult GetValue(string key) => key == myKey && value is not null ? new ValueProviderResult(value, CultureInfo.InvariantCulture) : ValueProviderResult.None;
+    }
+
+    private sealed class Accessor(HttpContext? ctx) : IHttpContextAccessor {
+        public HttpContext? HttpContext { get; set; } = ctx;
     }
 }

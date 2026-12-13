@@ -31,7 +31,15 @@ internal static partial class DockerApiCompat {
             string version = process.StandardOutput.ReadToEnd().Trim();
             if (!process.WaitForExit(3000))
             {
-                try { process.Kill(entireProcessTree: true); } catch { }
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                    // ignored
+                }
+
                 return;
             }
 
@@ -40,6 +48,7 @@ internal static partial class DockerApiCompat {
         }
         catch
         {
+            // ignored
         }
     }
 }
