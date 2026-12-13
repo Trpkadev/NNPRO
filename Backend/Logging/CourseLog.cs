@@ -21,7 +21,7 @@ internal static partial class CourseLog {
 
     [LoggerMessage(
         EventId = 8005,
-        Level = LogLevel.Information,
+        Level = LogLevel.Warning,
         Message = "User {UserId} updated instructors for course {CourseId} (Count: {InstructorCount})")]
     public static partial void CourseInstructorsUpdated(this ILogger logger, uint userId, uint courseId, int instructorCount);
 
