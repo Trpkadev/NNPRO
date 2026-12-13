@@ -8,26 +8,19 @@ export const sectionsService = {
   },
 
   /**
-   * Seznam lekcí v sekci (GET /api/sections/{sectionId}/lessons)
+   * Seznam lekcí v sekci včetně souhrnu postupu (GET /api/sections/{sectionId}/lessons)
    */
   async getLessons(
     sectionId: number,
     params?: QueryParameters,
-  ): Promise<WrapperOfLessonSummaryResponseDtoList> {
-    const { data } = await api.get<
-      ApiWrapper<{
-        lessons: LessonSummaryResponseDto[]
-        totalLessons: number
-        completedLessons: number
-      }>
-    >(`/api/sections/${sectionId}/lessons`, {
-      params: serializeQueryParams(params),
-    })
-
-    return {
-      ...data,
-      data: data.data?.lessons ?? [],
-    }
+  ): Promise<WrapperOfLessonResponseWrapperDto> {
+    const { data } = await api.get<WrapperOfLessonResponseWrapperDto>(
+      `/api/sections/${sectionId}/lessons`,
+      {
+        params: serializeQueryParams(params),
+      },
+    )
+    return data
   },
 
   /**

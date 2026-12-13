@@ -9,6 +9,17 @@ export function useMyCoursesQuery(
   })
 }
 
+export function useMyFilesQuery(
+  params?: MaybeRefOrGetter<QueryParameters | undefined>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
+  return useQuery({
+    queryKey: computed(() => queryKeys.users.myFiles(toValue(params))),
+    queryFn: () => usersService.getMyFiles(toValue(params)),
+    enabled: computed(() => toValue(enabled)),
+  })
+}
+
 export function useMyProgressQuery(
   courseId: MaybeRefOrGetter<number>,
   params?: MaybeRefOrGetter<QueryParameters | undefined>,

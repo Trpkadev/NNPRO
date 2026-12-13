@@ -22,7 +22,7 @@ export interface FilterMetadata {
 
 export interface ServerMetadata {
   timestamp: string
-  executionTimeMs?: number
+  executionTimeMs?: number | null
 }
 
 export interface Metadata {
@@ -207,7 +207,7 @@ export interface CourseUpdateInstructorsRequestDto {
 export interface CourseInstructorResponseDto {
   id: number
   username: string
-  email?: string
+  email: string
 }
 
 export interface CourseResponseDto {
@@ -326,6 +326,12 @@ export interface LessonSummaryResponseDto {
   attachmentsCount: number
   isCompleted: boolean
   completedAtUtc: string | null
+}
+
+export interface LessonResponseWrapperDto {
+  lessons: LessonSummaryResponseDto[]
+  totalLessons: number
+  completedLessons: number
 }
 
 export interface LessonNeighborDto {
@@ -492,7 +498,7 @@ export interface QuizAttemptDetailResponseDto {
   submittedAtUtc: string | null
   scorePercent: number
   isPassed: boolean
-  answerIdsByQuestionId: Record<string, number[] | null>
+  answerIdsByQuestionId: Record<string, number[]>
   questions: QuizAttemptQuestionResultDto[]
 }
 
@@ -511,27 +517,30 @@ export type QuestionType = (typeof QuestionTypes)[keyof typeof QuestionTypes]
 export interface CreateQuestionRequestDto {
   text: string
   imageId: number | null
-  type: QuestionType | string
+  type: QuestionType
   points: number
   quizId: number
 }
 
 export type UpdateQuestionRequestDto = CreateQuestionRequestDto
 
-export interface QuestionResponseDto {
+export interface QuestionWithOptionsResponseDto {
   id: number
   text: string
   imageId: number | null
   type: QuestionType
   points: number
   quizId: number
-}
-
-export interface QuestionWithOptionsResponseDto extends QuestionResponseDto {
   options: AnswerOptionResponseDto[]
 }
 
-export interface QuestionEditorResponseDto extends QuestionResponseDto {
+export interface QuestionEditorResponseDto {
+  id: number
+  text: string
+  imageId: number | null
+  type: QuestionType
+  points: number
+  quizId: number
   options: AnswerOptionEditorResponseDto[]
 }
 
@@ -573,33 +582,27 @@ export type WrapperOfAnswerOptionEditorResponseDtoList = ApiWrapper<AnswerOption
 export type WrapperOfAnswerOptionResponseDtoList = ApiWrapper<AnswerOptionResponseDto[]>
 export type WrapperOfAttachmentResponseDtoList = ApiWrapper<AttachmentResponseDto[]>
 export type WrapperOfAuthResponseDto = ApiWrapper<AuthResponseDto>
-export type WrapperOfCourseInstructorResponseDtoList = ApiWrapper<CourseInstructorResponseDto[]>
 export type WrapperOfCourseDetailResponseDto = ApiWrapper<CourseDetailResponseDto>
-export type WrapperOfCourseResponseDto = ApiWrapper<CourseResponseDto>
+export type WrapperOfCourseInstructorResponseDtoList = ApiWrapper<CourseInstructorResponseDto[]>
 export type WrapperOfCourseResponseDtoList = ApiWrapper<CourseResponseDto[]>
 export type WrapperOfCourseThumbnailResponseDtoList = ApiWrapper<CourseThumbnailResponseDto[]>
+export type WrapperOfEnrolledStudentResponseDtoList = ApiWrapper<EnrolledStudentResponseDto[]>
 export type WrapperOfFileResponseDto = ApiWrapper<FileResponseDto>
+export type WrapperOfFileResponseDtoList = ApiWrapper<FileResponseDto[]>
 export type WrapperOfLessonResponseDto = ApiWrapper<LessonResponseDto>
-export type WrapperOfLessonResponseDtoList = ApiWrapper<LessonResponseDto[]>
-export type WrapperOfLessonSummaryResponseDtoList = ApiWrapper<LessonSummaryResponseDto[]>
+export type WrapperOfLessonResponseWrapperDto = ApiWrapper<LessonResponseWrapperDto>
 export type WrapperOfMyQuizAttemptResponseDtoList = ApiWrapper<MyQuizAttemptResponseDto[]>
-export type WrapperOfQuestionResponseDto = ApiWrapper<QuestionResponseDto>
-export type WrapperOfQuestionResponseDtoList = ApiWrapper<QuestionResponseDto[]>
+export type WrapperOfQuestionEditorResponseDto = ApiWrapper<QuestionEditorResponseDto>
 export type WrapperOfQuestionWithOptionsResponseDtoList = ApiWrapper<
   QuestionWithOptionsResponseDto[]
 >
-export type WrapperOfQuizAttemptResponseDto = ApiWrapper<QuizAttemptResponseDto>
 export type WrapperOfQuizAttemptDetailResponseDto = ApiWrapper<QuizAttemptDetailResponseDto>
 export type WrapperOfQuizAttemptResponseDtoList = ApiWrapper<QuizAttemptResponseDto[]>
 export type WrapperOfQuizEditorResponseDto = ApiWrapper<QuizEditorResponseDto>
 export type WrapperOfQuizResponseDto = ApiWrapper<QuizResponseDto>
-export type WrapperOfQuizResponseDtoList = ApiWrapper<QuizResponseDto[]>
 export type WrapperOfQuizSummaryResponseDtoList = ApiWrapper<QuizSummaryResponseDto[]>
 export type WrapperOfSectionDetailResponseDtoList = ApiWrapper<SectionDetailResponseDto[]>
 export type WrapperOfSectionResponseDto = ApiWrapper<SectionResponseDto>
-export type WrapperOfSectionResponseDtoList = ApiWrapper<SectionResponseDto[]>
 export type WrapperOfUserCourseResponseDtoList = ApiWrapper<UserCourseResponseDto[]>
 export type WrapperOfUserLessonProgressResponseDtoList = ApiWrapper<UserLessonProgressResponseDto[]>
-export type WrapperOfUserResponseDto = ApiWrapper<UserResponseDto>
 export type WrapperOfUserResponseDtoList = ApiWrapper<UserResponseDto[]>
-export type WrapperOfEnrolledStudentResponseDtoList = ApiWrapper<EnrolledStudentResponseDto[]>

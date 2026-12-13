@@ -27,6 +27,16 @@ export const usersService = {
   },
 
   /**
+   * Seznam nahraných souborů aktuálně přihlášeného uživatele (GET /api/users/me/files)
+   */
+  async getMyFiles(params?: QueryParameters): Promise<WrapperOfFileResponseDtoList> {
+    const { data } = await api.get<WrapperOfFileResponseDtoList>('/api/users/me/files', {
+      params: serializeQueryParams(params),
+    })
+    return data
+  },
+
+  /**
    * Studijní postup aktuálně přihlášeného uživatele v kurzu
    * (GET /api/users/me/progress/{courseId})
    */

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const props = defineProps<{
   quizId: number
-  editingQuestion: QuestionResponseDto | QuestionEditorResponseDto | null
+  editingQuestion: QuestionEditorResponseDto | null
 }>()
 
 const emit = defineEmits<{

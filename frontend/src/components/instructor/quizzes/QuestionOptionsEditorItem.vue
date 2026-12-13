@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const props = defineProps<{
-  question: QuestionResponseDto
+  question: QuestionEditorResponseDto
 }>()
 
 const { t } = useI18n()

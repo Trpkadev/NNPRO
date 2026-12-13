@@ -1,9 +1,11 @@
 export const questionsService = {
   /**
-   * Detail otázky podle ID (GET /api/questions/{questionId})
+   * Detail otázky podle ID včetně možností odpovědí pro editor (GET /api/questions/{questionId})
    */
-  async getById(questionId: number): Promise<QuestionResponseDto> {
-    const { data } = await api.get<WrapperOfQuestionResponseDto>(`/api/questions/${questionId}`)
+  async getById(questionId: number): Promise<QuestionEditorResponseDto> {
+    const { data } = await api.get<WrapperOfQuestionEditorResponseDto>(
+      `/api/questions/${questionId}`,
+    )
     return data.data
   },
 
