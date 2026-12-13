@@ -28,15 +28,15 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
                 enrollment.EnrolledAtUtc,
                 CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == enrollment.StudentId && progress.IsCompleted && progress.Lesson.Section.CourseId == id)
             })
-            .Select(item => new EnrolledStudentResponseDto(
-                item.Id,
-                item.Username,
-                item.Email,
-                item.EnrolledAtUtc,
-                item.CompletedLessons,
-                totalLessons,
-                Math.Round(totalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / totalLessons, 2)
-            ))
+            .Select(item => new EnrolledStudentResponseDto {
+                Id = item.Id,
+                Username = item.Username,
+                Email = item.Email,
+                EnrolledAtUtc = item.EnrolledAtUtc,
+                CompletedLessons = item.CompletedLessons,
+                TotalLessons = totalLessons,
+                ProgressPercent = Math.Round(totalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / totalLessons, 2)
+            })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);

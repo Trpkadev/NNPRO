@@ -60,7 +60,12 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
             : (await db.AnswerOptions.AsNoTracking()
                 .Where(option => questionIds.Contains(option.QuestionId))
                 .OrderBy(option => option.Id)
-                .Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))
+                .Select(option => new AnswerOptionResponseDto {
+                    Id = option.Id,
+                    Text = option.Text,
+                    ImageId = option.ImageId,
+                    QuestionId = option.QuestionId
+                })
                 .ToListAsync(ct))
             .GroupBy(option => option.QuestionId)
             .ToDictionary(group => group.Key, group =>
@@ -69,14 +74,15 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
                     : group.ToArray());
 
         QuestionWithOptionsResponseDto[] questions = [
-            .. rawQuestions.Select(question => new QuestionWithOptionsResponseDto(
-                question.Id,
-                question.Text,
-                question.ImageId,
-                question.Type,
-                question.Points,
-                question.QuizId,
-                optionsByQuestion.GetValueOrDefault(question.Id, [])))
+            .. rawQuestions.Select(question => new QuestionWithOptionsResponseDto {
+                Id = question.Id,
+                Text = question.Text,
+                ImageId = question.ImageId,
+                Type = question.Type,
+                Points = question.Points,
+                QuizId = question.QuizId,
+                Options = optionsByQuestion.GetValueOrDefault(question.Id, [])
+            })
         ];
         return (questions, new Metadata(metadata, requestQuery));
     }
@@ -188,37 +194,40 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
             : (await db.AnswerOptions.AsNoTracking()
                 .Where(option => questionIds.Contains(option.QuestionId))
                 .OrderBy(option => option.Id)
-                .Select(option => new AnswerOptionEditorResponseDto(
-                    option.Id,
-                    option.Text,
-                    option.ImageId,
-                    option.IsCorrect,
-                    option.QuestionId))
+                .Select(option => new AnswerOptionEditorResponseDto {
+                    Id = option.Id,
+                    Text = option.Text,
+                    ImageId = option.ImageId,
+                    IsCorrect = option.IsCorrect,
+                    QuestionId = option.QuestionId
+                })
                 .ToListAsync(ct))
             .GroupBy(option => option.QuestionId)
             .ToDictionary(group => group.Key, group => group.ToArray());
 
         QuestionEditorResponseDto[] questions = [
-            .. rawQuestions.Select(question => new QuestionEditorResponseDto(
-                question.Id,
-                question.Text,
-                question.ImageId,
-                question.Type,
-                question.Points,
-                question.QuizId,
-                optionsByQuestion.GetValueOrDefault(question.Id, [])))
+            .. rawQuestions.Select(question => new QuestionEditorResponseDto {
+                Id = question.Id,
+                Text = question.Text,
+                ImageId = question.ImageId,
+                Type = question.Type,
+                Points = question.Points,
+                QuizId = question.QuizId,
+                Options = optionsByQuestion.GetValueOrDefault(question.Id, [])
+            })
         ];
 
-        return new QuizEditorResponseDto(
-            quiz.Id,
-            quiz.Title,
-            quiz.MaxAttempts,
-            quiz.TimeLimitSeconds,
-            quiz.PassingThresholdPercent,
-            quiz.RandomizeQuestions,
-            quiz.RandomizeAnswers,
-            quiz.SectionId,
-            questions);
+        return new QuizEditorResponseDto {
+            Id = quiz.Id,
+            Title = quiz.Title,
+            MaxAttempts = quiz.MaxAttempts,
+            TimeLimitSeconds = quiz.TimeLimitSeconds,
+            PassingThresholdPercent = quiz.PassingThresholdPercent,
+            RandomizeQuestions = quiz.RandomizeQuestions,
+            RandomizeAnswers = quiz.RandomizeAnswers,
+            SectionId = quiz.SectionId,
+            Questions = questions
+        };
     }
 
     public async Task<QuizResponseDto> GetByIdAsync(uint quizId, CancellationToken ct)
@@ -273,7 +282,12 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
                 : (await db.AnswerOptions.AsNoTracking()
                     .Where(option => questionIds.Contains(option.QuestionId))
                     .OrderBy(option => option.Id)
-                    .Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))
+                    .Select(option => new AnswerOptionResponseDto {
+                        Id = option.Id,
+                        Text = option.Text,
+                        ImageId = option.ImageId,
+                        QuestionId = option.QuestionId
+                    })
                     .ToListAsync(ct))
                 .GroupBy(option => option.QuestionId)
                 .ToDictionary(group => group.Key, group =>
@@ -282,41 +296,44 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
                         : group.ToArray());
 
             questions = [
-                .. rawQuestions.Select(question => new QuestionWithOptionsResponseDto(
-                    question.Id,
-                    question.Text,
-                    question.ImageId,
-                    question.Type,
-                    question.Points,
-                    question.QuizId,
-                    optionsByQuestion.GetValueOrDefault(question.Id, [])))
+                .. rawQuestions.Select(question => new QuestionWithOptionsResponseDto {
+                    Id = question.Id,
+                    Text = question.Text,
+                    ImageId = question.ImageId,
+                    Type = question.Type,
+                    Points = question.Points,
+                    QuizId = question.QuizId,
+                    Options = optionsByQuestion.GetValueOrDefault(question.Id, [])
+                })
             ];
         }
 
         var myAttempts = await db.QuizAttempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId && attempt.AttempterId == currentUser.Id)
             .OrderBy(attempt => attempt.Id)
-            .Select(attempt => new MyQuizAttemptResponseDto(
-                attempt.Id,
-                attempt.StartedAtUtc,
-                attempt.SubmittedAtUtc,
-                attempt.ScorePercent,
-                attempt.IsPassed))
+            .Select(attempt => new MyQuizAttemptResponseDto {
+                Id = attempt.Id,
+                StartedAtUtc = attempt.StartedAtUtc,
+                SubmittedAtUtc = attempt.SubmittedAtUtc,
+                ScorePercent = attempt.ScorePercent,
+                IsPassed = attempt.IsPassed
+            })
             .ToArrayAsync(ct);
 
-        return new QuizResponseDto(
-            quiz.Id,
-            quiz.Title,
-            quiz.MaxAttempts,
-            quiz.TimeLimitSeconds,
-            quiz.PassingThresholdPercent,
-            quiz.RandomizeQuestions,
-            quiz.RandomizeAnswers,
-            quiz.SectionId,
-            quiz.SectionTitle,
-            quiz.CourseId,
-            questions,
-            myAttempts);
+        return new QuizResponseDto {
+            Id = quiz.Id,
+            Title = quiz.Title,
+            MaxAttempts = quiz.MaxAttempts,
+            TimeLimitSeconds = quiz.TimeLimitSeconds,
+            PassingThresholdPercent = quiz.PassingThresholdPercent,
+            RandomizeQuestions = quiz.RandomizeQuestions,
+            RandomizeAnswers = quiz.RandomizeAnswers,
+            SectionId = quiz.SectionId,
+            SectionTitle = quiz.SectionTitle,
+            CourseId = quiz.CourseId,
+            Questions = questions,
+            MyAttempts = myAttempts
+        };
     }
 
     private async Task EnsureQuizHasNoActiveAttemptsAsync(uint quizId, CancellationToken ct)

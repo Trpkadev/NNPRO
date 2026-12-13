@@ -50,7 +50,16 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
         if (pagination.TotalItems == 0)
             await EnsureUserExistsAsync(userId, ct);
 
-        AdminSessionResponseDto[] response = [.. sessions.Select(token => new AdminSessionResponseDto(token.TokenFamilyId, token.DeviceName, token.UserAgent, token.CreatedByIp, token.CreatedAtUtc, token.ExpiresAtUtc))];
+        AdminSessionResponseDto[] response = [
+            .. sessions.Select(token => new AdminSessionResponseDto {
+                SessionId = token.TokenFamilyId,
+                DeviceName = token.DeviceName,
+                UserAgent = token.UserAgent,
+                CreatedByIp = token.CreatedByIp,
+                CreatedAtUtc = token.CreatedAtUtc,
+                ExpiresAtUtc = token.ExpiresAtUtc
+            })
+        ];
         return (response, new Metadata(pagination, query));
     }
 

@@ -3,33 +3,37 @@ using Backend.Models.Entities;
 
 namespace Backend.Models.DTOs.Response;
 
-public sealed record AnswerOptionResponseDto(
-    [property: Filterable] [property: Sortable] uint Id,
-    [property: Filterable] [property: Sortable] string Text,
-    [property: Filterable] [property: Sortable] uint? ImageId,
-    [property: Filterable] [property: Sortable] uint QuestionId);
+public sealed record AnswerOptionResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string Text { get; init; }
+    [Filterable] [Sortable] public required uint? ImageId { get; init; }
+    [Filterable] [Sortable] public required uint QuestionId { get; init; }
+}
 
-public sealed record AnswerOptionEditorResponseDto(
-    [property: Filterable] [property: Sortable] uint Id,
-    [property: Filterable] [property: Sortable] string Text,
-    [property: Filterable] [property: Sortable] uint? ImageId,
-    [property: Filterable] [property: Sortable] bool IsCorrect,
-    [property: Filterable] [property: Sortable] uint QuestionId);
+public sealed record AnswerOptionEditorResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string Text { get; init; }
+    [Filterable] [Sortable] public required uint? ImageId { get; init; }
+    [Filterable] [Sortable] public required bool IsCorrect { get; init; }
+    [Filterable] [Sortable] public required uint QuestionId { get; init; }
+}
 
-public sealed record QuestionWithOptionsResponseDto(
-    [property: Filterable] [property: Sortable] uint Id,
-    [property: Filterable] string Text,
-    [property: Filterable] [property: Sortable] uint? ImageId,
-    [property: Filterable] [property: Sortable] QuestionType Type,
-    [property: Filterable] [property: Sortable] ushort Points,
-    [property: Filterable] [property: Sortable] uint QuizId,
-    AnswerOptionResponseDto[] Options);
+public sealed record QuestionWithOptionsResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] public required string Text { get; init; }
+    [Filterable] [Sortable] public required uint? ImageId { get; init; }
+    [Filterable] [Sortable] public required QuestionType Type { get; init; }
+    [Filterable] [Sortable] public required ushort Points { get; init; }
+    [Filterable] [Sortable] public required uint QuizId { get; init; }
+    public required AnswerOptionResponseDto[] Options { get; init; }
+}
 
-public sealed record QuestionEditorResponseDto(
-    [property: Filterable] [property: Sortable] uint Id,
-    [property: Filterable] string Text,
-    [property: Filterable] [property: Sortable] uint? ImageId,
-    [property: Filterable] [property: Sortable] QuestionType Type,
-    [property: Filterable] [property: Sortable] ushort Points,
-    [property: Filterable] [property: Sortable] uint QuizId,
-    AnswerOptionEditorResponseDto[] Options);
+public sealed record QuestionEditorResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] public required string Text { get; init; }
+    [Filterable] [Sortable] public required uint? ImageId { get; init; }
+    [Filterable] [Sortable] public required QuestionType Type { get; init; }
+    [Filterable] [Sortable] public required ushort Points { get; init; }
+    [Filterable] [Sortable] public required uint QuizId { get; init; }
+    public required AnswerOptionEditorResponseDto[] Options { get; init; }
+}

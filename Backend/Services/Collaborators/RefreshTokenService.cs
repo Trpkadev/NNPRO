@@ -33,8 +33,18 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
             DeviceName = deviceName
         };
 
-        AuthUserDto userDto = new(user.Id, user.Username, user.Email, user.Role.ToString());
-        return (new AuthResponseDto(accessToken, refreshTokenValue, expiresAtUtc, userDto), refreshToken);
+        var userDto = new AuthUserDto {
+            Id = user.Id,
+            Username = user.Username,
+            Email = user.Email,
+            Role = user.Role.ToString()
+        };
+        return (new AuthResponseDto {
+            AccessToken = accessToken,
+            RefreshToken = refreshTokenValue,
+            ExpiresAtUtc = expiresAtUtc,
+            User = userDto
+        }, refreshToken);
     }
 
     public async Task<IRefreshTokenService.RefreshTokenResult> RefreshAsync(RefreshTokenRequestDto request, string? clientIp, CancellationToken ct)
@@ -121,8 +131,18 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         await transaction.CommitAsync(ct);
 
         logger.TokenRefreshed(user.Id, clientIp, currentToken.TokenFamilyId);
-        AuthUserDto userDto = new(user.Id, user.Username, user.Email, user.Role.ToString());
-        return new IRefreshTokenService.RefreshTokenResult(IRefreshTokenService.RefreshTokenStatus.Success, new AuthResponseDto(accessToken, newRefreshTokenValue, expiresAtUtc, userDto));
+        var userDto = new AuthUserDto {
+            Id = user.Id,
+            Username = user.Username,
+            Email = user.Email,
+            Role = user.Role.ToString()
+        };
+        return new IRefreshTokenService.RefreshTokenResult(IRefreshTokenService.RefreshTokenStatus.Success, new AuthResponseDto {
+            AccessToken = accessToken,
+            RefreshToken = newRefreshTokenValue,
+            ExpiresAtUtc = expiresAtUtc,
+            User = userDto
+        });
     }
 
     public async Task<bool> RevokeByRefreshTokenAsync(string refreshToken, string? clientIp, CancellationToken ct)

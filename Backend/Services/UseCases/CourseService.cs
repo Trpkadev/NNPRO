@@ -47,7 +47,11 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         var instructors = await db.Users.AsNoTracking()
             .Where(instructor => instructor.TeachingCourses.Any(teachingCourse => teachingCourse.Id == id))
             .OrderBy(instructor => instructor.Id)
-            .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, instructor.Email))
+            .Select(instructor => new CourseInstructorResponseDto {
+                Id = instructor.Id,
+                Username = instructor.Username,
+                Email = instructor.Email
+            })
             .ToArrayAsync(ct);
 
         var rawSections = await db.Sections.AsNoTracking()
@@ -73,31 +77,34 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 uint sectionTotalLessons = (uint)sectionLessons.Length;
                 uint sectionCompletedLessons = (uint)sectionLessons.Count(lesson => lesson.IsCompleted);
 
-                return new SectionDetailResponseDto(
-                    section.Id,
-                    section.Title,
-                    section.Order,
-                    section.CourseId,
-                    sectionTotalLessons,
-                    sectionCompletedLessons,
-                    sectionLessons,
-                    sectionQuizzes);
+                return new SectionDetailResponseDto {
+                    Id = section.Id,
+                    Title = section.Title,
+                    Order = section.Order,
+                    CourseId = section.CourseId,
+                    TotalLessons = sectionTotalLessons,
+                    CompletedLessons = sectionCompletedLessons,
+                    Lessons = sectionLessons,
+                    Quizzes = sectionQuizzes
+                };
             })
         ];
 
         uint totalLessons = (uint)sections.Sum(section => section.TotalLessons);
         uint completedLessons = (uint)sections.Sum(section => section.CompletedLessons);
 
-        return new CourseDetailResponseDto(
-            course.Id,
-            course.Title,
-            course.Description,
-            true,
-            instructors,
-            sections,
-            completedLessons,
-            totalLessons,
-            CalculateProgressPercent(completedLessons, totalLessons));
+        return new CourseDetailResponseDto {
+
+            Id = course.Id,
+            Title = course.Title,
+            Description = course.Description,
+            HasAccess = true,
+            Instructors = instructors,
+            Sections = sections,
+            CompletedLessons = completedLessons,
+            TotalLessons = totalLessons,
+            ProgressPercent = CalculateProgressPercent(completedLessons, totalLessons)
+        };
     }
 
     public async Task<(CourseResponseDto[] Courses, Metadata Metadata)> GetAsync(RequestQuery requestDto, CancellationToken ct)
@@ -129,15 +136,16 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         var instructorsByCourse = await LoadInstructorsByCourseAsync([.. rawCourses.Select(course => course.Id)], ct);
 
         CourseResponseDto[] courses = [
-            .. rawCourses.Select(course => new CourseResponseDto(
-                course.Id,
-                course.Title,
-                course.Description,
-                course.HasAccess,
-                instructorsByCourse.GetValueOrDefault(course.Id, []),
-                course.EnrolledStudentsCount,
-                course.SectionsCount,
-                course.LessonsCount))
+            .. rawCourses.Select(course => new CourseResponseDto {
+                Id = course.Id,
+                Title = course.Title,
+                Description = course.Description,
+                HasAccess = course.HasAccess,
+                Instructors = instructorsByCourse.GetValueOrDefault(course.Id, []),
+                EnrolledStudentsCount = course.EnrolledStudentsCount,
+                SectionsCount = course.SectionsCount,
+                LessonsCount = course.LessonsCount
+            })
         ];
         return (courses, new Metadata(paginationMetadata, requestDto));
     }
@@ -193,17 +201,18 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
                 if (!course.HasAccess)
                     instructors = [.. instructors.Select(i => i with { Email = string.Empty })];
 
-                return new CourseThumbnailResponseDto(
-                    course.Id,
-                    course.Title,
-                    course.ShortDescription,
-                    course.HasAccess,
-                    course.IsEnrolled,
-                    instructors,
-                    course.TotalLessons,
-                    course.CompletedLessons,
-                    course.ProgressPercent,
-                    course.NeedsAccessKey);
+                return new CourseThumbnailResponseDto {
+                    Id = course.Id,
+                    Title = course.Title,
+                    ShortDescription = course.ShortDescription,
+                    HasAccess = course.HasAccess,
+                    IsEnrolled = course.IsEnrolled,
+                    Instructors = instructors,
+                    TotalLessons = course.TotalLessons,
+                    CompletedLessons = course.CompletedLessons,
+                    ProgressPercent = course.ProgressPercent,
+                    NeedsAccessKey = course.NeedsAccessKey
+                };
             })
         ];
 
@@ -330,15 +339,16 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         var instructorsByCourse = await LoadInstructorsByCourseAsync([.. rawCourses.Select(course => course.Id)], ct);
 
         CourseResponseDto[] courses = [
-            .. rawCourses.Select(course => new CourseResponseDto(
-                course.Id,
-                course.Title,
-                course.Description,
-                true,
-                instructorsByCourse.GetValueOrDefault(course.Id, []),
-                course.EnrolledStudentsCount,
-                course.SectionsCount,
-                course.LessonsCount))
+            .. rawCourses.Select(course => new CourseResponseDto {
+                Id = course.Id,
+                Title = course.Title,
+                Description = course.Description,
+                HasAccess = true,
+                Instructors = instructorsByCourse.GetValueOrDefault(course.Id, []),
+                EnrolledStudentsCount = course.EnrolledStudentsCount,
+                SectionsCount = course.SectionsCount,
+                LessonsCount = course.LessonsCount
+            })
         ];
         return (courses, new Metadata(metadata, request));
     }
@@ -349,11 +359,11 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
 
         var (instructors, metadata) = await db.Users.AsNoTracking()
             .Where(instructor => instructor.TeachingCourses.Any(course => course.Id == id))
-            .Select(instructor => new CourseInstructorResponseDto(
-                instructor.Id,
-                instructor.Username,
-                instructor.Email
-            ))
+            .Select(instructor => new CourseInstructorResponseDto {
+                Id = instructor.Id,
+                Username = instructor.Username,
+                Email = instructor.Email
+            })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
@@ -384,15 +394,16 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         var quizzesBySection = await LoadQuizSummariesBySectionAsync(sectionIds, ct);
 
         SectionDetailResponseDto[] sections = [
-            .. rawSections.Select(section => new SectionDetailResponseDto(
-                section.Id,
-                section.Title,
-                section.Order,
-                section.CourseId,
-                section.TotalLessons,
-                section.CompletedLessons,
-                lessonsBySection.GetValueOrDefault(section.Id, []),
-                quizzesBySection.GetValueOrDefault(section.Id, [])))
+            .. rawSections.Select(section => new SectionDetailResponseDto {
+                Id = section.Id,
+                Title = section.Title,
+                Order = section.Order,
+                CourseId = section.CourseId,
+                TotalLessons = section.TotalLessons,
+                CompletedLessons = section.CompletedLessons,
+                Lessons = lessonsBySection.GetValueOrDefault(section.Id, []),
+                Quizzes = quizzesBySection.GetValueOrDefault(section.Id, [])
+            })
         ];
         return (sections, new Metadata(metadata, request));
     }
@@ -407,7 +418,11 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
             .Select(course => new {
                 course.Id,
                 Instructors = course.Instructors.OrderBy(instructor => instructor.Id)
-                    .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, instructor.Email))
+                    .Select(instructor => new CourseInstructorResponseDto {
+                        Id = instructor.Id,
+                        Username = instructor.Username,
+                        Email = instructor.Email
+                    })
                     .ToArray()
             })
             .ToListAsync(ct);
@@ -446,15 +461,16 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
 
         return lessons.Select(lesson => {
                 var progress = progressByLesson.GetValueOrDefault(lesson.Id);
-                return new LessonSummaryResponseDto(
-                    lesson.Id,
-                    lesson.Title,
-                    lesson.Order,
-                    lesson.SectionId,
-                    lesson.HasVideo,
-                    lesson.AttachmentsCount,
-                    progress?.IsCompleted ?? false,
-                    progress?.CompletedAtUtc);
+                return new LessonSummaryResponseDto {
+                    Id = lesson.Id,
+                    Title = lesson.Title,
+                    Order = lesson.Order,
+                    SectionId = lesson.SectionId,
+                    HasVideo = lesson.HasVideo,
+                    AttachmentsCount = lesson.AttachmentsCount,
+                    IsCompleted = progress?.IsCompleted ?? false,
+                    CompletedAtUtc = progress?.CompletedAtUtc
+                };
             })
             .GroupBy(lesson => lesson.SectionId)
             .ToDictionary(group => group.Key, group => group.ToArray());
@@ -497,17 +513,18 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
 
         return quizzes.Select(quiz => {
                 var stats = attemptsByQuiz.GetValueOrDefault(quiz.Id);
-                return new QuizSummaryResponseDto(
-                    quiz.Id,
-                    quiz.Title,
-                    quiz.MaxAttempts,
-                    quiz.TimeLimitSeconds,
-                    quiz.PassingThresholdPercent,
-                    quiz.SectionId,
-                    quiz.QuestionsCount,
-                    stats?.Count ?? 0,
-                    stats?.BestScore,
-                    stats?.IsPassed ?? false);
+                return new QuizSummaryResponseDto {
+                    Id = quiz.Id,
+                    Title = quiz.Title,
+                    MaxAttempts = quiz.MaxAttempts,
+                    TimeLimitSeconds = quiz.TimeLimitSeconds,
+                    PassingThresholdPercent = quiz.PassingThresholdPercent,
+                    SectionId = quiz.SectionId,
+                    QuestionsCount = quiz.QuestionsCount,
+                    MyAttemptsCount = stats?.Count ?? 0,
+                    BestScorePercent = stats?.BestScore,
+                    IsPassed = stats?.IsPassed ?? false
+                };
             })
             .GroupBy(quiz => quiz.SectionId)
             .ToDictionary(group => group.Key, group => group.ToArray());

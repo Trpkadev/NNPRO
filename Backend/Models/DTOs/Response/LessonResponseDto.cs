@@ -2,45 +2,50 @@ using Backend.Extensions;
 
 namespace Backend.Models.DTOs.Response;
 
-public sealed record LessonSummaryResponseDto(
-    [property: Filterable] [property: Sortable] uint Id,
-    [property: Filterable] [property: Sortable] string Title,
-    [property: Filterable] [property: Sortable] ushort Order,
-    [property: Filterable] [property: Sortable] uint SectionId,
-    [property: Filterable] [property: Sortable] bool HasVideo,
-    [property: Filterable] [property: Sortable] int AttachmentsCount,
-    [property: Filterable] [property: Sortable] bool IsCompleted,
-    [property: Filterable] [property: Sortable] DateTime? CompletedAtUtc);
+public sealed record LessonSummaryResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string Title { get; init; }
+    [Filterable] [Sortable] public required ushort Order { get; init; }
+    [Filterable] [Sortable] public required uint SectionId { get; init; }
+    [Filterable] [Sortable] public required bool HasVideo { get; init; }
+    [Filterable] [Sortable] public required int AttachmentsCount { get; init; }
+    [Filterable] [Sortable] public required bool IsCompleted { get; init; }
+    [Filterable] [Sortable] public required DateTime? CompletedAtUtc { get; init; }
+}
 
-public sealed record LessonNeighborDto(
-    uint Id,
-    string Title,
-    uint SectionId);
+public sealed record LessonNeighborDto {
+    public required uint Id { get; init; }
+    public required string Title { get; init; }
+    public required uint SectionId { get; init; }
+}
 
-public sealed record LessonResponseDto(
-    uint Id,
-    string Title,
-    string Content,
-    uint? VideoId,
-    ushort Order,
-    uint SectionId,
-    string SectionTitle,
-    uint CourseId,
-    string CourseTitle,
-    bool IsCompleted,
-    DateTime? CompletedAtUtc,
-    AttachmentResponseDto[] Attachments,
-    LessonNeighborDto? PreviousLesson,
-    LessonNeighborDto? NextLesson);
+public sealed record LessonResponseDto {
+    public required uint Id { get; init; }
+    public required string Title { get; init; }
+    public required string Content { get; init; }
+    public required uint? VideoId { get; init; }
+    public required ushort Order { get; init; }
+    public required uint SectionId { get; init; }
+    public required string SectionTitle { get; init; }
+    public required uint CourseId { get; init; }
+    public required string CourseTitle { get; init; }
+    public required bool IsCompleted { get; init; }
+    public required DateTime? CompletedAtUtc { get; init; }
+    public required AttachmentResponseDto[] Attachments { get; init; }
+    public required LessonNeighborDto? PreviousLesson { get; init; }
+    public required LessonNeighborDto? NextLesson { get; init; }
+}
 
-public sealed record LessonResponseWrapperDto(
-    LessonSummaryResponseDto[] Lessons,
-    uint TotalLessons,
-    uint CompletedLessons);
+public sealed record LessonResponseWrapperDto {
+    public required LessonSummaryResponseDto[] Lessons { get; init; }
+    public required uint TotalLessons { get; init; }
+    public required uint CompletedLessons { get; init; }
+}
 
-public sealed record AttachmentResponseDto(
-    [property: Filterable] [property: Sortable] uint Id,
-    [property: Filterable] [property: Sortable] string FileName,
-    [property: Filterable] [property: Sortable] string ContentType,
-    [property: Filterable] [property: Sortable] long SizeBytes,
-    [property: Filterable] [property: Sortable] uint LessonId);
+public sealed record AttachmentResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string FileName { get; init; }
+    [Filterable] [Sortable] public required string ContentType { get; init; }
+    [Filterable] [Sortable] public required long SizeBytes { get; init; }
+    [Filterable] [Sortable] public required uint LessonId { get; init; }
+}

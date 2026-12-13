@@ -33,13 +33,14 @@ public sealed class AdminService(AppDbContext db, ICurrentUser currentUser, ILog
         var sessions = await db.RefreshTokens.AsNoTracking()
             .Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
             .OrderByDescending(token => token.CreatedAtUtc)
-            .Select(token => new AdminSessionResponseDto(
-                token.TokenFamilyId,
-                token.DeviceName,
-                token.UserAgent,
-                token.CreatedByIp,
-                token.CreatedAtUtc,
-                token.ExpiresAtUtc))
+            .Select(token => new AdminSessionResponseDto {
+                SessionId = token.TokenFamilyId,
+                DeviceName = token.DeviceName,
+                UserAgent = token.UserAgent,
+                CreatedByIp = token.CreatedByIp,
+                CreatedAtUtc = token.CreatedAtUtc,
+                ExpiresAtUtc = token.ExpiresAtUtc
+            })
             .ToArrayAsync(ct);
 
         var rawEnrolledCourses = await db.Enrollments.AsNoTracking()
@@ -57,25 +58,27 @@ public sealed class AdminService(AppDbContext db, ICurrentUser currentUser, ILog
             .ToListAsync(ct);
 
         AdminUserCourseSummaryDto[] enrolledCourses = [
-            .. rawEnrolledCourses.Select(course => new AdminUserCourseSummaryDto(
-                course.CourseId,
-                course.Title,
-                course.CompletedLessons,
-                course.TotalLessons,
-                course.TotalLessons == 0 ? 0m : Math.Round((decimal)course.CompletedLessons * 100 / course.TotalLessons, 2)))
+            .. rawEnrolledCourses.Select(course => new AdminUserCourseSummaryDto {
+                Id = course.CourseId,
+                Title = course.Title,
+                CompletedLessons = course.CompletedLessons,
+                TotalLessons = course.TotalLessons,
+                ProgressPercent = course.TotalLessons == 0 ? 0m : Math.Round((decimal)course.CompletedLessons * 100 / course.TotalLessons, 2)
+            })
         ];
 
-        return new AdminUserDetailsDto(
-            user.Id,
-            user.Username,
-            user.Email,
-            user.Role.ToString(),
-            user.EnrollmentCount,
-            user.LessonProgressCount,
-            user.QuizAttemptCount,
-            sessions.Length,
-            sessions,
-            enrolledCourses);
+        return new AdminUserDetailsDto {
+            Id = user.Id,
+            Username = user.Username,
+            Email = user.Email,
+            Role = user.Role.ToString(),
+            EnrollmentCount = user.EnrollmentCount,
+            LessonProgressCount = user.LessonProgressCount,
+            QuizAttemptCount = user.QuizAttemptCount,
+            ActiveSessionCount = sessions.Length,
+            Sessions = sessions,
+            EnrolledCourses = enrolledCourses
+        };
     }
 
     public async Task UpdateUserRoleAsync(uint userId, UserRole role, string? adminIp, CancellationToken ct)

@@ -2,29 +2,32 @@ using Backend.Extensions;
 
 namespace Backend.Models.DTOs.Response;
 
-public record UserResponseDto(
-    [property: Filterable] [property: Sortable] uint Id,
-    [property: Filterable] [property: Sortable] string Username,
-    [property: Filterable] [property: Sortable] string Email,
-    [property: Filterable] [property: Sortable] string Role,
-    [property: Filterable] [property: Sortable] int EnrollmentCount,
-    [property: Filterable] [property: Sortable] int ActiveSessionCount);
+public record UserResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string Username { get; init; }
+    [Filterable] [Sortable] public required string Email { get; init; }
+    [Filterable] [Sortable] public required string Role { get; init; }
+    [Filterable] [Sortable] public required int EnrollmentCount { get; init; }
+    [Filterable] [Sortable] public required int ActiveSessionCount { get; init; }
+}
 
-public sealed record UserCourseResponseDto(
-    [property: Filterable] [property: Sortable] uint Id,
-    [property: Filterable] [property: Sortable] string Title,
-    string ShortDescription,
-    CourseInstructorResponseDto[] Instructors,
-    [property: Filterable] [property: Sortable] uint CompletedLessons,
-    [property: Filterable] [property: Sortable] uint TotalLessons,
-    [property: Filterable] [property: Sortable] decimal ProgressPercent,
-    uint? NextLessonId,
-    string? NextLessonTitle);
+public sealed record UserCourseResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string Title { get; init; }
+    public required string ShortDescription { get; init; }
+    public required CourseInstructorResponseDto[] Instructors { get; init; }
+    [Filterable] [Sortable] public required uint CompletedLessons { get; init; }
+    [Filterable] [Sortable] public required uint TotalLessons { get; init; }
+    [Filterable] [Sortable] public required decimal ProgressPercent { get; init; }
+    public required uint? NextLessonId { get; init; }
+    public required string? NextLessonTitle { get; init; }
+}
 
-public sealed record UserLessonProgressResponseDto(
-    [property: Filterable] [property: Sortable] uint LessonId,
-    [property: Filterable] [property: Sortable] string LessonTitle,
-    [property: Filterable] [property: Sortable] uint SectionId,
-    [property: Filterable] [property: Sortable] uint CourseId,
-    [property: Filterable] [property: Sortable] bool IsCompleted,
-    [property: Filterable] [property: Sortable] DateTime? CompletedAtUtc);
+public sealed record UserLessonProgressResponseDto {
+    [Filterable] [Sortable] public required uint LessonId { get; init; }
+    [Filterable] [Sortable] public required string LessonTitle { get; init; }
+    [Filterable] [Sortable] public required uint SectionId { get; init; }
+    [Filterable] [Sortable] public required uint CourseId { get; init; }
+    [Filterable] [Sortable] public required bool IsCompleted { get; init; }
+    [Filterable] [Sortable] public required DateTime? CompletedAtUtc { get; init; }
+}

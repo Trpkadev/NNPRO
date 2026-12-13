@@ -36,17 +36,24 @@ public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, I
         var options = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
             .OrderBy(option => option.Id)
-            .Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageId, option.IsCorrect, option.QuestionId))
+            .Select(option => new AnswerOptionEditorResponseDto {
+                Id = option.Id,
+                Text = option.Text,
+                ImageId = option.ImageId,
+                IsCorrect = option.IsCorrect,
+                QuestionId = option.QuestionId
+            })
             .ToArrayAsync(ct);
 
-        return new QuestionEditorResponseDto(
-            question.Id,
-            question.Text,
-            question.ImageId,
-            question.Type,
-            question.Points,
-            question.QuizId,
-            options);
+        return new QuestionEditorResponseDto {
+            Id = question.Id,
+            Text = question.Text,
+            ImageId = question.ImageId,
+            Type = question.Type,
+            Points = question.Points,
+            QuizId = question.QuizId,
+            Options = options
+        };
     }
 
     public async Task<(AnswerOptionResponseDto[] Options, Metadata metadata)> GetOptionsAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
@@ -73,12 +80,12 @@ public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, I
 
         var query = db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
-            .Select(option => new AnswerOptionResponseDto(
-                option.Id,
-                option.Text,
-                option.ImageId,
-                option.QuestionId
-            ))
+            .Select(option => new AnswerOptionResponseDto {
+                Id = option.Id,
+                Text = option.Text,
+                ImageId = option.ImageId,
+                QuestionId = option.QuestionId
+            })
             .Filter(requestQuery.Filters);
 
         bool isInstructorOrAdmin = manageAuth == CourseAuthorizationResult.Allowed;
@@ -98,13 +105,13 @@ public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, I
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
         var (options, metadata) = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
-            .Select(option => new AnswerOptionEditorResponseDto(
-                option.Id,
-                option.Text,
-                option.ImageId,
-                option.IsCorrect,
-                option.QuestionId
-            ))
+            .Select(option => new AnswerOptionEditorResponseDto {
+                Id = option.Id,
+                Text = option.Text,
+                ImageId = option.ImageId,
+                IsCorrect = option.IsCorrect,
+                QuestionId = option.QuestionId
+            })
             .Filter(requestQuery.Filters)
             .OrderByProperty(requestQuery.Sorting)
             .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
