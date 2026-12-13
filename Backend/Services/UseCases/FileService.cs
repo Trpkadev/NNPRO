@@ -79,33 +79,10 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
         string storageFileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
         string fullPath = Path.Combine(rootPath, storageFileName);
 
-        const string quotaLockName = "Elearning_file_storage_quota";
-
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        int? lockAcquired = await db.Database.SqlQuery<int?>($"SELECT GET_LOCK({quotaLockName}, 10) AS `Value`")
-            .SingleAsync(ct);
-
-        if (lockAcquired != 1)
-            throw ServiceException.ServiceUnavailable(Resources.ErrorFileStorageBusy);
-
+        long actualSizeBytes;
         try
         {
-            long totalUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
-                                      .SumAsync(f => (long?)f.SizeBytes, ct)
-                                  ?? 0L;
-            remainingTotalQuota = options.MaxTotalStorageBytes - totalUsedBytes;
-            if (sizeBytes > remainingTotalQuota)
-                throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
-
-            long userUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
-                                     .Where(f => f.OwnerId == currentUser.Id)
-                                     .SumAsync(f => (long?)f.SizeBytes, ct)
-                                 ?? 0L;
-            remainingUserQuota = options.MaxUserStorageBytes - userUsedBytes;
-            if (sizeBytes > remainingUserQuota)
-                throw ServiceException.InsufficientStorage(Resources.UserFileStorageQuotaExceeded);
-
-            long actualSizeBytes = await WriteWithLimitAsync(
+            actualSizeBytes = await WriteWithLimitAsync(
                 content,
                 headerBuffer.AsMemory(0, headerBytesRead),
                 fullPath,
@@ -118,6 +95,39 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
                 || string.Equals(normalizedContentType, "text/plain", StringComparison.OrdinalIgnoreCase)
                 && !await IsValidPlainTextFileAsync(fullPath, headerBuffer.AsMemory(0, headerBytesRead), ct))
                 throw ServiceException.BadRequest(Resources.ErrorStoredFileInvalidType);
+        }
+        catch
+        {
+            TryDeletePhysicalFile(fullPath, 0);
+            throw;
+        }
+
+        const string quotaLockName = "Elearning_file_storage_quota";
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        int? lockAcquired = await db.Database.SqlQuery<int?>($"SELECT GET_LOCK({quotaLockName}, 10) AS `Value`")
+            .SingleAsync(ct);
+
+        if (lockAcquired != 1)
+        {
+            TryDeletePhysicalFile(fullPath, 0);
+            throw ServiceException.ServiceUnavailable(Resources.ErrorFileStorageBusy);
+        }
+
+        try
+        {
+            long totalUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
+                                      .SumAsync(f => (long?)f.SizeBytes, ct)
+                                  ?? 0L;
+            if (actualSizeBytes > options.MaxTotalStorageBytes - totalUsedBytes)
+                throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
+
+            long userUsedBytes = await db.StoredFiles.IgnoreQueryFilters()
+                                     .Where(f => f.OwnerId == currentUser.Id)
+                                     .SumAsync(f => (long?)f.SizeBytes, ct)
+                                 ?? 0L;
+            if (actualSizeBytes > options.MaxUserStorageBytes - userUsedBytes)
+                throw ServiceException.InsufficientStorage(Resources.UserFileStorageQuotaExceeded);
 
             StoredFile storedFile = new() {
                 FileName = safeOriginalName,
@@ -148,7 +158,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
             }
             catch
             {
-                // Connection could've been closed after timeout or request cancelation; lock will unlock automatically after closing the session.
+                await db.Database.CloseConnectionAsync();
             }
         }
     }
