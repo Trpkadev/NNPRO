@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FileUpload, { type FileUploadSelectEvent } from 'primevue/fileupload'
 const props = defineProps<{
   questionId: number
   isMultipleChoice: boolean
@@ -16,6 +17,7 @@ const createOptionMutation = useCreateAnswerOptionMutation()
 const newText = ref('')
 const newIsCorrect = ref(false)
 const newImageFile = ref<File | null>(null)
+const imageUpload = ref<InstanceType<typeof FileUpload> | null>(null)
 const isSaving = ref(false)
 
 const isSubmitting = computed(() => isSaving.value || createOptionMutation.isPending.value)
@@ -24,9 +26,8 @@ watch(isSubmitting, (busy) => {
   emit('update:busy', busy)
 })
 
-function handleNewImageSelected(event: Event) {
-  const input = event.target as HTMLInputElement
-  newImageFile.value = input.files?.[0] ?? null
+function handleNewImageSelected(event: FileUploadSelectEvent) {
+  newImageFile.value = event.files[0] ?? null
 }
 
 async function handleAddOption() {
@@ -60,6 +61,7 @@ async function handleAddOption() {
     newText.value = ''
     newIsCorrect.value = false
     newImageFile.value = null
+    imageUpload.value?.clear()
   } catch (err) {
     emit('error', getApiErrorMessage(err, t('instructor.quizLockedByAttemptsError')))
   } finally {
@@ -104,12 +106,16 @@ async function handleAddOption() {
       <label class="block text-xs text-surface-500">
         {{ t('instructor.optionImageLabel') }}
       </label>
-      <input
-        type="file"
+      <FileUpload
+        ref="imageUpload"
+        mode="basic"
+        name="image"
         accept="image/*"
-        class="block w-full text-xs"
+        customUpload
+        :auto="false"
+        :choose-label="t('instructor.optionImageLabel')"
         :disabled="disabled || isSubmitting"
-        @change="handleNewImageSelected"
+        @select="handleNewImageSelected"
       />
       <p v-if="newImageFile" class="text-xs text-surface-500">
         {{ newImageFile.name }}

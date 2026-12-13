@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FileUpload, { type FileUploadSelectEvent } from 'primevue/fileupload'
 const props = defineProps<{
   quizId: number
   editingQuestion: QuestionEditorResponseDto | null
@@ -17,6 +18,7 @@ const updateQuestionMutation = useUpdateQuestionMutation()
 const text = ref('')
 const currentImageId = ref<number | null>(null)
 const selectedImageFile = ref<File | null>(null)
+const imageUpload = ref<InstanceType<typeof FileUpload> | null>(null)
 const clearExistingImage = ref(false)
 const isUploadingImage = ref(false)
 const type = ref<QuestionType>(QuestionTypes.SingleChoice)
@@ -42,6 +44,7 @@ watch(
     text.value = q?.text ?? ''
     currentImageId.value = q?.imageId ?? null
     selectedImageFile.value = null
+    imageUpload.value?.clear()
     clearExistingImage.value = false
     type.value = q?.type ?? QuestionTypes.SingleChoice
     points.value = q?.points ?? 1
@@ -50,10 +53,15 @@ watch(
   { immediate: true },
 )
 
-function handleImageSelected(event: Event) {
-  const input = event.target as HTMLInputElement
-  selectedImageFile.value = input.files?.[0] ?? null
+function handleImageSelected(event: FileUploadSelectEvent) {
+  selectedImageFile.value = event.files[0] ?? null
   clearExistingImage.value = false
+}
+
+function handleClearImage() {
+  selectedImageFile.value = null
+  imageUpload.value?.clear()
+  clearExistingImage.value = true
 }
 
 async function resolveImageId(): Promise<number | null> {
@@ -174,12 +182,17 @@ async function handleSave() {
         <label for="question-image-input" class="block text-xs font-medium">
           {{ t('instructor.questionImageLabel') }}
         </label>
-        <input
-          id="question-image-input"
-          type="file"
+        <FileUpload
+          ref="imageUpload"
+          mode="basic"
+          name="image"
           accept="image/*"
-          class="block w-full text-xs"
-          @change="handleImageSelected"
+          :multiple="false"
+          customUpload
+          :auto="false"
+          :choose-label="t('instructor.questionImageLabel')"
+          :disabled="isSaving"
+          @select="handleImageSelected"
         />
         <p v-if="selectedImageFile" class="text-xs text-surface-500">
           {{ selectedImageFile.name }}
@@ -197,12 +210,7 @@ async function handleSave() {
           severity="secondary"
           text
           size="small"
-          @click="
-            () => {
-              selectedImageFile = null
-              clearExistingImage = true
-            }
-          "
+          @click="handleClearImage"
         />
       </div>
     </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FileUpload, { type FileUploadSelectEvent } from 'primevue/fileupload'
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
@@ -18,6 +19,7 @@ const lessonContent = ref('')
 const lessonError = ref<string | null>(null)
 const currentVideoId = ref<number | null>(null)
 const selectedVideoFile = ref<File | null>(null)
+const videoUpload = ref<InstanceType<typeof FileUpload> | null>(null)
 const clearExistingVideo = ref(false)
 const isUploadingVideo = ref(false)
 
@@ -35,6 +37,7 @@ watch(visible, (isOpen) => {
     lessonContent.value = props.lesson?.content ?? ''
     currentVideoId.value = props.lesson?.videoId ?? null
     selectedVideoFile.value = null
+    videoUpload.value?.clear()
     clearExistingVideo.value = false
     lessonError.value = null
   }
@@ -50,17 +53,16 @@ function isContentEmpty(content: string): boolean {
   return text.length === 0
 }
 
-function handleVideoSelected(event: Event) {
-  const input = event.target as HTMLInputElement
-  selectedVideoFile.value = input.files?.[0] ?? null
+function handleVideoSelected(event: FileUploadSelectEvent) {
+  selectedVideoFile.value = event.files[0] ?? null
   clearExistingVideo.value = false
 }
 
 function handleClearVideo() {
   selectedVideoFile.value = null
+  videoUpload.value?.clear()
   clearExistingVideo.value = true
 }
-
 async function resolveVideoId(): Promise<number | null> {
   if (selectedVideoFile.value) {
     isUploadingVideo.value = true
@@ -163,12 +165,17 @@ async function handleSaveLesson() {
           {{ t('instructor.lessonVideoLabel') }}
         </label>
 
-        <input
-          id="lesson-video-input"
-          type="file"
+        <FileUpload
+          ref="videoUpload"
+          mode="basic"
+          name="video"
           accept="video/*"
-          class="block w-full text-sm text-surface-600 dark:text-surface-300"
-          @change="handleVideoSelected"
+          :multiple="false"
+          customUpload
+          :auto="false"
+          :choose-label="t('instructor.lessonVideoLabel')"
+          :disabled="isSaving"
+          @select="handleVideoSelected"
         />
 
         <p v-if="selectedVideoFile" class="text-xs text-surface-500">

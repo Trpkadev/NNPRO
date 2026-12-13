@@ -155,6 +155,7 @@
   },
   "quizzes": {
     "quizzes": "Quizzes",
+    "timeLimitMinutesSeconds": "{minutes} minutes and {seconds} seconds",
     "quizNotFound": "Quiz was not found.",
     "resumeUnavailable": "This attempt can no longer be resumed.",
     "viewAttempt": "View details",
