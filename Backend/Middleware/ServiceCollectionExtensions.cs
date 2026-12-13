@@ -25,6 +25,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -124,10 +125,9 @@ public static class ServiceCollectionExtensions {
             var serverVersion = new MariaDbServerVersion(new Version(12, 3, 0));
             services.AddDbContextFactory<AppDbContext>(options => options.UseMySql(connectionString, serverVersion));
             services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnectionString));
-            services.AddStackExchangeRedisCache(options => {
-                options.Configuration = redisConnectionString;
-                options.InstanceName = "Elearning_";
-            });
+            services.AddStackExchangeRedisCache(options => options.InstanceName = "Elearning_");
+            services.AddOptions<RedisCacheOptions>()
+                .Configure<IConnectionMultiplexer>((options, multiplexer) => options.ConnectionMultiplexerFactory = () => Task.FromResult(multiplexer));
 
             return services;
         }
@@ -401,7 +401,7 @@ public static class ServiceCollectionExtensions {
 
     private static string ResolveAndEnsureDataProtectionKeyDirectory(IConfiguration configuration)
     {
-        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"];
+        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"] ?? configuration["DATA_PROTECTION_KEY_DIRECTORY"];
         if (string.IsNullOrWhiteSpace(dpKeyDirectory))
             throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
 

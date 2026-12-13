@@ -6,9 +6,9 @@ namespace Backend.Middleware;
 
 public sealed class RedisFixedWindowRateLimiter(IConnectionMultiplexer redis, string partitionKey, int permitLimit, TimeSpan window) : RateLimiter {
     private const string Script = """
-                                  local current = redis.call('INCR', KEYS[1])
+                                  local current = redis.call('INCRBY', KEYS[1], ARGV[2])
                                   local ttl = redis.call('PTTL', KEYS[1])
-                                  if current == 1 or ttl < 0 then
+                                  if current == tonumber(ARGV[2]) or ttl < 0 then
                                       redis.call('PEXPIRE', KEYS[1], ARGV[1])
                                       ttl = tonumber(ARGV[1])
                                   end
@@ -36,7 +36,7 @@ public sealed class RedisFixedWindowRateLimiter(IConnectionMultiplexer redis, st
 
         try
         {
-            var rawResult = (RedisResult[]?)await _db.ScriptEvaluateAsync(Script, [_redisKey], [_windowMs]);
+            var rawResult = (RedisResult[]?)await _db.ScriptEvaluateAsync(Script, [_redisKey], [_windowMs, permitCount]);
             long current = rawResult is { Length: >= 1 } ? (long)rawResult[0] : 1;
             long ttlMs = rawResult is { Length: >= 2 } ? (long)rawResult[1] : _windowMs;
 
