@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { isApiErrorStatus } from '@/services/api'
 const { t } = useI18n()
 const router = useRouter()
 const confirm = useConfirm()

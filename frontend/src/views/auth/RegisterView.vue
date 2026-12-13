@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { isApiErrorStatus } from '@/services/api'
-import axios from 'axios'
-
 const { t, locale } = useI18n()
 const router = useRouter()
 const toast = useToast()

@@ -52,7 +52,8 @@ async function handleEnroll() {
     emit('enrolled', props.courseId)
     visible.value = false
   } catch (err) {
-  errorMessage.value = getApiErrorMessage(err)
+    errorMessage.value = getApiErrorMessage(err)
+  }
 }
 </script>
 

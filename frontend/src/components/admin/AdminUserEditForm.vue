@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { isApiErrorStatus } from '@/services/api'
 const props = defineProps<{
   userDetail: AdminUserDetailsDto
 }>()

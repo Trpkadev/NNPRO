@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { isApiErrorStatus } from '@/services/api'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -11,8 +10,6 @@ const { canManageCourses } = usePermissions()
 
 const courseId = computed(() => parsePositiveId(route.params.id))
 
-const isForbiddenError = computed(() => isApiErrorStatus(courseErrorObj.value, 403))
-
 const {
   data: course,
   isLoading: courseLoading,
@@ -23,6 +20,8 @@ const {
 } = useCourseDetailQuery(courseId)
 
 const unenrollMutation = useUnenrollCourseMutation()
+
+const isForbiddenError = computed(() => isApiErrorStatus(courseErrorObj.value, 403))
 
 // Přístup k obsahu určuje backend.
 const canViewContent = computed(() => course.value?.hasAccess === true)
