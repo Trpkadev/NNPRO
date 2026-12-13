@@ -4,7 +4,6 @@ using Backend.Exceptions;
 using Backend.Extensions;
 using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
-using Backend.Models.Entities;
 using Backend.Services.Collaborators.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -15,43 +14,10 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
     public async Task<(AdminSessionResponseDto[] Sessions, Metadata Metadata)> GetSessionsAsync(uint userId, RequestQuery query, CancellationToken ct)
     {
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        bool useDefaultSort = string.IsNullOrWhiteSpace(query.SortBy);
-        string sortBy = useDefaultSort ? nameof(AdminSessionResponseDto.CreatedAtUtc) : query.SortBy!;
-        bool descending = useDefaultSort || (query.Descending ?? false);
 
-        Dictionary<string, string> filters = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var filter in query.Filters)
-            filters[MapSessionPropertyName(filter.Key)] = filter.Value;
-
-        query = new RequestQuery {
-            Page = query.Page,
-            PageSize = query.PageSize,
-            SortBy = sortBy,
-            Descending = descending,
-            Filters = filters
-        };
-
-        string entitySortBy = MapSessionPropertyName(sortBy);
-
-        var (sessions, pagination) = await db.RefreshTokens.AsNoTracking()
+        var (response, pagination) = await db.RefreshTokens.AsNoTracking()
             .Where(token => token.UserId == userId && token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc)
-            .Select(token => new {
-                token.TokenFamilyId,
-                token.DeviceName,
-                token.UserAgent,
-                token.CreatedByIp,
-                token.CreatedAtUtc,
-                token.ExpiresAtUtc
-            })
-            .Filter(filters)
-            .OrderByProperty(new SortingMetadata { SortBy = entitySortBy, IsDescending = descending })
-            .ToPagedResultAsync(query, paginationPolicy.MaxUnpagedItems, ct);
-
-        if (pagination.TotalItems == 0)
-            await EnsureUserExistsAsync(userId, ct);
-
-        AdminSessionResponseDto[] response = [
-            .. sessions.Select(token => new AdminSessionResponseDto {
+            .Select(token => new AdminSessionResponseDto {
                 SessionId = token.TokenFamilyId,
                 DeviceName = token.DeviceName,
                 UserAgent = token.UserAgent,
@@ -59,7 +25,13 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
                 CreatedAtUtc = token.CreatedAtUtc,
                 ExpiresAtUtc = token.ExpiresAtUtc
             })
-        ];
+            .Filter(query.Filters)
+            .OrderByProperty(query.Sorting)
+            .ToPagedResultAsync(query, paginationPolicy.MaxUnpagedItems, ct);
+
+        if (pagination.TotalItems == 0)
+            await EnsureUserExistsAsync(userId, ct);
+
         return (response, new Metadata(pagination, query));
     }
 
@@ -91,6 +63,4 @@ public sealed class AdminSessionService(AppDbContext db, IPaginationPolicy pagin
         if (!await db.Users.AsNoTracking().AnyAsync(user => user.Id == userId, ct))
             throw ServiceException.NotFound(Resources.ErrorUserNotFound);
     }
-
-    private static string MapSessionPropertyName(string propertyName) => string.Equals(propertyName, nameof(AdminSessionResponseDto.SessionId), StringComparison.OrdinalIgnoreCase) ? nameof(RefreshToken.TokenFamilyId) : propertyName;
 }
