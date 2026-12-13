@@ -16,7 +16,7 @@ public sealed record FileStorageOptions {
     public ushort FileCleanupBatchSize { get; init; } = 20;
 
     [Range(1, long.MaxValue)]
-    public long MaxUserStorageBytes { get; init; } = 256L * 1024 * 1024; // 256 MiB per user
+    public long MaxUserStorageBytes { get; init; } = 128L * 1024 * 1024; // 128 MiB per user
 
     [Range(1, long.MaxValue)]
     public long MaxTotalStorageBytes { get; init; } = 1L * 1024 * 1024 * 1024; // 1 GiB total

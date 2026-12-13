@@ -22,8 +22,12 @@ internal static class SecurityHeaders {
             ? "default-src 'none'; sandbox"
             : "default-src 'none'; frame-ancestors 'none'";
 
-        if (!context.Request.Path.StartsWithSegments("/api/auth")
-            && !context.Request.Path.StartsWithSegments("/api/users"))
+        bool isSensitivePath = context.Request.Path.StartsWithSegments("/api/auth")
+                               || context.Request.Path.StartsWithSegments("/api/users")
+                               || context.Request.Path.StartsWithSegments("/api/admin")
+                               || context.Request.Path.StartsWithSegments("/api/quizzes");
+
+        if (!isSensitivePath)
             return;
 
         headers.CacheControl = "no-store, no-cache";
