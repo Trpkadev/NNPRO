@@ -54,7 +54,7 @@ async function handleDeleteQuestion(questionId: number) {
         :quiz-id="quiz.id"
         :editing-question="editingQuestion"
         @saved="
-          editingQuestion = null
+          editingQuestion = null;
           refetch()
         "
         @cancel-edit="editingQuestion = null"
