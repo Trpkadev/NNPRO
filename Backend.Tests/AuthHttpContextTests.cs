@@ -83,7 +83,6 @@ public class AuthHttpContextTests {
         ctx.Request.ContentType = "application/json";
         var sut = Create(ctx, ["https://app.example.com"]);
 
-        // no Origin header: json content-type is allowed unless requireOrigin
         Assert.True(sut.ValidateBrowserOrigin(requireOrigin: false));
         Assert.False(sut.ValidateBrowserOrigin(requireOrigin: true));
 

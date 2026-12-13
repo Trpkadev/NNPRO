@@ -46,7 +46,6 @@ public class Argon2PasswordHasherTests {
     [Fact]
     public async Task Verify_weaker_but_valid_params_asks_for_rehash()
     {
-        // still within accepted bounds, but below current OWASP defaults
         var salt = RandomNumberGenerator.GetBytes(16);
         using var argon = new Argon2id(Encoding.UTF8.GetBytes("WeakParamPass")) {
             Salt = salt,

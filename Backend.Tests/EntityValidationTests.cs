@@ -240,14 +240,11 @@ public class EntityValidationTests {
     [Fact]
     public void Question_ValidatesImageAndAllQuestionTypes()
     {
-        // Empty options allowed during creation
         Assert.Empty(Validate(new Question { Text = "Q", Type = QuestionType.SingleChoice, Points = 5 }));
 
-        // Deleted or non-image file
         Assert.Contains(Validate(new Question { Text = "Q", Type = QuestionType.SingleChoice, Points = 5, Image = ValidFile("image/png", deletedAt: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)) }), r => r.ErrorMessage == Resources.ErrorQuestionImageDeleted);
         Assert.Contains(Validate(new Question { Text = "Q", Type = QuestionType.SingleChoice, Points = 5, Image = ValidFile("application/pdf") }), r => r.ErrorMessage == Resources.ErrorQuestionImageInvalidType);
 
-        // Max options exceeded
         var tooMany = new Question {
             Text = "Q",
             Type = QuestionType.MultipleChoice,
@@ -256,7 +253,6 @@ public class EntityValidationTests {
         };
         Assert.Contains(Validate(tooMany), r => r.ErrorMessage == Resources.ErrorQuestionMaxOptionsExceeded);
 
-        // Duplicate option texts (trimmed)
         var duplicate = new Question {
             Text = "Q",
             Type = QuestionType.SingleChoice,
@@ -265,13 +261,11 @@ public class EntityValidationTests {
         };
         Assert.Contains(Validate(duplicate), r => r.ErrorMessage == Resources.ErrorQuestionDuplicateAnswerOptions);
 
-        // MultipleChoice: < 2 options or 0 correct
         var mcOneOption = new Question { Text = "Q", Type = QuestionType.MultipleChoice, Points = 5, AnswerOptions = [new AnswerOption { Text = "A", IsCorrect = false }] };
         var mcErrors = Validate(mcOneOption);
         Assert.Contains(mcErrors, r => r.ErrorMessage == Resources.ErrorQuestionMultipleChoiceMinOptions);
         Assert.Contains(mcErrors, r => r.ErrorMessage == Resources.ErrorQuestionMultipleChoiceMinCorrectAnswers);
 
-        // SingleChoice: < 2 options or != 1 correct
         var scTwoCorrect = new Question {
             Text = "Q",
             Type = QuestionType.SingleChoice,
@@ -283,7 +277,6 @@ public class EntityValidationTests {
         var scOneOption = new Question { Text = "Q", Type = QuestionType.SingleChoice, Points = 5, AnswerOptions = [new AnswerOption { Text = "A", IsCorrect = true }] };
         Assert.Contains(Validate(scOneOption), r => r.ErrorMessage == Resources.ErrorQuestionSingleChoiceMinOptions);
 
-        // TrueFalse: valid case-insensitive, invalid labels, wrong count of correct answers
         var tfValid = new Question {
             Text = "Q",
             Type = QuestionType.TrueFalse,
@@ -302,7 +295,6 @@ public class EntityValidationTests {
         Assert.Contains(tfErrors, r => r.ErrorMessage == Resources.ErrorQuestionTrueFalseOptionsInvalid);
         Assert.Contains(tfErrors, r => r.ErrorMessage == Resources.ErrorQuestionTrueFalseExactOneCorrectAnswer);
 
-        // Invalid enum value (caught by [EnumDataType] and also guarded inside Validate)
         var invalidType = new Question {
             Text = "Q",
             Type = (QuestionType)255,

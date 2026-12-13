@@ -23,7 +23,6 @@ public class OptionsValidationTests {
         };
         Assert.Empty(Validate(valid));
 
-        // 16 two-byte chars => 32 utf8 bytes
         Assert.Empty(Validate(valid with { SecretKey = new string('ě', 16) }));
 
         Assert.Contains(Validate(valid with { SecretKey = new string('a', 31) }),

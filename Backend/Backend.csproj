@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Backend.Tests" />
+    <InternalsVisibleTo Include="Backend.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>

@@ -30,7 +30,6 @@ public class QueryableExtensionsTests {
         var byPriority = Items.AsQueryable()
             .OrderByProperty(new SortingMetadata { SortBy = "priority", IsDescending = false })
             .Select(x => x.Id).ToArray();
-        // priority 1 first, then the two priority-2 rows by id
         Assert.Equal([2u, 1u, 3u], byPriority);
 
         var byTitleDesc = Items.AsQueryable()

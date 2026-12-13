@@ -13,7 +13,6 @@ public class QuizAttemptPolicyTests {
     {
         Assert.False(QuizAttemptPolicy.IsExpired(Started, null, Started.AddHours(10), Config));
 
-        // 60s + 5s tolerance
         Assert.False(QuizAttemptPolicy.IsExpired(Started, 60, Started.AddSeconds(64), Config));
         Assert.True(QuizAttemptPolicy.IsExpired(Started, 60, Started.AddSeconds(65), Config));
         Assert.True(QuizAttemptPolicy.IsExpired(Started, 60, Started.AddSeconds(66), Config));
