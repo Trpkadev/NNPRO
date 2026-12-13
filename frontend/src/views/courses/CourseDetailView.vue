@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { isAxiosError } from 'axios'
+import { isApiErrorStatus } from '@/services/api'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const confirm = useConfirm()
 const toast = useToast()
 const authStore = useAuthStore()
+
 const { canManageCourses } = usePermissions()
 
 const courseId = computed(() => parsePositiveId(route.params.id))
+
+const isForbiddenError = computed(() => isApiErrorStatus(courseErrorObj.value, 403))
 
 const {
   data: course,
@@ -109,11 +112,7 @@ function handleUnenroll() {
     </div>
 
     <div v-else-if="courseError" class="space-y-4">
-      <Message
-        v-if="isAxiosError(courseErrorObj) && courseErrorObj.response?.status === 403"
-        severity="warn"
-        :closable="false"
-      >
+      <Message v-if="isForbiddenError" severity="warn" :closable="false">
         {{
           authStore.isStudent
             ? t('courses.contentLockedDescription')
@@ -126,11 +125,7 @@ function handleUnenroll() {
       </Message>
 
       <Button
-        v-if="
-          authStore.isStudent &&
-          isAxiosError(courseErrorObj) &&
-          courseErrorObj.response?.status === 403
-        "
+        v-if="authStore.isStudent && isForbiddenError"
         :label="t('courses.backToCatalog')"
         icon="oi oi-arrow-left"
         severity="secondary"

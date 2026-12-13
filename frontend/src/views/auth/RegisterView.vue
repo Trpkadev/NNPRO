@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isApiErrorStatus } from '@/services/api'
 import axios from 'axios'
 
 const { t, locale } = useI18n()
@@ -10,8 +11,7 @@ const submitError = ref<unknown>(null)
 
 const serverError = computed(() => {
   if (!submitError.value) return null
-  const isConflict =
-    axios.isAxiosError(submitError.value) && submitError.value.response?.status === 409
+  const isConflict = isApiErrorStatus(submitError.value, 409)
   const fallback = isConflict ? t('auth.registerConflictError') : t('auth.registerError')
   return getApiErrorMessage(submitError.value, fallback)
 })
