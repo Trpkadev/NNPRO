@@ -36,17 +36,24 @@ public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, I
         var options = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
             .OrderBy(option => option.Id)
-            .Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageId, option.IsCorrect, option.QuestionId))
+            .Select(option => new AnswerOptionEditorResponseDto {
+                Id = option.Id,
+                Text = option.Text,
+                ImageId = option.ImageId,
+                IsCorrect = option.IsCorrect,
+                QuestionId = option.QuestionId
+            })
             .ToArrayAsync(ct);
 
-        return new QuestionEditorResponseDto(
-            question.Id,
-            question.Text,
-            question.ImageId,
-            question.Type,
-            question.Points,
-            question.QuizId,
-            options);
+        return new QuestionEditorResponseDto {
+            Id = question.Id,
+            Text = question.Text,
+            ImageId = question.ImageId,
+            Type = question.Type,
+            Points = question.Points,
+            QuizId = question.QuizId,
+            Options = options
+        };
     }
 
     public async Task<(AnswerOptionResponseDto[] Options, Metadata metadata)> GetOptionsAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
@@ -73,42 +80,47 @@ public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, I
 
         var query = db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
-            .Select(option => new {
-                option.Id,
-                option.Text,
-                option.ImageId,
-                option.QuestionId
+            .Select(option => new AnswerOptionResponseDto {
+                Id = option.Id,
+                Text = option.Text,
+                ImageId = option.ImageId,
+                QuestionId = option.QuestionId
             })
             .Filter(requestQuery.Filters);
 
-        if (questionInfo.RandomizeAnswers && string.IsNullOrWhiteSpace(requestQuery.SortBy))
-            query = quizShuffler.OrderOptions(query, option => option.Id, activeAttemptId ?? currentUser.Id, questionId);
-        else
-            query = query.OrderByProperty(requestQuery.Sorting);
+        bool isInstructorOrAdmin = manageAuth == CourseAuthorizationResult.Allowed;
+        bool hasExplicitSorting = !string.IsNullOrWhiteSpace(requestQuery.SortBy);
+        uint shuffleKey = activeAttemptId ?? currentUser.Id;
 
-        var (rawOptions, metadata) = await query.ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
+        var (options, metadata) = questionInfo.RandomizeAnswers && !(isInstructorOrAdmin && hasExplicitSorting)
+            ? await query.ToShuffledPagedResultAsync(
+                option => option.Id,
+                ids => quizShuffler.OrderOptions(ids, id => id, shuffleKey, questionId),
+                requestQuery,
+                paginationPolicy.MaxUnpagedItems,
+                ct)
+            : await query.OrderByProperty(requestQuery.Sorting)
+                .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
-        AnswerOptionResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))];
         return (options, new Metadata(metadata, requestQuery));
     }
 
     public async Task<(AnswerOptionEditorResponseDto[] Options, Metadata metadata)> GetOptionsForEditorAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
-        var (rawOptions, metadata) = await db.AnswerOptions.AsNoTracking()
+        var (options, metadata) = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
-            .Select(option => new {
-                option.Id,
-                option.Text,
-                option.ImageId,
-                option.IsCorrect,
-                option.QuestionId
+            .Select(option => new AnswerOptionEditorResponseDto {
+                Id = option.Id,
+                Text = option.Text,
+                ImageId = option.ImageId,
+                IsCorrect = option.IsCorrect,
+                QuestionId = option.QuestionId
             })
             .Filter(requestQuery.Filters)
             .OrderByProperty(requestQuery.Sorting)
             .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
-        AnswerOptionEditorResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageId, option.IsCorrect, option.QuestionId))];
         return (options, new Metadata(metadata, requestQuery));
     }
 

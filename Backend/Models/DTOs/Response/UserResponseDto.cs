@@ -1,31 +1,33 @@
-// Models/DTOs/Response/UserResponseDto.cs
+using Backend.Extensions;
+
 namespace Backend.Models.DTOs.Response;
 
-// Tabulka uživatelů v administraci: GET /api/users
-public record UserResponseDto(
-    uint Id,
-    string Username,
-    string Email,
-    string Role,
-    int EnrollmentCount,
-    int ActiveSessionCount);
+public record UserResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string Username { get; init; }
+    [Filterable] [Sortable] public required string Email { get; init; }
+    [Filterable] [Sortable] public required string Role { get; init; }
+    [Filterable] [Sortable] public required int EnrollmentCount { get; init; }
+    [Filterable] [Sortable] public required int ActiveSessionCount { get; init; }
+}
 
-// Zapsané kurzy studenta: GET /api/users/me/courses
-public sealed record UserCourseResponseDto(
-    uint Id,
-    string Title,
-    string ShortDescription,
-    CourseInstructorResponseDto[] Instructors,
-    uint CompletedLessons,
-    uint TotalLessons,
-    decimal ProgressPercent,
-    uint? NextLessonId,
-    string? NextLessonTitle);
+public sealed record UserCourseResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string Title { get; init; }
+    public required string ShortDescription { get; init; }
+    public required CourseInstructorResponseDto[] Instructors { get; init; }
+    [Filterable] [Sortable] public required uint CompletedLessons { get; init; }
+    [Filterable] [Sortable] public required uint TotalLessons { get; init; }
+    [Filterable] [Sortable] public required decimal ProgressPercent { get; init; }
+    public required uint? NextLessonId { get; init; }
+    public required string? NextLessonTitle { get; init; }
+}
 
-public sealed record UserLessonProgressResponseDto(
-    uint LessonId,
-    string LessonTitle,
-    uint SectionId,
-    uint CourseId,
-    bool IsCompleted,
-    DateTime? CompletedAtUtc);
+public sealed record UserLessonProgressResponseDto {
+    [Filterable] [Sortable] public required uint LessonId { get; init; }
+    [Filterable] [Sortable] public required string LessonTitle { get; init; }
+    [Filterable] [Sortable] public required uint SectionId { get; init; }
+    [Filterable] [Sortable] public required uint CourseId { get; init; }
+    [Filterable] [Sortable] public required bool IsCompleted { get; init; }
+    [Filterable] [Sortable] public required DateTime? CompletedAtUtc { get; init; }
+}

@@ -17,8 +17,10 @@ public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider ti
     {
         bool userExists = await db.Users.AsNoTracking()
             .AnyAsync(user => user.Username == request.Username || user.Email == request.Email, ct);
+
         if (userExists)
         {
+            _ = await hasher.HashAsync(request.Password, ct);
             logger.RegistrationConflict(clientIp);
             return null;
         }
@@ -110,15 +112,33 @@ public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider ti
             .Select(t => t.TokenFamilyId)
             .ToListAsync(ct);
 
+        List<(string JwtId, DateTime CreatedAtUtc, DateTime? AccessTokenExpiresAtUtc)> evictedTokens = [];
         if (oldestExcessFamilyIds.Count > 0)
+        {
+            var rawEvicted = await db.RefreshTokens
+                .Where(t => oldestExcessFamilyIds.Contains(t.TokenFamilyId) && t.RevokedAtUtc == null)
+                .Select(t => new { t.JwtId, t.CreatedAtUtc, t.AccessTokenExpiresAtUtc })
+                .ToListAsync(ct);
+
+            evictedTokens = [
+                .. rawEvicted
+                    .Where(t => !string.IsNullOrWhiteSpace(t.JwtId))
+                    .Select(t => (t.JwtId, t.CreatedAtUtc, t.AccessTokenExpiresAtUtc))
+            ];
+
             await db.RefreshTokens.Where(t => oldestExcessFamilyIds.Contains(t.TokenFamilyId) && t.RevokedAtUtc == null)
                 .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(t => t.RevokedAtUtc, nowUtc),
+                        .SetProperty(t => t.RevokedAtUtc, nowUtc)
+                        .SetProperty(t => t.ReasonRevoked, "Session limit exceeded"),
                     ct);
+        }
 
         db.RefreshTokens.Add(refreshToken);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+
+        if (evictedTokens.Count > 0)
+            await refreshTokenService.BlacklistAccessTokensAsync(evictedTokens, ct);
 
         if (currentUserId.HasValue && !string.IsNullOrWhiteSpace(currentJwtId))
             await refreshTokenService.RevokeCurrentSessionAsync(currentUserId.Value, currentJwtId, clientIp, ct);

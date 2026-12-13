@@ -53,7 +53,7 @@ internal static partial class AuthLog {
 
     [LoggerMessage(
         EventId = 9010,
-        Level = LogLevel.Information,
+        Level = LogLevel.Warning,
         Message = "Revoked session family {TokenFamilyId} for user {UserId} from IP {ClientIp} (Reason: {Reason})")]
     public static partial void SessionRevoked(this ILogger logger, uint userId, Guid tokenFamilyId, string? clientIp, string reason);
 
@@ -65,7 +65,7 @@ internal static partial class AuthLog {
 
     [LoggerMessage(
         EventId = 9012,
-        Level = LogLevel.Information,
+        Level = LogLevel.Warning,
         Message = "Revoked all active sessions ({RevokedCount}) for user {UserId} (ClientIp: {ClientIp})")]
     public static partial void AllSessionsRevoked(this ILogger logger, uint userId, int revokedCount, string? clientIp);
 

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Backend.Models.DTOs.Request;
 
 namespace Backend.Models.DTOs.Response;
@@ -50,5 +51,7 @@ public record FilterMetadata {
 
 public record ServerMetadata {
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
-    public long ExecutionTimeMs { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ExecutionTimeMs { get; init; }
 }

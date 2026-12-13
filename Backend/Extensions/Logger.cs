@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Backend.Extensions;
 
-public sealed class Logger(string categoryName, string replicaId, ELearningLoggerProvider provider) : ILogger {
+public sealed class Logger(string categoryName, string replicaId, TimeProvider timeProvider, ELearningLoggerProvider provider) : ILogger {
     public IDisposable BeginScope<TState>(TState state) where TState : notnull => provider.ScopeProvider.Push(state);
 
     public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
@@ -21,7 +21,7 @@ public sealed class Logger(string categoryName, string replicaId, ELearningLogge
         if (string.IsNullOrEmpty(message) && exception is null)
             return;
 
-        var nowUtc = DateTimeOffset.UtcNow;
+        var nowUtc = timeProvider.GetUtcNow();
 
         StringBuilder builder = new();
         builder.Append(nowUtc.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))
@@ -45,7 +45,7 @@ public sealed class Logger(string categoryName, string replicaId, ELearningLogge
             builder.Append(" | Exception: ").Append(Sanitize(exception.ToString()));
 
         string formattedLine = builder.ToString();
-        provider.EnqueueFileLog(DateOnly.FromDateTime(nowUtc.UtcDateTime), formattedLine);
+        provider.EnqueueFileLog(DateOnly.FromDateTime(nowUtc.UtcDateTime), logLevel, eventId.Id, formattedLine);
     }
 
     private static string Sanitize(string value) => value.ReplaceLineEndings("\\n");

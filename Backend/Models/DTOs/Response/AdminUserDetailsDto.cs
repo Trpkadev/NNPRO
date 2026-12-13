@@ -1,22 +1,22 @@
-// Models/DTOs/Response/AdminUserDetailsDto.cs
 namespace Backend.Models.DTOs.Response;
 
-public sealed record AdminUserCourseSummaryDto(
-    uint Id,
-    string Title,
-    uint CompletedLessons,
-    uint TotalLessons,
-    decimal ProgressPercent);
+public sealed record AdminUserCourseSummaryDto {
+    public required uint Id { get; init; }
+    public required string Title { get; init; }
+    public required uint CompletedLessons { get; init; }
+    public required uint TotalLessons { get; init; }
+    public required decimal ProgressPercent { get; init; }
+}
 
-// Detail uživatele v administraci: GET /api/admin/users/{userId}
-public sealed record AdminUserDetailsDto(
-    uint Id,
-    string Username,
-    string Email,
-    string Role,
-    int EnrollmentCount,
-    int LessonProgressCount,
-    int QuizAttemptCount,
-    int ActiveSessionCount,
-    AdminSessionResponseDto[] Sessions,
-    AdminUserCourseSummaryDto[] EnrolledCourses);
+public sealed record AdminUserDetailsDto {
+    public required uint Id { get; init; }
+    public required string Username { get; init; }
+    public required string Email { get; init; }
+    public required string Role { get; init; }
+    public required int EnrollmentCount { get; init; }
+    public required int LessonProgressCount { get; init; }
+    public required int QuizAttemptCount { get; init; }
+    public required int ActiveSessionCount { get; init; }
+    public required AdminSessionResponseDto[] Sessions { get; init; }
+    public required AdminUserCourseSummaryDto[] EnrolledCourses { get; init; }
+}

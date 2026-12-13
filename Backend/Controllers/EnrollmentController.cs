@@ -30,7 +30,7 @@ public class EnrollmentController(IEnrollmentService enrollmentService, ILogger<
 
     [HttpPost]
     [Authorize(Roles = "Student")]
-    [EnableRateLimiting("AuthPolicy")]
+    [EnableRateLimiting("EnrollmentKeyPolicy")]
     [EndpointSummary("Enroll currently authenticated student into a course")]
     [EndpointDescription("Enrolls the currently authenticated student into a course, requiring an access key if the course is private.")]
     [ProducesResponseType<Wrapper<uint>>(StatusCodes.Status201Created)]

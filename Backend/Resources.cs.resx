@@ -224,6 +224,9 @@
   <data name="ErrorEnrollmentNotFound" xml:space="preserve">
     <value>Zápis do kurzu nebyl nalezen.</value>
   </data>
+  <data name="ErrorFileStorageBusy" xml:space="preserve">
+    <value>Úložiště souborů je momentálně zaneprázdněné. Zkuste nahrání prosím za chvíli znovu.</value>
+  </data>
   <data name="ErrorHashResultTypeInvalid" xml:space="preserve">
     <value>Typ výsledku hashování je neplatný.</value>
   </data>
@@ -235,6 +238,9 @@
   </data>
   <data name="ErrorInvalidFilter" xml:space="preserve">
     <value>Parametr {0} je ve filtru neplatný.</value>
+  </data>
+  <data name="ErrorInvalidFilterGeneric" xml:space="preserve">
+    <value>Jeden z parametrů ve filtru není povolen</value>
   </data>
   <data name="ErrorInvalidPassword" xml:space="preserve">
     <value>Zadané heslo není platné.</value>

@@ -29,12 +29,12 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
                     && progress.Lesson.Section.CourseId == enrollment.CourseId),
                 TotalLessons = (uint)db.Lessons.Count(lesson => lesson.Section.CourseId == enrollment.CourseId)
             })
-            .Select(item => new {
-                item.Id,
-                item.Title,
-                item.ShortDescription,
-                item.CompletedLessons,
-                item.TotalLessons,
+            .Select(item => new UserCourseRow {
+                Id = item.Id,
+                Title = item.Title,
+                ShortDescription = item.ShortDescription,
+                CompletedLessons = item.CompletedLessons,
+                TotalLessons = item.TotalLessons,
                 ProgressPercent = item.TotalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / item.TotalLessons
             })
             .Filter(request.Filters)
@@ -50,7 +50,11 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
                 .Select(course => new {
                     course.Id,
                     Instructors = course.Instructors.OrderBy(instructor => instructor.Id)
-                        .Select(instructor => new CourseInstructorResponseDto(instructor.Id, instructor.Username, instructor.Email))
+                        .Select(instructor => new CourseInstructorResponseDto {
+                            Id = instructor.Id,
+                            Username = instructor.Username,
+                            Email = instructor.Email
+                        })
                         .ToArray()
                 })
                 .ToListAsync(ct))
@@ -78,16 +82,17 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
         UserCourseResponseDto[] courses = [
             .. rawCourses.Select(course => {
                 bool hasNext = nextLessonByCourse.TryGetValue(course.Id, out var nextLesson);
-                return new UserCourseResponseDto(
-                    course.Id,
-                    course.Title,
-                    course.ShortDescription,
-                    instructorsByCourse.GetValueOrDefault(course.Id, []),
-                    course.CompletedLessons,
-                    course.TotalLessons,
-                    Math.Round(course.ProgressPercent, 2),
-                    hasNext ? nextLesson.Id : null,
-                    hasNext ? nextLesson.Title : null);
+                return new UserCourseResponseDto {
+                    Id = course.Id,
+                    Title = course.Title,
+                    ShortDescription = course.ShortDescription,
+                    Instructors = instructorsByCourse.GetValueOrDefault(course.Id, []),
+                    CompletedLessons = course.CompletedLessons,
+                    TotalLessons = course.TotalLessons,
+                    ProgressPercent = Math.Round(course.ProgressPercent, 2),
+                    NextLessonId = hasNext ? nextLesson.Id : null,
+                    NextLessonTitle = hasNext ? nextLesson.Title : null
+                };
             })
         ];
         return (courses, new Metadata(metadata, request));
@@ -110,11 +115,11 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
 
         var (rawUsers, pagination) = await query
-            .Select(user => new {
-                user.Id,
-                user.Username,
-                user.Email,
-                user.Role,
+            .Select(user => new UserRow {
+                Id = user.Id,
+                Username = user.Username,
+                Email = user.Email,
+                Role = user.Role,
                 EnrollmentCount = user.Enrollments.Count,
                 ActiveSessionCount = isAdmin ? user.RefreshTokens.Count(token => token.RevokedAtUtc == null && token.ExpiresAtUtc > nowUtc) : 0
             })
@@ -123,13 +128,14 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
         UserResponseDto[] users = [
-            .. rawUsers.Select(user => new UserResponseDto(
-                user.Id,
-                user.Username,
-                user.Email,
-                user.Role.ToString(),
-                user.EnrollmentCount,
-                user.ActiveSessionCount))
+            .. rawUsers.Select(user => new UserResponseDto {
+                Id = user.Id,
+                Username = user.Username,
+                Email = user.Email,
+                Role = user.Role.ToString(),
+                EnrollmentCount = user.EnrollmentCount,
+                ActiveSessionCount = user.ActiveSessionCount
+            })
         ];
         return (users, new Metadata(pagination, request));
     }
@@ -140,11 +146,11 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
 
         var baseQuery = db.Lessons.AsNoTracking()
             .Where(lesson => lesson.Section.CourseId == courseId)
-            .Select(lesson => new {
+            .Select(lesson => new UserLessonProgressRow {
                 LessonId = lesson.Id,
                 LessonTitle = lesson.Title,
-                lesson.SectionId,
-                lesson.Section.CourseId,
+                SectionId = lesson.SectionId,
+                CourseId = lesson.Section.CourseId,
                 SectionOrder = lesson.Section.Order,
                 LessonOrder = lesson.Order,
                 IsCompleted = db.StudentLessonProgresses.Where(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id)
@@ -166,34 +172,34 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
         var (rawProgress, metadata) = await sortedQuery.ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
         UserLessonProgressResponseDto[] progress = [
-            .. rawProgress.Select(item => new UserLessonProgressResponseDto(
-                item.LessonId,
-                item.LessonTitle,
-                item.SectionId,
-                item.CourseId,
-                item.IsCompleted,
-                item.CompletedAtUtc))
+            .. rawProgress.Select(item => new UserLessonProgressResponseDto {
+                LessonId = item.LessonId,
+                LessonTitle = item.LessonTitle,
+                SectionId = item.SectionId,
+                CourseId = item.CourseId,
+                IsCompleted = item.IsCompleted,
+                CompletedAtUtc = item.CompletedAtUtc
+            })
         ];
         return (progress, new Metadata(metadata, request));
     }
 
     public async Task<(FileResponseDto[] Files, Metadata Metadata)> GetMyFilesAsync(RequestQuery request, CancellationToken ct)
     {
-        var (rawFiles, metadata) = await db.StoredFiles.AsNoTracking()
+        var (files, metadata) = await db.StoredFiles.AsNoTracking()
             .Where(file => file.OwnerId == currentUser.Id && file.DeletedAtUtc == null)
-            .Select(file => new {
-                file.Id,
-                file.FileName,
-                file.ContentType,
-                file.SizeBytes,
-                file.CreatedAtUtc,
-                file.OwnerId
+            .Select(file => new FileResponseDto {
+                Id = file.Id,
+                FileName = file.FileName,
+                ContentType = file.ContentType,
+                SizeBytes = file.SizeBytes,
+                CreatedAtUtc = file.CreatedAtUtc,
+                OwnerId = file.OwnerId!.Value
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        FileResponseDto[] files = [.. rawFiles.Select(file => new FileResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, file.CreatedAtUtc, file.OwnerId!.Value))];
         return (files, new Metadata(metadata, request));
     }
 
@@ -316,5 +322,34 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
             authCtx.DeleteRefreshTokenCookie();
 
         logger.UserUpdated(currentUser.Id, userId);
+    }
+
+    private sealed class UserRow {
+        [Filterable] [Sortable] public uint Id { get; init; }
+        [Filterable] [Sortable] public string Username { get; init; } = string.Empty;
+        [Filterable] [Sortable] public string Email { get; init; } = string.Empty;
+        [Filterable] [Sortable] public UserRole Role { get; init; }
+        [Filterable] [Sortable] public int EnrollmentCount { get; init; }
+        [Filterable] [Sortable] public int ActiveSessionCount { get; init; }
+    }
+
+    private sealed class UserCourseRow {
+        [Filterable] [Sortable] public uint Id { get; init; }
+        [Filterable] [Sortable] public string Title { get; init; } = string.Empty;
+        public string ShortDescription { get; init; } = string.Empty;
+        [Filterable] [Sortable] public uint CompletedLessons { get; init; }
+        [Filterable] [Sortable] public uint TotalLessons { get; init; }
+        [Filterable] [Sortable] public decimal ProgressPercent { get; init; }
+    }
+
+    private sealed class UserLessonProgressRow {
+        [Filterable] [Sortable] public uint LessonId { get; init; }
+        [Filterable] [Sortable] public string LessonTitle { get; init; } = string.Empty;
+        [Filterable] [Sortable] public uint SectionId { get; init; }
+        [Filterable] [Sortable] public uint CourseId { get; init; }
+        [Filterable] [Sortable] public ushort SectionOrder { get; init; }
+        [Filterable] [Sortable] public ushort LessonOrder { get; init; }
+        [Filterable] [Sortable] public bool IsCompleted { get; init; }
+        [Filterable] [Sortable] public DateTime? CompletedAtUtc { get; init; }
     }
 }

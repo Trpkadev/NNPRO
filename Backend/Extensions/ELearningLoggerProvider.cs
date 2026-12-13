@@ -7,22 +7,27 @@ namespace Backend.Extensions;
 [ProviderAlias("ELearning")]
 public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalScope, IAsyncDisposable {
     private const int LogRetentionDays = 14;
-    private const long MaxDailyFileSizeBytes = 50L * 1024 * 1024; // 50 MB per day per replica
+    private const int MaxDailySegments = 10;
+    private const long StandardDailyLimitBytes = 45L * 1024 * 1024;
+    private const long MaxDailyFileSizeBytes = 50L * 1024 * 1024;
 
-    private readonly Channel<(DateOnly Date, string Line)> _channel;
+    private readonly Channel<(DateOnly Date, LogLevel Level, int EventId, string Line)> _channel;
     private readonly string _logDirectory;
     private readonly ConcurrentDictionary<string, Logger> _loggers = new(StringComparer.Ordinal);
     private readonly string _replicaId;
+    private readonly TimeProvider _timeProvider;
     private readonly Task _writerTask;
     private int _disposed;
 
-    public ELearningLoggerProvider(TextWriter? output = null, string? logDirectory = null)
+
+    public ELearningLoggerProvider(TimeProvider timeProvider, TextWriter? output = null, string? logDirectory = null)
     {
         ConsoleOutput = output is null ? Console.Out : TextWriter.Synchronized(output);
         _logDirectory = logDirectory ?? (Environment.GetEnvironmentVariable("LOG_DIR") is { Length: > 0 } dir ? dir : Path.Combine(AppContext.BaseDirectory, "logs"));
         _replicaId = ResolveReplicaId();
+        _timeProvider = timeProvider;
 
-        _channel = Channel.CreateBounded<(DateOnly, string)>(new BoundedChannelOptions(10_000) {
+        _channel = Channel.CreateBounded<(DateOnly, LogLevel, int, string)>(new BoundedChannelOptions(10_000) {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true
         });
@@ -49,7 +54,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         }
     }
 
-    public ILogger CreateLogger(string categoryName) => _loggers.GetOrAdd(categoryName, name => new Logger(name, _replicaId, this));
+    public ILogger CreateLogger(string categoryName) => _loggers.GetOrAdd(categoryName, name => new Logger(name, _replicaId, _timeProvider, this));
 
     public void Dispose()
     {
@@ -63,7 +68,9 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
 
     public void SetScopeProvider(IExternalScopeProvider scopeProvider) => ScopeProvider = scopeProvider;
 
-    internal void EnqueueFileLog(DateOnly date, string line) => _channel.Writer.TryWrite((date, line));
+    internal void EnqueueFileLog(DateOnly date, LogLevel logLevel, int eventId, string line) => _channel.Writer.TryWrite((date, logLevel, eventId, line));
+
+    private static bool IsAuditEvent(int eventId) => eventId is >= 9000 and < 10000 or >= 11000 and < 12000;
 
     private async Task ProcessFileQueueAsync()
     {
@@ -72,7 +79,9 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         long currentFileBytes = 0;
         bool fileWriteFailed = false;
         bool consoleWriteFailed = false;
+        bool standardQuotaWarned = false;
         bool sizeLimitWarned = false;
+        int currentSegment = 0;
 
         try
         {
@@ -99,23 +108,34 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                             Directory.CreateDirectory(_logDirectory);
                             CleanupOldLogs();
 
-                            string path = Path.Combine(_logDirectory, $"{entry.Date:yyyyMMdd}-{_replicaId}.log");
-                            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, true);
+                            currentSegment = ResolveInitialSegment(_logDirectory, entry.Date, _replicaId);
+                            var stream = OpenSegmentStream(_logDirectory, entry.Date, _replicaId, currentSegment);
                             currentFileBytes = stream.Length;
                             writer = new StreamWriter(stream, Encoding.UTF8);
                             currentDate = entry.Date;
+                            standardQuotaWarned = false;
                             sizeLimitWarned = false;
                         }
 
                         int entryBytes = Encoding.UTF8.GetByteCount(entry.Line) + Environment.NewLine.Length;
-                        if (currentFileBytes + entryBytes > MaxDailyFileSizeBytes)
+                        bool bypassStandardQuota = entry.Level >= LogLevel.Warning || IsAuditEvent(entry.EventId);
+
+                        if (!bypassStandardQuota && (currentSegment > 0 || currentFileBytes + entryBytes > StandardDailyLimitBytes))
                         {
-                            if (!sizeLimitWarned)
+                            if (!standardQuotaWarned)
                             {
-                                sizeLimitWarned = true;
+                                standardQuotaWarned = true;
+                                string warningLine = $"[{_timeProvider.GetUtcNow():O}] [{_replicaId}] [WRN] Standard daily log quota ({StandardDailyLimitBytes} bytes) reached in '{_logDirectory}'; suppressing logs below Warning.";
+                                int warningBytes = Encoding.UTF8.GetByteCount(warningLine) + Environment.NewLine.Length;
+                                if (currentFileBytes + warningBytes <= MaxDailyFileSizeBytes)
+                                {
+                                    await writer.WriteLineAsync(warningLine);
+                                    currentFileBytes += warningBytes;
+                                }
+
                                 try
                                 {
-                                    await Console.Error.WriteLineAsync($"[WRN] Daily log file size limit ({MaxDailyFileSizeBytes} bytes) reached in '{_logDirectory}'.");
+                                    await Console.Error.WriteLineAsync(warningLine);
                                 }
                                 catch (Exception consoleEx) when (consoleEx is IOException or ObjectDisposedException)
                                 {
@@ -124,6 +144,35 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                             }
 
                             continue;
+                        }
+
+                        if (currentFileBytes + entryBytes > MaxDailyFileSizeBytes)
+                        {
+                            if (currentSegment + 1 < MaxDailySegments)
+                            {
+                                await writer.DisposeAsync();
+                                currentSegment++;
+                                var nextStream = OpenSegmentStream(_logDirectory, entry.Date, _replicaId, currentSegment);
+                                currentFileBytes = nextStream.Length;
+                                writer = new StreamWriter(nextStream, Encoding.UTF8);
+                            }
+                            else
+                            {
+                                if (!sizeLimitWarned)
+                                {
+                                    sizeLimitWarned = true;
+                                    try
+                                    {
+                                        await Console.Error.WriteLineAsync($"[WRN] Daily log file size limit ({MaxDailyFileSizeBytes} bytes) reached in '{_logDirectory}'.");
+                                    }
+                                    catch (Exception consoleEx) when (consoleEx is IOException or ObjectDisposedException)
+                                    {
+                                        // stderr not available
+                                    }
+                                }
+
+                                continue;
+                            }
                         }
 
                         await writer.WriteLineAsync(entry.Line);
@@ -172,7 +221,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
     {
         try
         {
-            var cutoffUtc = DateTime.UtcNow.AddDays(-LogRetentionDays);
+            var cutoffUtc = _timeProvider.GetUtcNow().AddDays(-LogRetentionDays);
             foreach (string filePath in Directory.EnumerateFiles(_logDirectory, "*.log"))
             {
                 try
@@ -192,6 +241,15 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         }
     }
 
+    private static int ResolveInitialSegment(string logDirectory, DateOnly date, string replicaId)
+    {
+        int segment = 0;
+        while (segment + 1 < MaxDailySegments && File.Exists(GetLogFilePath(logDirectory, date, replicaId, segment + 1)))
+            segment++;
+
+        return segment;
+    }
+
     private async static ValueTask<StreamWriter?> SafeDisposeAsync(StreamWriter? writer)
     {
         if (writer is null)
@@ -208,6 +266,13 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
 
         return null;
     }
+
+    private static string GetLogFilePath(string logDirectory, DateOnly date, string replicaId, int segment) =>
+        segment == 0
+            ? Path.Combine(logDirectory, $"app-{date:yyyy-MM-dd}-{replicaId}.log")
+            : Path.Combine(logDirectory, $"app-{date:yyyy-MM-dd}-{replicaId}.{segment}.log");
+
+    private static FileStream OpenSegmentStream(string logDirectory, DateOnly date, string replicaId, int segment) => new(GetLogFilePath(logDirectory, date, replicaId, segment), FileMode.Append, FileAccess.Write, FileShare.Read, 4096, true);
 
     private static string ResolveReplicaId()
     {

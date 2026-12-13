@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -28,6 +29,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using StackExchange.Redis;
 using IPNetwork=System.Net.IPNetwork;
 
 namespace Backend.Middleware;
@@ -44,24 +46,31 @@ public static class ServiceCollectionExtensions {
 
             services.Configure<RouteOptions>(options => options.ConstraintMap.Add("uint", typeof(UintRouteConstraint)));
 
-            // Trust Docker bridge subnets by default so Caddy's dynamic container IP is accepted
-            // for X-Forwarded-For / X-Forwarded-Proto, while excluding 10.0.0.0/8 unless explicitly configured.
-            // Can be narrowed down to the exact Docker network CIDR via ForwardedHeaders:KnownNetworks.
-            string[] configuredNetworks = configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? ["172.16.0.0/12", "192.168.0.0/16"];
-
             services.Configure<ForwardedHeadersOptions>(options => {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
                 options.ForwardLimit = 1;
-                options.KnownProxies.Clear();
                 options.KnownIPNetworks.Clear();
+                options.KnownProxies.Clear();
 
-                foreach (string cidr in configuredNetworks)
+                options.KnownProxies.Add(IPAddress.Loopback);
+                options.KnownProxies.Add(IPAddress.IPv6Loopback);
+
+                string[] proxyIps = configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [];
+                foreach (string ip in proxyIps)
+                    if (IPAddress.TryParse(ip, out var parsedIp))
+                        options.KnownProxies.Add(parsedIp);
+
+                string[] proxyCidrs = configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [];
+                foreach (string cidr in proxyCidrs)
                     if (IPNetwork.TryParse(cidr, out var network))
                         options.KnownIPNetworks.Add(network);
 
-                foreach (string proxyIp in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
-                    if (IPAddress.TryParse(proxyIp, out var ip))
-                        options.KnownProxies.Add(ip);
+                if (proxyIps.Length != 0 || proxyCidrs.Length != 0)
+                    return;
+
+                options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+                options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+                options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
             });
 
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -98,10 +107,9 @@ public static class ServiceCollectionExtensions {
                 .PersistKeysToFileSystem(new DirectoryInfo(dpKeyDirectory))
                 .ProtectKeysWithCertificate(certificate);
 
-            const long multipartOverheadBytes = 1024L * 1024L;
+            services.Configure<KestrelServerOptions>(options => { options.Limits.MaxRequestBodySize = 2 * 1024 * 1024; });
 
-            services.AddOptions<KestrelServerOptions>()
-                .Configure<IOptions<FileStorageOptions>>((kestrel, fileOptions) => kestrel.Limits.MaxRequestBodySize = fileOptions.Value.MaxFileSizeBytes + multipartOverheadBytes);
+            const long multipartOverheadBytes = 1024L * 1024L;
             services.AddOptions<FormOptions>()
                 .Configure<IOptions<FileStorageOptions>>((form, fileOptions) => form.MultipartBodyLengthLimit = fileOptions.Value.MaxFileSizeBytes + multipartOverheadBytes);
 
@@ -115,6 +123,7 @@ public static class ServiceCollectionExtensions {
 
             var serverVersion = new MariaDbServerVersion(new Version(12, 3, 0));
             services.AddDbContextFactory<AppDbContext>(options => options.UseMySql(connectionString, serverVersion));
+            services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnectionString));
             services.AddStackExchangeRedisCache(options => {
                 options.Configuration = redisConnectionString;
                 options.InstanceName = "Elearning_";
@@ -197,31 +206,45 @@ public static class ServiceCollectionExtensions {
                     throw new TooManyRequestsException(Resources.TooManyRequestsMessage, retryAfter);
                 };
 
-                options.AddPolicy("PublicGetPolicy",
-                    context => {
-                        string? identity = context.User.FindFirstValue("sub") ?? context.Connection.RemoteIpAddress?.ToString();
-                        if (string.IsNullOrEmpty(identity))
-                            return RateLimitPartition.GetNoLimiter("unknown");
+                options.AddPolicy("PublicGetPolicy", httpContext => {
+                    var redis = httpContext.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+                    bool isRead = HttpMethods.IsGet(httpContext.Request.Method) || HttpMethods.IsHead(httpContext.Request.Method);
+                    string? identity = httpContext.User.FindFirstValue("sub") ?? NormalizeClientIp(httpContext.Connection.RemoteIpAddress);
 
-                        bool isRead = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
-                        return RateLimitPartition.GetFixedWindowLimiter($"{(isRead ? "read" : "write")}:{identity}",
-                            _ => new FixedWindowRateLimiterOptions {
-                                PermitLimit = isRead ? 100 : 30,
-                                Window = TimeSpan.FromMinutes(1)
-                            });
-                    });
+                    string partitionKey = string.IsNullOrEmpty(identity)
+                        ? $"{(isRead ? "read" : "write")}:unknown"
+                        : $"{(isRead ? "read" : "write")}:{identity}";
 
-                options.AddPolicy("AuthPolicy",
-                    context => {
-                        string ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                    int limit = string.IsNullOrEmpty(identity)
+                        ? isRead ? 20 : 5
+                        : isRead
+                            ? 100
+                            : 30;
 
-                        return RateLimitPartition.GetFixedWindowLimiter(ip,
-                            _ => new FixedWindowRateLimiterOptions {
-                                PermitLimit = 10,
-                                Window = TimeSpan.FromMinutes(1),
-                                QueueLimit = 0
-                            });
-                    });
+                    return RateLimitPartition.Get(partitionKey, key => new RedisFixedWindowRateLimiter(redis, key, limit, TimeSpan.FromMinutes(1)));
+                });
+
+                options.AddPolicy("AuthPolicy", context => {
+                    var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+                    string ip = NormalizeClientIp(context.Connection.RemoteIpAddress) ?? "unknown";
+                    string trimmedPath = context.Request.Path.Value?.TrimEnd('/') ?? string.Empty;
+                    string route = string.IsNullOrEmpty(trimmedPath) ? "auth" : trimmedPath.ToLowerInvariant();
+
+                    return RateLimitPartition.Get(
+                        $"auth:{route}:{ip}",
+                        key => new RedisFixedWindowRateLimiter(redis, key, 10, TimeSpan.FromMinutes(1)));
+                });
+
+                options.AddPolicy("EnrollmentKeyPolicy", context => {
+                    var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+                    string identity = context.User.FindFirstValue("sub")
+                                      ?? NormalizeClientIp(context.Connection.RemoteIpAddress)
+                                      ?? "unknown";
+
+                    return RateLimitPartition.Get(
+                        $"enroll:{identity}",
+                        key => new RedisFixedWindowRateLimiter(redis, key, 5, TimeSpan.FromMinutes(1)));
+                });
             });
 
             return services;
@@ -292,8 +315,8 @@ public static class ServiceCollectionExtensions {
             services.AddScoped<IAdminService, AdminService>();
             services.AddScoped<IAdminSessionService, AdminSessionService>();
             services.AddScoped<IRefreshTokenService, RefreshTokenService>();
-            services.AddScoped<ILoginThrottleService, LoginThrottleService>();
 
+            services.AddSingleton<ILoginThrottleService, LoginThrottleService>();
             services.AddSingleton<IHasher, Argon2Hasher>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
             services.AddSingleton<IAttemptConcurrencyGate, AttemptConcurrencyGate>();
@@ -336,7 +359,7 @@ public static class ServiceCollectionExtensions {
     }
 
     extension(IServiceProvider services) {
-        public async Task InitializeDevelopmentDatabaseAsync(CancellationToken ct)
+        public async Task InitializeDevelopmentDatabaseAsync(IHostEnvironment environment, CancellationToken ct)
         {
             await using var scope = services.CreateAsyncScope();
             var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
@@ -345,7 +368,7 @@ public static class ServiceCollectionExtensions {
             await using var context = await factory.CreateDbContextAsync(ct);
             await context.Database.MigrateAsync(ct);
 
-            await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, hasher, ct);
+            await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, hasher, environment, ct);
         }
     }
 
@@ -378,12 +401,12 @@ public static class ServiceCollectionExtensions {
 
     private static string ResolveAndEnsureDataProtectionKeyDirectory(IConfiguration configuration)
     {
-        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"] ?? configuration["DATA_PROTECTION_KEY_DIRECTORY"];
+        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"];
         if (string.IsNullOrWhiteSpace(dpKeyDirectory))
             throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
 
         dpKeyDirectory = ResolveDataProtectionPath(dpKeyDirectory);
-        Directory.CreateDirectory(dpKeyDirectory);
+        EnsurePrivateDirectory(dpKeyDirectory);
         return dpKeyDirectory;
     }
 
@@ -414,5 +437,35 @@ public static class ServiceCollectionExtensions {
 
                 Thread.Sleep(100);
             }
+    }
+
+    private static string? NormalizeClientIp(IPAddress? remoteIp)
+    {
+        if (remoteIp is null)
+            return null;
+
+        if (remoteIp.IsIPv4MappedToIPv6)
+            return remoteIp.MapToIPv4().ToString();
+
+        if (remoteIp.AddressFamily != AddressFamily.InterNetworkV6)
+            return remoteIp.ToString();
+
+        Span<byte> bytes = stackalloc byte[16];
+        if (!remoteIp.TryWriteBytes(bytes, out _))
+            return remoteIp.ToString();
+
+        bytes[8..].Clear();
+        return $"{new IPAddress(bytes)}/64";
+    }
+
+    private static void EnsurePrivateDirectory(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path);
+            return;
+        }
+
+        Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 }

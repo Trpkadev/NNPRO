@@ -38,7 +38,13 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
             .Where(lesson => lesson.Id == id)
             .SelectMany(lesson => lesson.Attachments.Where(file => file.DeletedAtUtc == null))
             .OrderBy(file => file.Id)
-            .Select(file => new AttachmentResponseDto(file.Id, file.FileName, file.ContentType, file.SizeBytes, id))
+            .Select(file => new AttachmentResponseDto {
+                Id = file.Id,
+                FileName = file.FileName,
+                ContentType = file.ContentType,
+                SizeBytes = file.SizeBytes,
+                LessonId = id
+            })
             .ToArrayAsync(ct);
 
         var progress = await db.StudentLessonProgresses.AsNoTracking()
@@ -55,7 +61,11 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
             .ThenByDescending(lesson => lesson.SectionId)
             .ThenByDescending(lesson => lesson.Order)
             .ThenByDescending(lesson => lesson.Id)
-            .Select(lesson => new LessonNeighborDto(lesson.Id, lesson.Title, lesson.SectionId))
+            .Select(lesson => new LessonNeighborDto {
+                Id = lesson.Id,
+                Title = lesson.Title,
+                SectionId = lesson.SectionId
+            })
             .FirstOrDefaultAsync(ct);
 
         var nextLesson = await db.Lessons.AsNoTracking()
@@ -67,45 +77,49 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
             .ThenBy(lesson => lesson.SectionId)
             .ThenBy(lesson => lesson.Order)
             .ThenBy(lesson => lesson.Id)
-            .Select(lesson => new LessonNeighborDto(lesson.Id, lesson.Title, lesson.SectionId))
+            .Select(lesson => new LessonNeighborDto {
+                Id = lesson.Id,
+                Title = lesson.Title,
+                SectionId = lesson.SectionId
+            })
             .FirstOrDefaultAsync(ct);
 
-        return new LessonResponseDto(
-            data.Id,
-            data.Title,
-            data.Content,
-            data.VideoId,
-            data.Order,
-            data.SectionId,
-            data.SectionTitle,
-            data.CourseId,
-            data.CourseTitle,
-            progress?.IsCompleted ?? false,
-            progress?.CompletedAtUtc,
-            attachments,
-            previousLesson,
-            nextLesson);
+        return new LessonResponseDto {
+            Id = data.Id,
+            Title = data.Title,
+            Content = data.Content,
+            VideoId = data.VideoId,
+            Order = data.Order,
+            SectionId = data.SectionId,
+            SectionTitle = data.SectionTitle,
+            CourseId = data.CourseId,
+            CourseTitle = data.CourseTitle,
+            IsCompleted = progress?.IsCompleted ?? false,
+            CompletedAtUtc = progress?.CompletedAtUtc,
+            Attachments = attachments,
+            PreviousLesson = previousLesson,
+            NextLesson = nextLesson
+        };
     }
 
     public async Task<(AttachmentResponseDto[] Attachments, Metadata Metadata)> GetAttachmentsAsync(uint lessonId, RequestQuery request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanAccessLessonAsync(lessonId, ct);
 
-        var (rawAttachments, metadata) = await db.Lessons.AsNoTracking()
+        var (attachments, metadata) = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.Id == lessonId)
             .SelectMany(lesson => lesson.Attachments.Where(file => file.DeletedAtUtc == null))
-            .Select(file => new {
-                file.Id,
-                file.FileName,
-                file.ContentType,
-                file.SizeBytes,
+            .Select(file => new AttachmentResponseDto {
+                Id = file.Id,
+                FileName = file.FileName,
+                ContentType = file.ContentType,
+                SizeBytes = file.SizeBytes,
                 LessonId = lessonId
             })
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        AttachmentResponseDto[] attachments = [.. rawAttachments.Select(attachment => new AttachmentResponseDto(attachment.Id, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.LessonId))];
         return (attachments, new Metadata(metadata, request));
     }
 

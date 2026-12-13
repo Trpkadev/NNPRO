@@ -1,45 +1,39 @@
+using Backend.Extensions;
 using Backend.Models.Entities;
 
 namespace Backend.Models.DTOs.Response;
 
-public sealed record AnswerOptionResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    uint QuestionId);
+public sealed record AnswerOptionResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string Text { get; init; }
+    [Filterable] [Sortable] public required uint? ImageId { get; init; }
+    [Filterable] [Sortable] public required uint QuestionId { get; init; }
+}
 
-public sealed record AnswerOptionEditorResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    bool IsCorrect,
-    uint QuestionId);
+public sealed record AnswerOptionEditorResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] [Sortable] public required string Text { get; init; }
+    [Filterable] [Sortable] public required uint? ImageId { get; init; }
+    [Filterable] [Sortable] public required bool IsCorrect { get; init; }
+    [Filterable] [Sortable] public required uint QuestionId { get; init; }
+}
 
-// Základní DTO (zachováno pro zpětnou kompatibilitu)
-public sealed record QuestionResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    QuestionType Type,
-    ushort Points,
-    uint QuizId);
+public sealed record QuestionWithOptionsResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] public required string Text { get; init; }
+    [Filterable] [Sortable] public required uint? ImageId { get; init; }
+    [Filterable] [Sortable] public required QuestionType Type { get; init; }
+    [Filterable] [Sortable] public required ushort Points { get; init; }
+    [Filterable] [Sortable] public required uint QuizId { get; init; }
+    public required AnswerOptionResponseDto[] Options { get; init; }
+}
 
-// Studentský pohled včetně možností bez IsCorrect: GET /api/questions/{questionId} a v kvízu
-public sealed record QuestionWithOptionsResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    QuestionType Type,
-    ushort Points,
-    uint QuizId,
-    AnswerOptionResponseDto[] Options);
-
-// Lektorský pohled včetně IsCorrect: editor kvízu a POST /api/questions
-public sealed record QuestionEditorResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    QuestionType Type,
-    ushort Points,
-    uint QuizId,
-    AnswerOptionEditorResponseDto[] Options);
+public sealed record QuestionEditorResponseDto {
+    [Filterable] [Sortable] public required uint Id { get; init; }
+    [Filterable] public required string Text { get; init; }
+    [Filterable] [Sortable] public required uint? ImageId { get; init; }
+    [Filterable] [Sortable] public required QuestionType Type { get; init; }
+    [Filterable] [Sortable] public required ushort Points { get; init; }
+    [Filterable] [Sortable] public required uint QuizId { get; init; }
+    public required AnswerOptionEditorResponseDto[] Options { get; init; }
+}

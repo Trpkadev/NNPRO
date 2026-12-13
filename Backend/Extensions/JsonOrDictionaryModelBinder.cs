@@ -32,9 +32,6 @@ public class JsonOrDictionaryModelBinder : IModelBinder {
 
                     foreach ((string key, string? value) in jsonDict)
                         resultDict[key] = value!;
-
-                    bindingContext.Result = ModelBindingResult.Success(resultDict);
-                    return Task.CompletedTask;
                 }
                 catch (JsonException)
                 {
@@ -42,39 +39,34 @@ public class JsonOrDictionaryModelBinder : IModelBinder {
                     bindingContext.Result = ModelBindingResult.Failed();
                     return Task.CompletedTask;
                 }
-
-            // Key=Value (e.g. title=C#,description=intro)
-            string[] pairs = SplitUnescapedCommas(rawValue);
-            foreach (string pair in pairs)
-            {
-                string[] parts = pair.Split('=', 2);
-                if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
+            else
+                // Key=Value (e.g. title=C#,description=intro)
+                foreach (string pair in SplitUnescapedCommas(rawValue))
                 {
-                    bindingContext.ModelState.TryAddModelError(prefix, Resources.FiltersMustBeJsonObjectOrKeyValuePairs);
-                    bindingContext.Result = ModelBindingResult.Failed();
-                    return Task.CompletedTask;
-                }
+                    string[] parts = pair.Split('=', 2);
+                    if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
+                    {
+                        bindingContext.ModelState.TryAddModelError(prefix, Resources.FiltersMustBeJsonObjectOrKeyValuePairs);
+                        bindingContext.Result = ModelBindingResult.Failed();
+                        return Task.CompletedTask;
+                    }
 
-                resultDict[parts[0].Trim()] = parts[1].Replace(@"\,", ",", StringComparison.Ordinal).Trim();
-            }
+                    resultDict[parts[0].Trim()] = parts[1].Replace(@"\,", ",", StringComparison.Ordinal).Trim();
+                }
         }
 
         if (resultDict.Count > MaxFilterCount)
         {
             bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, string.Format(CultureInfo.InvariantCulture, Resources.TooManyFiltersError, MaxFilterCount));
+            bindingContext.Result = ModelBindingResult.Failed();
             return Task.CompletedTask;
         }
 
         foreach ((string key, string? value) in resultDict)
             if (key.Length > MaxFilterKeyLength || (value?.Length ?? 0) > MaxFilterValueLength)
             {
-                bindingContext.ModelState.TryAddModelError(
-                    bindingContext.ModelName,
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        Resources.FilterLengthExceededError,
-                        MaxFilterKeyLength,
-                        MaxFilterValueLength));
+                bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, string.Format(CultureInfo.InvariantCulture, Resources.FilterLengthExceededError, MaxFilterKeyLength, MaxFilterValueLength));
+                bindingContext.Result = ModelBindingResult.Failed();
                 return Task.CompletedTask;
             }
 

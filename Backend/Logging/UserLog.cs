@@ -15,7 +15,7 @@ internal static partial class UserLog {
 
     [LoggerMessage(
         EventId = 3004,
-        Level = LogLevel.Information,
+        Level = LogLevel.Warning,
         Message = "User {ActorUserId} deleted account {TargetUserId}")]
     public static partial void UserDeleted(this ILogger logger, uint actorUserId, uint targetUserId);
 }

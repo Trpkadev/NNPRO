@@ -1,3 +1,4 @@
+using Backend.Extensions;
 using Backend.Middleware;
 using DotNetEnv;
 using Scalar.AspNetCore;
@@ -31,22 +32,7 @@ if (!app.Environment.IsDevelopment())
 // Security headers (defense-in-depth). Enforces nosniff and sandboxed CSP on file endpoints
 // so uploaded files (e.g., polyglot text/PDF) cannot execute scripts in the SPA's same-origin context.
 app.Use(async (context, next) => {
-    bool isDevDocs = app.Environment.IsDevelopment()
-                     && (context.Request.Path.StartsWithSegments("/scalar")
-                         || context.Request.Path.StartsWithSegments("/openapi"));
-
-    if (!isDevDocs)
-    {
-        var headers = context.Response.Headers;
-        headers.XContentTypeOptions = "nosniff";
-        headers.XFrameOptions = "DENY";
-        headers["Referrer-Policy"] = "no-referrer";
-
-        headers.ContentSecurityPolicy = context.Request.Path.StartsWithSegments("/api/files")
-            ? "default-src 'none'; sandbox"
-            : "default-src 'none'; frame-ancestors 'none'";
-    }
-
+    SecurityHeaders.Apply(context, app.Environment.IsDevelopment());
     await next();
 });
 
@@ -66,13 +52,15 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
+#if DEBUG
 if (app.Environment.IsDevelopment())
 {
-    await app.Services.InitializeDevelopmentDatabaseAsync(app.Lifetime.ApplicationStopping);
+    await app.Services.InitializeDevelopmentDatabaseAsync(app.Environment, app.Lifetime.ApplicationStopping);
     app.MapOpenApi();
     app.MapScalarApiReference();
     app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
 }
+#endif
 
 app.MapControllers();
 app.MapHealthChecks("/health").DisableRateLimiting();

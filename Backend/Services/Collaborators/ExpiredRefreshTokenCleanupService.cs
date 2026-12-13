@@ -9,7 +9,7 @@ public sealed class ExpiredRefreshTokenCleanupService(IServiceScopeFactory scope
 
     protected async override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(CleanupInterval);
+        using var timer = new PeriodicTimer(CleanupInterval, timeProvider);
 
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
             try

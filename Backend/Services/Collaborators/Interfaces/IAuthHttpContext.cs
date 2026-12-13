@@ -9,7 +9,7 @@ public interface IAuthHttpContext {
     bool HasRefreshTokenCookie { get; }
     string? RefreshToken { get; }
 
-    bool IsAllowedOrigin(bool requireOrigin = false);
+    bool ValidateBrowserOrigin(bool requireOrigin = false);
 
     void SetRefreshTokenCookie(string refreshToken);
 

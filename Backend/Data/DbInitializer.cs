@@ -5,8 +5,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Backend.Data;
 
 public static class DbInitializer {
-    public async static Task SeedDevelopmentDataIfEmptyAsync(IDbContextFactory<AppDbContext> dbContextFactory, IHasher hasher, CancellationToken ct)
+    public async static Task SeedDevelopmentDataIfEmptyAsync(IDbContextFactory<AppDbContext> dbContextFactory, IHasher hasher, IHostEnvironment environment, CancellationToken ct)
     {
+        if (!environment.IsDevelopment())
+            throw new InvalidOperationException("Development seed data cannot be executed outside the Development environment.");
+
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
 
         await ExecuteWithLockAsync(dbContext, "nnpro_seed_development_data", async () => {
