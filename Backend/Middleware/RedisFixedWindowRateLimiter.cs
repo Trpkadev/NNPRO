@@ -19,6 +19,7 @@ public sealed class RedisFixedWindowRateLimiter(IConnectionMultiplexer redis, st
     private readonly RedisKey _redisKey = $"Elearning_rl:{partitionKey}";
     private readonly long _windowMs = (long)window.TotalMilliseconds;
     private long _lastActivityTimestamp = Stopwatch.GetTimestamp();
+    private FixedWindowRateLimiter? _fallbackLimiter;
 
     public override TimeSpan? IdleDuration => Stopwatch.GetElapsedTime(_lastActivityTimestamp);
 
@@ -39,12 +40,28 @@ public sealed class RedisFixedWindowRateLimiter(IConnectionMultiplexer redis, st
             long current = rawResult is { Length: >= 1 } ? (long)rawResult[0] : 1;
             long ttlMs = rawResult is { Length: >= 2 } ? (long)rawResult[1] : _windowMs;
 
-            return current <= permitLimit ? new RedisLease(true, null) : new RedisLease(false, TimeSpan.FromMilliseconds(Math.Max(ttlMs, 1000)));
+            return current <= permitLimit
+                ? new RedisLease(true, null)
+                : new RedisLease(false, TimeSpan.FromMilliseconds(Math.Max(ttlMs, 1000)));
         }
         catch (RedisException)
         {
-            return new RedisLease(true, null);
+            var fallback = LazyInitializer.EnsureInitialized(ref _fallbackLimiter, () => new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions {
+                PermitLimit = permitLimit,
+                Window = window,
+                QueueLimit = 0
+            }));
+
+            return await fallback.AcquireAsync(permitCount, cancellationToken);
         }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            _fallbackLimiter?.Dispose();
+
+        base.Dispose(disposing);
     }
 
     private sealed class RedisLease(bool isAcquired, TimeSpan? retryAfter) : RateLimitLease {
