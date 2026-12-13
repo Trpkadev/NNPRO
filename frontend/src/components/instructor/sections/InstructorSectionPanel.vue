@@ -15,9 +15,7 @@ const toast = useToast()
 const deleteLessonMutation = useDeleteLessonMutation()
 const deleteQuizMutation = useDeleteQuizMutation()
 
-const lessons = computed(() =>
-  [...(props.section.lessons ?? [])].sort((a, b) => a.order - b.order),
-)
+const lessons = computed(() => [...(props.section.lessons ?? [])].sort((a, b) => a.order - b.order))
 const quizzes = computed(() => props.section.quizzes ?? [])
 
 // Stavy modálních dialogů
@@ -159,135 +157,36 @@ function confirmDeleteQuiz(quiz: QuizSummaryResponseDto) {
     </div>
 
     <!-- Lekce sekce (souhrny ze SectionDetailResponseDto) -->
-    <div class="space-y-2">
-      <p class="text-xs font-semibold uppercase tracking-wider text-surface-400">
-        {{ t('lessons.lessons') }}
-      </p>
-
-      <p v-if="lessons.length === 0" class="text-xs text-surface-500 italic">
-        {{ t('lessons.noLessons') }}
-      </p>
-
-      <div v-else class="space-y-2">
-        <div
-          v-for="lesson in lessons"
-          :key="lesson.id"
-          class="px-3.5 py-2.5 rounded-xl border border-surface-200 dark:border-surface-800 flex flex-wrap items-center justify-between gap-2"
-        >
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="text-xs font-bold text-surface-400">#{{ lesson.order }}</span>
-            <span class="text-sm font-medium truncate">{{ lesson.title }}</span>
-            <Tag v-if="lesson.hasVideo" value="Video" severity="info" class="text-xs" />
-          </div>
-
-          <div class="flex items-center gap-1.5">
-            <Button
-              :label="t('instructor.manageAttachments')"
-              icon="oi oi-paperclip"
-              size="small"
-              severity="secondary"
-              outlined
-              @click="
-                () => {
-                  attachmentsTargetLesson = lesson
-                  attachmentsDialogVisible = true
-                }
-              "
-            />
-            <Button
-              icon="oi oi-pencil"
-              severity="secondary"
-              text
-              rounded
-              size="small"
-              :aria-label="t('instructor.editLesson')"
-              @click="openEditLesson(lesson)"
-            />
-            <Button
-              icon="oi oi-trash"
-              severity="danger"
-              text
-              rounded
-              size="small"
-              :aria-label="t('common.delete')"
-              @click="confirmDeleteLesson(lesson)"
-            />
-          </div>
-        </div>
-      </div>
-    </div>
+    <InstructorSectionLessonsList
+      :lessons="lessons"
+      @manage-attachments="
+        (lesson) => {
+          attachmentsTargetLesson = lesson
+          attachmentsDialogVisible = true
+        }
+      "
+      @edit="openEditLesson"
+      @delete="confirmDeleteLesson"
+    />
 
     <!-- Kvízy sekce -->
-    <div class="space-y-2 pt-2">
-      <p class="text-xs font-semibold uppercase tracking-wider text-surface-400">
-        {{ t('quizzes.quizzes') }}
-      </p>
-
-      <p v-if="quizzes.length === 0" class="text-xs text-surface-500 italic">
-        {{ t('quizzes.noQuizzes') }}
-      </p>
-
-      <div v-else class="space-y-2">
-        <div
-          v-for="quiz in quizzes"
-          :key="quiz.id"
-          class="px-3.5 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5 flex flex-wrap items-center justify-between gap-2"
-        >
-          <div class="flex items-center gap-2.5">
-            <i class="oi oi-question-circle text-amber-500" />
-            <span class="text-sm font-semibold">{{ quiz.title }}</span>
-            <Tag :value="`${quiz.passingThresholdPercent} %`" severity="warn" class="text-xs" />
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            <Button
-              :label="t('instructor.manageQuestions')"
-              icon="oi oi-list"
-              size="small"
-              severity="secondary"
-              outlined
-              @click="
-                () => {
-                  questionsTargetQuiz = quiz
-                  questionsDialogVisible = true
-                }
-              "
-            />
-            <Button
-              :label="t('instructor.viewAllAttempts')"
-              icon="oi oi-chart-bar"
-              size="small"
-              severity="secondary"
-              outlined
-              @click="
-                () => {
-                  attemptsTargetQuiz = quiz
-                  attemptsDialogVisible = true
-                }
-              "
-            />
-            <Button
-              icon="oi oi-pencil"
-              severity="secondary"
-              text
-              rounded
-              size="small"
-              :aria-label="t('instructor.editQuiz')"
-              @click="openEditQuiz(quiz)"
-            />
-            <Button
-              icon="oi oi-trash"
-              severity="danger"
-              text
-              rounded
-              size="small"
-              :aria-label="t('common.delete')"
-              @click="confirmDeleteQuiz(quiz)"
-            />
-          </div>
-        </div>
-      </div>
-    </div>
+    <InstructorSectionQuizzesList
+      :quizzes="quizzes"
+      @manage-questions="
+        (quiz) => {
+          questionsTargetQuiz = quiz
+          questionsDialogVisible = true
+        }
+      "
+      @view-attempts="
+        (quiz) => {
+          attemptsTargetQuiz = quiz
+          attemptsDialogVisible = true
+        }
+      "
+      @edit="openEditQuiz"
+      @delete="confirmDeleteQuiz"
+    />
 
     <!-- Modální dialogy -->
     <LessonFormDialog

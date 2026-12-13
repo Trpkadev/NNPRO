@@ -10,11 +10,7 @@ const { t } = useI18n()
 const lessonId = computed(() => props.lesson?.id ?? 0)
 const isEnabled = computed(() => visible.value && lessonId.value > 0)
 
-const {
-  data: lessonDetail,
-  isLoading,
-  refetch,
-} = useLessonDetailQuery(lessonId, isEnabled)
+const { data: lessonDetail, isLoading, refetch } = useLessonDetailQuery(lessonId, isEnabled)
 
 const addMutation = useAddLessonAttachmentMutation()
 const deleteMutation = useDeleteLessonAttachmentMutation()

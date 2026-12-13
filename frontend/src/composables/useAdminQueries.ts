@@ -36,13 +36,8 @@ export function useUpdateUserMutation() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({
-      userId,
-      payload,
-    }: {
-      userId: number
-      payload: AdminUpdateUserRequestDto
-    }) => adminService.updateUser(userId, payload),
+    mutationFn: ({ userId, payload }: { userId: number; payload: AdminUpdateUserRequestDto }) =>
+      adminService.updateUser(userId, payload),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.userDetail(variables.userId) })
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.users() })

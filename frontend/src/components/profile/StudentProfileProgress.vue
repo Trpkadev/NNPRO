@@ -18,9 +18,7 @@ const {
 const coursesList = computed(() => coursesResponse.value?.data ?? [])
 const coursesPagination = computed(() => coursesResponse.value?.metadata?.pagination ?? null)
 
-const totalCourses = computed(
-  () => coursesPagination.value?.totalItems ?? coursesList.value.length,
-)
+const totalCourses = computed(() => coursesPagination.value?.totalItems ?? coursesList.value.length)
 
 const completedLessonsOnPage = computed(() =>
   coursesList.value.reduce((sum, course) => sum + (course.completedLessons ?? 0), 0),
@@ -136,9 +134,7 @@ const completedLessonsOnPage = computed(() =>
             <p class="text-xs text-surface-500">
               {{ course.completedLessons }}/{{ course.totalLessons }}
               {{ t('lessons.lessons').toLowerCase() }}
-              <template v-if="course.nextLessonTitle">
-                · {{ course.nextLessonTitle }}
-              </template>
+              <template v-if="course.nextLessonTitle"> · {{ course.nextLessonTitle }} </template>
             </p>
           </div>
 
