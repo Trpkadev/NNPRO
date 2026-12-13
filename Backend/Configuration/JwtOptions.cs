@@ -13,10 +13,10 @@ public sealed record JwtOptions : IValidatableObject {
     [Required]
     public required string Audience { get; init; }
 
-    [Range(1, int.MaxValue)]
+    [Range(1, 60)]
     public int AccessTokenExpirationMinutes { get; init; }
 
-    [Range(1, int.MaxValue)]
+    [Range(1, 30)]
     public int RefreshTokenExpirationDays { get; init; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

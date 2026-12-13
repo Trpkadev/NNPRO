@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.Collaborators;
 
-public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IOptions<JwtOptions> jwtOptions, IOptions<CorsSettings> corsOptions) : IAuthHttpContext {
+public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, TimeProvider timeProvider, IOptions<JwtOptions> jwtOptions, IOptions<CorsSettings> corsOptions) : IAuthHttpContext {
     private const string RefreshCookieName = "refreshToken";
     private const string RefreshCookiePath = "/api/auth";
 
@@ -92,7 +92,7 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
         Secure = true,
         SameSite = RefreshCookieSameSiteMode,
         Path = RefreshCookiePath,
-        MaxAge = TimeSpan.FromDays(jwtOptions.Value.RefreshTokenExpirationDays)
+        Expires = timeProvider.GetUtcNow().AddDays(jwtOptions.Value.RefreshTokenExpirationDays)
     });
 
     public void DeleteRefreshTokenCookie() => HttpContext.Response.Cookies.Delete(RefreshCookieName, new CookieOptions {

@@ -15,11 +15,18 @@ internal static class SecurityHeaders {
         headers.XFrameOptions = "DENY";
         headers["Referrer-Policy"] = "no-referrer";
 
+        if (!isDevelopment)
+            headers.StrictTransportSecurity = "max-age=31536000; includeSubDomains";
+
         headers.ContentSecurityPolicy = context.Request.Path.StartsWithSegments("/api/files")
             ? "default-src 'none'; sandbox"
             : "default-src 'none'; frame-ancestors 'none'";
 
-        if (context.Request.Path.StartsWithSegments("/api/auth"))
-            headers.CacheControl = "no-store";
+        if (!context.Request.Path.StartsWithSegments("/api/auth")
+            && !context.Request.Path.StartsWithSegments("/api/users"))
+            return;
+
+        headers.CacheControl = "no-store, no-cache";
+        headers.Pragma = "no-cache";
     }
 }

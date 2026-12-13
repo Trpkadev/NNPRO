@@ -52,6 +52,9 @@ public static class ServiceCollectionExtensions {
                 options.KnownIPNetworks.Clear();
                 options.KnownProxies.Clear();
 
+                options.KnownProxies.Add(IPAddress.Loopback);
+                options.KnownProxies.Add(IPAddress.IPv6Loopback);
+
                 string[] proxyIps = configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [];
                 foreach (string ip in proxyIps)
                     if (IPAddress.TryParse(ip, out var parsedIp))
@@ -61,6 +64,13 @@ public static class ServiceCollectionExtensions {
                 foreach (string cidr in proxyCidrs)
                     if (IPNetwork.TryParse(cidr, out var network))
                         options.KnownIPNetworks.Add(network);
+
+                if (proxyIps.Length != 0 || proxyCidrs.Length != 0)
+                    return;
+
+                options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+                options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+                options.KnownIPNetworks.Add(new IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
             });
 
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -217,11 +227,23 @@ public static class ServiceCollectionExtensions {
                 options.AddPolicy("AuthPolicy", context => {
                     var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
                     string ip = NormalizeClientIp(context.Connection.RemoteIpAddress) ?? "unknown";
-                    string route = context.Request.Path.Value?.ToLowerInvariant() ?? "auth";
+                    string trimmedPath = context.Request.Path.Value?.TrimEnd('/') ?? string.Empty;
+                    string route = string.IsNullOrEmpty(trimmedPath) ? "auth" : trimmedPath.ToLowerInvariant();
 
                     return RateLimitPartition.Get(
                         $"auth:{route}:{ip}",
                         key => new RedisFixedWindowRateLimiter(redis, key, 10, TimeSpan.FromMinutes(1)));
+                });
+
+                options.AddPolicy("EnrollmentKeyPolicy", context => {
+                    var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+                    string identity = context.User.FindFirstValue("sub")
+                                      ?? NormalizeClientIp(context.Connection.RemoteIpAddress)
+                                      ?? "unknown";
+
+                    return RateLimitPartition.Get(
+                        $"enroll:{identity}",
+                        key => new RedisFixedWindowRateLimiter(redis, key, 5, TimeSpan.FromMinutes(1)));
                 });
             });
 
@@ -337,7 +359,7 @@ public static class ServiceCollectionExtensions {
     }
 
     extension(IServiceProvider services) {
-        public async Task InitializeDevelopmentDatabaseAsync(CancellationToken ct)
+        public async Task InitializeDevelopmentDatabaseAsync(IHostEnvironment environment, CancellationToken ct)
         {
             await using var scope = services.CreateAsyncScope();
             var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
@@ -346,7 +368,7 @@ public static class ServiceCollectionExtensions {
             await using var context = await factory.CreateDbContextAsync(ct);
             await context.Database.MigrateAsync(ct);
 
-            await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, hasher, ct);
+            await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, hasher, environment, ct);
         }
     }
 
