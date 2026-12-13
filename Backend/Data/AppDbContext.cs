@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Backend.Exceptions;
 using Backend.Models.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Backend.Data;
 
@@ -20,6 +21,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
     public DbSet<QuizAttempt> QuizAttempts => Set<QuizAttempt>();
     public DbSet<AttempterAnswer> AttempterAnswers => Set<AttempterAnswer>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        base.ConfigureConventions(configurationBuilder);
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -34,6 +41,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
             entity.HasIndex(r => r.JwtId);
             entity.HasIndex(r => r.TokenFamilyId);
             entity.HasIndex(r => r.UserId);
+            entity.HasIndex(r => r.ExpiresAtUtc);
             entity.HasOne(r => r.User)
                 .WithMany(u => u.RefreshTokens)
                 .HasForeignKey(r => r.UserId)
@@ -57,7 +65,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
             .UsingEntity("CourseInstructors");
 
         modelBuilder.Entity<Section>(entity => {
-            entity.HasIndex(s => new { s.CourseId, s.Order });
+            entity.HasIndex(s => new { s.CourseId, s.Order })
+                .IsUnique();
             entity.HasOne(s => s.Course)
                 .WithMany(c => c.Sections)
                 .HasForeignKey(s => s.CourseId)
@@ -65,7 +74,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
         });
 
         modelBuilder.Entity<Lesson>(entity => {
-            entity.HasIndex(l => new { l.SectionId, l.Order });
+            entity.HasIndex(l => new { l.SectionId, l.Order })
+                .IsUnique();
             entity.HasOne(l => l.Section)
                 .WithMany(s => s.Lessons)
                 .HasForeignKey(l => l.SectionId)
@@ -80,7 +90,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
         });
 
         modelBuilder.Entity<Quiz>(entity => {
-            entity.Property(q => q.PassingThresholdPercent).HasPrecision(5, 2);
+            entity.Property(q => q.PassingThresholdPercent)
+                .HasPrecision(5, 2);
             entity.HasOne(q => q.Section)
                 .WithMany(s => s.Quizzes)
                 .HasForeignKey(q => q.SectionId)
@@ -110,7 +121,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
         });
 
         modelBuilder.Entity<Enrollment>(entity => {
-            entity.HasIndex(e => new { e.StudentId, e.CourseId }).IsUnique();
+            entity.HasIndex(e => new { e.StudentId, e.CourseId })
+                .IsUnique();
             entity.HasOne(e => e.Student)
                 .WithMany(u => u.Enrollments)
                 .HasForeignKey(e => e.StudentId)
@@ -122,7 +134,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
         });
 
         modelBuilder.Entity<StudentLessonProgress>(entity => {
-            entity.HasIndex(p => new { p.StudentId, p.LessonId }).IsUnique();
+            entity.HasIndex(p => new { p.StudentId, p.LessonId })
+                .IsUnique();
             entity.HasOne(p => p.Student)
                 .WithMany(u => u.LessonProgresses)
                 .HasForeignKey(p => p.StudentId)
@@ -134,8 +147,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
         });
 
         modelBuilder.Entity<QuizAttempt>(entity => {
-            entity.Property(qa => qa.ScorePercent).HasPrecision(5, 2);
+            entity.Property(qa => qa.ScorePercent)
+                .HasPrecision(5, 2);
             entity.HasIndex(attempt => new { attempt.SubmittedAtUtc, attempt.QuizId });
+            entity.HasIndex(attempt => new { attempt.SubmittedAtUtc, attempt.StartedAtUtc });
             entity.HasIndex(a => new {
                 a.AttempterId, a.QuizId
             });
@@ -150,13 +165,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
         });
 
         modelBuilder.Entity<AttempterAnswer>(entity => {
-            entity.HasIndex(a => new { a.QuizAttemptId, a.QuestionId }).IsUnique();
+            entity.HasIndex(a => new { a.QuizAttemptId, a.QuestionId })
+                .IsUnique();
             entity.HasOne(a => a.QuizAttempt)
                 .WithMany(qa => qa.AttempterAnswers)
                 .HasForeignKey(a => a.QuizAttemptId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            // Restrict avoids multiple cascade paths in SQL Server and MariaDB.
             entity.HasOne(a => a.Question)
                 .WithMany()
                 .HasForeignKey(a => a.QuestionId)
@@ -182,10 +197,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
     {
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         foreach (var entry in ChangeTracker.Entries<StoredFile>())
-        {
             if (entry.State == EntityState.Added && entry.Entity.CreatedAtUtc == default)
                 entry.Property(f => f.CreatedAtUtc).CurrentValue = nowUtc;
-        }
     }
 
     private void ValidateEntities()
@@ -206,10 +219,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider t
             ValidationContext context = new(entry.Entity);
             List<ValidationResult> results = [];
             if (!Validator.TryValidateObject(entry.Entity, context, results, true))
-                errors.AddRange(from result in results where !result.MemberNames.Any() || !result.MemberNames.All(pendingPrincipalFkNames.Contains) where !string.IsNullOrWhiteSpace(result.ErrorMessage) select result.ErrorMessage);
+                errors.AddRange(results
+                    .Where(r => (!r.MemberNames.Any() || !r.MemberNames.All(pendingPrincipalFkNames.Contains)) && !string.IsNullOrWhiteSpace(r.ErrorMessage))
+                    .Select(r => r.ErrorMessage!));
         }
 
         if (errors.Count > 0)
             throw ServiceException.BadRequest(string.Join(" ", errors));
     }
+
+    private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(v => v.Kind == DateTimeKind.Utc ? v : v.ToUniversalTime(), v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
 }

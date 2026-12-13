@@ -272,6 +272,9 @@
   <data name="ErrorLessonNotFound" xml:space="preserve">
     <value>Lesson was not found.</value>
   </data>
+  <data name="ErrorLessonOrderAlreadyExists" xml:space="preserve">
+    <value>A lesson with this order already exists in the section.</value>
+  </data>
   <data name="ErrorLessonVideoDeleted" xml:space="preserve">
     <value>Lesson video has been deleted.</value>
   </data>
@@ -367,6 +370,9 @@
 </data>
   <data name="ErrorSectionNotFound" xml:space="preserve">
     <value>Section was not found.</value>
+  </data>
+  <data name="ErrorSectionOrderAlreadyExists" xml:space="preserve">
+    <value>A section with this order already exists in the course.</value>
   </data>
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Session was not found.</value>

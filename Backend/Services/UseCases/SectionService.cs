@@ -9,6 +9,7 @@ using Backend.Models.Entities;
 using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace Backend.Services.UseCases;
 
@@ -106,13 +107,22 @@ public sealed class SectionService(AppDbContext db, ICurrentUser currentUser, IP
     public async Task<uint> CreateAsync(CreateSectionRequestDto request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageAsync(request.CourseId, ct);
+
         Section section = new() {
             Title = request.Title,
             Order = request.Order,
             CourseId = request.CourseId
         };
         db.Sections.Add(section);
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
+        {
+            throw ServiceException.BadRequest(Resources.ErrorSectionOrderAlreadyExists);
+        }
 
         logger.SectionCreated(currentUser.Id, section.Id, section.CourseId);
         return section.Id;
@@ -127,7 +137,15 @@ public sealed class SectionService(AppDbContext db, ICurrentUser currentUser, IP
 
         section.Title = request.Title;
         section.Order = request.Order;
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
+        {
+            throw ServiceException.BadRequest(Resources.ErrorSectionOrderAlreadyExists);
+        }
 
         logger.SectionUpdated(currentUser.Id, section.Id, section.CourseId);
     }

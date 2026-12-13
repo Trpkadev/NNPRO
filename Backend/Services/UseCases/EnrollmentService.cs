@@ -8,6 +8,7 @@ using Backend.Models.Entities;
 using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace Backend.Services.UseCases;
 
@@ -107,7 +108,7 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
             db.Enrollments.Add(enrollment);
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
         {
             db.ChangeTracker.Clear();
             throw ServiceException.Conflict(Resources.ErrorAlreadyEnrolled);
@@ -146,7 +147,7 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
             db.Enrollments.Add(enrollment);
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
         {
             db.ChangeTracker.Clear();
             throw ServiceException.Conflict(Resources.ErrorAlreadyEnrolledForce);

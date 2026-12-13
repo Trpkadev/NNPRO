@@ -7,6 +7,7 @@ using Backend.Models.Entities;
 using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace Backend.Services.UseCases;
 
@@ -45,7 +46,7 @@ public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider ti
             logger.UserRegistered(user.Id, clientIp);
             return response;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
         {
             await transaction.RollbackAsync(ct);
             db.ChangeTracker.Clear();

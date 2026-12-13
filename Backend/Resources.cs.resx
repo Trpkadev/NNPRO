@@ -272,6 +272,9 @@
   <data name="ErrorLessonNotFound" xml:space="preserve">
     <value>Lekce nebyla nalezena.</value>
   </data>
+  <data name="ErrorLessonOrderAlreadyExists" xml:space="preserve">
+    <value>Lekce s tímto pořadím již v sekci existuje.</value>
+  </data>
   <data name="ErrorLessonVideoDeleted" xml:space="preserve">
     <value>Video lekce bylo odstraněno.</value>
   </data>
@@ -367,6 +370,9 @@
 </data>
   <data name="ErrorSectionNotFound" xml:space="preserve">
     <value>Sekce nebyla nalezena.</value>
+  </data>
+  <data name="ErrorSectionOrderAlreadyExists" xml:space="preserve">
+    <value>Sekce s tímto pořadím již v kurzu existuje.</value>
   </data>
   <data name="ErrorSessionNotFound" xml:space="preserve">
     <value>Relace nebyla nalezena.</value>

@@ -279,8 +279,7 @@ ALTER TABLE `StudentAnswers`
 
 UPDATE `StudentAnswers`
 SET `SelectedOptionIds` = `SelectedOptionIdsJson`
-WHERE `SelectedOptionIdsJson` IS NOT NULL
-  AND `SelectedOptionIdsJson` <> '';
+WHERE `SelectedOptionIdsJson` <> '';
 
 ALTER TABLE `StudentAnswers`
     DROP COLUMN `SelectedOptionIdsJson`;
@@ -527,6 +526,24 @@ ALTER TABLE `StoredFiles`
 
 INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
 VALUES ('20261208190711_MakeStoredFileOwnerNullable', '10.0.15');
+
+COMMIT;
+
+START TRANSACTION;
+ALTER TABLE `Sections`
+    DROP INDEX `IX_Sections_CourseId_Order`,
+    ADD UNIQUE INDEX `IX_Sections_CourseId_Order` (`CourseId`, `Order`);
+
+ALTER TABLE `Lessons`
+    DROP INDEX `IX_Lessons_SectionId_Order`,
+    ADD UNIQUE INDEX `IX_Lessons_SectionId_Order` (`SectionId`, `Order`);
+
+CREATE INDEX `IX_RefreshTokens_ExpiresAtUtc` ON `RefreshTokens` (`ExpiresAtUtc`);
+
+CREATE INDEX `IX_QuizAttempts_SubmittedAtUtc_StartedAtUtc` ON `QuizAttempts` (`SubmittedAtUtc`, `StartedAtUtc`);
+
+INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
+VALUES ('20261213222247_IndexesAndUniqueConstraints', '10.0.16');
 
 COMMIT;
 

@@ -9,6 +9,7 @@ using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using MySqlConnector;
 
 namespace Backend.Services.UseCases;
 
@@ -143,7 +144,15 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
             SectionId = request.SectionId
         };
         db.Lessons.Add(lesson);
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
+        {
+            throw ServiceException.BadRequest(Resources.ErrorLessonOrderAlreadyExists);
+        }
 
         await transaction.CommitAsync(ct);
 
@@ -179,7 +188,15 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         data.Lesson.VideoId = request.VideoId;
         data.Lesson.Order = request.Order;
         data.Lesson.SectionId = request.SectionId;
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
+        {
+            throw ServiceException.BadRequest(Resources.ErrorLessonOrderAlreadyExists);
+        }
 
         await transaction.CommitAsync(ct);
 
@@ -207,6 +224,7 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
         if (!lessonInfo.IsEnrolled)
             throw ServiceException.Forbidden(Resources.ErrorCourseEnrollmentRequiredForProgress);
 
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var progress = await db.StudentLessonProgresses.FirstOrDefaultAsync(candidate => candidate.StudentId == currentUser.Id && candidate.LessonId == lessonId, ct);
         if (progress is null)
         {
@@ -214,16 +232,31 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
                 StudentId = currentUser.Id,
                 LessonId = lessonId,
                 IsCompleted = request.IsCompleted,
-                CompletedAtUtc = request.IsCompleted ? timeProvider.GetUtcNow().UtcDateTime : null
+                CompletedAtUtc = request.IsCompleted ? nowUtc : null
             });
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
+            {
+                db.ChangeTracker.Clear();
+                await db.StudentLessonProgresses
+                    .Where(candidate => candidate.StudentId == currentUser.Id && candidate.LessonId == lessonId && candidate.IsCompleted != request.IsCompleted)
+                    .ExecuteUpdateAsync(setters => setters
+                            .SetProperty(candidate => candidate.IsCompleted, request.IsCompleted)
+                            .SetProperty(candidate => candidate.CompletedAtUtc, request.IsCompleted ? nowUtc : null),
+                        ct);
+            }
         }
         else if (progress.IsCompleted != request.IsCompleted)
         {
             progress.IsCompleted = request.IsCompleted;
-            progress.CompletedAtUtc = request.IsCompleted ? timeProvider.GetUtcNow().UtcDateTime : null;
+            progress.CompletedAtUtc = request.IsCompleted ? nowUtc : null;
+            await db.SaveChangesAsync(ct);
         }
 
-        await db.SaveChangesAsync(ct);
         logger.LessonProgressUpdated(currentUser.Id, lessonId, request.IsCompleted);
     }
 

@@ -11,6 +11,7 @@ using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using MySqlConnector;
 
 namespace Backend.Services.UseCases;
 
@@ -310,7 +311,7 @@ public sealed class UserService(AppDbContext db, ICurrentUser currentUser, IPagi
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
         {
             db.ChangeTracker.Clear();
             logger.UserIdentityConflict(userId, currentUser.Id);
