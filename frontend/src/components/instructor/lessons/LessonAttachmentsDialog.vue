@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FileUpload, { type FileUploadSelectEvent } from 'openvue/fileupload'
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
@@ -16,8 +17,9 @@ const addMutation = useAddLessonAttachmentMutation()
 const deleteMutation = useDeleteLessonAttachmentMutation()
 
 const attachments = computed(() => lessonDetail.value?.attachments ?? [])
-
 const selectedFile = ref<File | null>(null)
+
+const fileUpload = useTemplateRef<{ clear: () => void }>('fileUpload')
 const isUploading = ref(false)
 const deletingAttachmentId = ref<number | null>(null)
 const downloadingId = ref<number | null>(null)
@@ -26,13 +28,13 @@ const errorMessage = ref<string | null>(null)
 watch(visible, (isOpen) => {
   if (isOpen) {
     selectedFile.value = null
+    fileUpload.value?.clear()
     errorMessage.value = null
   }
 })
 
-function handleFileSelected(event: Event) {
-  const input = event.target as HTMLInputElement
-  selectedFile.value = input.files?.[0] ?? null
+function handleFileSelected(event: FileUploadSelectEvent) {
+  selectedFile.value = event.files[0] ?? null
 }
 
 async function handleAdd() {
@@ -51,6 +53,7 @@ async function handleAdd() {
       fileId,
     })
     selectedFile.value = null
+    fileUpload.value?.clear()
     await refetch()
   } catch (err) {
     errorMessage.value = getApiErrorMessage(err)
@@ -159,14 +162,18 @@ async function handleDownload(attachment: AttachmentResponseDto) {
         @submit.prevent="handleAdd"
       >
         <div class="space-y-1">
-          <label for="att-file-input" class="block text-xs font-medium">
+          <span class="block text-xs font-medium">
             {{ t('instructor.attachmentFile') }}
-          </label>
-          <input
-            id="att-file-input"
-            type="file"
-            class="block w-full text-sm"
-            @change="handleFileSelected"
+          </span>
+          <FileUpload
+            ref="fileUpload"
+            mode="basic"
+            name="file"
+            customUpload
+            :auto="false"
+            :choose-label="t('instructor.attachmentFile')"
+            :disabled="isUploading || addMutation.isPending.value"
+            @select="handleFileSelected"
           />
           <p v-if="selectedFile" class="text-xs text-surface-500">
             {{ selectedFile.name }}

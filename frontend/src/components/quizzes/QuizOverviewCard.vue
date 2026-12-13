@@ -15,6 +15,19 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+function formatTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const remainingSeconds = seconds % 60
+
+  if (minutes > 0 && remainingSeconds > 0) {
+    return t('quizzes.timeLimitMinutesSeconds', { minutes, seconds: remainingSeconds })
+  }
+  if (minutes > 0) {
+    return t('quizzes.timeLimitMinutes', { minutes })
+  }
+  return t('quizzes.timeLimitSeconds', { seconds: remainingSeconds })
+}
 </script>
 
 <template>
@@ -45,11 +58,7 @@ const { t } = useI18n()
 
         <Tag
           :value="
-            quiz.timeLimitSeconds
-              ? t('quizzes.timeLimit', {
-                  seconds: quiz.timeLimitSeconds,
-                })
-              : t('quizzes.noTimeLimit')
+            quiz.timeLimitSeconds ? formatTime(quiz.timeLimitSeconds) : t('quizzes.noTimeLimit')
           "
           severity="info"
         />

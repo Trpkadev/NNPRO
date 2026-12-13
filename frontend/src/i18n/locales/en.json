@@ -155,6 +155,9 @@
   },
   "quizzes": {
     "quizzes": "Quizzes",
+    "timeLimitMinutes": "{minutes} min",
+    "timeLimitSeconds": "{seconds} s",
+    "timeLimitMinutesSeconds": "{minutes} min {seconds} s",
     "quizNotFound": "Quiz was not found.",
     "resumeUnavailable": "This attempt can no longer be resumed.",
     "viewAttempt": "View details",
@@ -163,7 +166,6 @@
     "passingThreshold": "Passing threshold: {percent}%",
     "maxAttempts": "Max attempts: {count}",
     "unlimitedAttempts": "Unlimited attempts",
-    "timeLimit": "Time limit: {seconds}s",
     "noTimeLimit": "No time limit",
     "startQuiz": "Start quiz attempt",
     "submitQuiz": "Submit & evaluate quiz",

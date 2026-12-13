@@ -155,6 +155,9 @@
   },
   "quizzes": {
     "quizzes": "Kvízy",
+    "timeLimitMinutes": "{minutes} min",
+    "timeLimitSeconds": "{seconds} s",
+    "timeLimitMinutesSeconds": "{minutes} min {seconds} s",
     "noQuizzes": "V této sekci zatím nejsou žádné kvízy.",
     "resumeUnavailable": "V tomto pokusu již nelze pokračovat.",
     "viewAttempt": "Zobrazit detail",
@@ -163,7 +166,6 @@
     "passingThreshold": "Hranice úspěšnosti: {percent} %",
     "maxAttempts": "Max. pokusů: {count}",
     "unlimitedAttempts": "Neomezený počet pokusů",
-    "timeLimit": "Časový limit: {seconds} s",
     "noTimeLimit": "Bez časového limitu",
     "startQuiz": "Spustit pokus o kvíz",
     "submitQuiz": "Odevzdat a vyhodnotit kvíz",

@@ -34,6 +34,7 @@ declare module 'vue' {
     Drawer: typeof import('openvue/drawer')['default']
     Editor: typeof import('openvue/editor')['default']
     EnrollDialog: typeof import('./components/courses/catalog/EnrollDialog.vue')['default']
+    FileUpload: typeof import('openvue/fileupload')['default']
     Checkbox: typeof import('openvue/checkbox')['default']
     InputNumber: typeof import('openvue/inputnumber')['default']
     InputText: typeof import('openvue/inputtext')['default']
