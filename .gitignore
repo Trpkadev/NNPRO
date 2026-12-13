@@ -24,3 +24,5 @@
 /Backend/Backend.sln.DotSettings.user
 /Backend.Tests/obj
 /Backend.Tests/bin
+/Backend.IntegrationTests/obj
+/Backend.IntegrationTests/bin

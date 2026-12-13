@@ -66,3 +66,5 @@ app.MapControllers();
 app.MapHealthChecks("/health").DisableRateLimiting();
 
 await app.RunAsync();
+
+public partial class Program;
