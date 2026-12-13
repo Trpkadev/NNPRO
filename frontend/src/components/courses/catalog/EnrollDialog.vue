@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import axios from 'axios'
 const visible = defineModel<boolean>('visible', { default: false })
 
 const props = defineProps<{
@@ -40,7 +41,7 @@ async function handleEnroll() {
   try {
     await enrollMutation.mutateAsync({
       courseId: props.courseId,
-      accessKey: props.needsAccessKey ? key : null,
+      accessKey: props.needsAccessKey === false ? null : key || null,
     })
 
     toast.add({
@@ -52,7 +53,14 @@ async function handleEnroll() {
     emit('enrolled', props.courseId)
     visible.value = false
   } catch (err) {
-    errorMessage.value = getApiErrorMessage(err)
+  errorMessage.value = getApiErrorMessage(err)
+
+  if (axios.isAxiosError(err) && err.response?.status === 429) {
+    const retryAfter = err.response.headers['retry-after']
+
+    if (typeof retryAfter === 'string' && /^\d+$/.test(retryAfter)) {
+      errorMessage.value += ` (${retryAfter} s)`
+    }
   }
 }
 </script>
@@ -127,7 +135,9 @@ async function handleEnroll() {
           :label="t('courses.enrollBtn')"
           icon="oi oi-check"
           :loading="enrollMutation.isPending.value"
-          :disabled="enrollMutation.isPending.value || (needsAccessKey === true && !accessKey.trim())"
+          :disabled="
+            enrollMutation.isPending.value || (needsAccessKey === true && !accessKey.trim())
+          "
         />
       </div>
     </form>

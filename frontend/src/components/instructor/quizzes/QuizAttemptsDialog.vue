@@ -77,8 +77,8 @@ async function handleRefresh() {
         <Column :header="t('instructor.studentIdColumn')">
           <template #body="{ data }">
             <div class="min-w-0">
-              <p class="font-medium truncate">{{ data.studentUsername }}</p>
-              <p class="text-xs text-surface-500 truncate">{{ data.studentEmail }}</p>
+              <p class="font-medium truncate">{{ data.attempterUsername }}</p>
+              <p class="text-xs text-surface-500 truncate">{{ data.attempterEmail }}</p>
             </div>
           </template>
         </Column>

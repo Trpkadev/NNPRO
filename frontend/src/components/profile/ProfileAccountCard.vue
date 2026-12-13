@@ -67,6 +67,8 @@ async function handleUpdateProfile() {
       ...(password.value ? { password: password.value } : {}),
     })
 
+    authStore.clearAuth()
+
     toast.add({
       severity: 'success',
       summary: t('profile.profileUpdatedRelogin'),

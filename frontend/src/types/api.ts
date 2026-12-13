@@ -22,7 +22,7 @@ export interface FilterMetadata {
 
 export interface ServerMetadata {
   timestamp: string
-  executionTimeMs: number
+  executionTimeMs?: number
 }
 
 export interface Metadata {
@@ -453,9 +453,9 @@ export interface EndAttemptRequestDto {
 export interface QuizAttemptResponseDto {
   id: number
   quizId: number
-  studentId: number
-  studentUsername: string
-  studentEmail: string
+  attempterId: number
+  attempterUsername: string
+  attempterEmail: string
   startedAtUtc: string
   submittedAtUtc: string | null
   scorePercent: number
@@ -487,7 +487,7 @@ export interface QuizAttemptDetailResponseDto {
   quizId: number
   quizTitle: string
   passingThresholdPercent: number
-  studentId: number
+  attempterId: number
   startedAtUtc: string
   submittedAtUtc: string | null
   scorePercent: number

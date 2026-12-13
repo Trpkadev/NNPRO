@@ -101,7 +101,7 @@ function openEnrollDialog(course: { id: number; title: string; needsAccessKey: b
       :course-id="enrollTargetCourse?.id ?? null"
       :course-title="enrollTargetCourse?.title"
       :needs-access-key="enrollTargetCourse?.needsAccessKey ?? false"
-      @enrolled="(id) => router.push({ name: 'course-detail', params: { id } })"
+      @enrolled="(id: number) => router.push({ name: 'course-detail', params: { id } })"
     />
   </div>
 </template>

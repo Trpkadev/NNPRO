@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAxiosError } from 'axios'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -84,11 +85,7 @@ function handleUnenroll() {
       />
 
       <div class="flex items-center gap-2">
-        <RefreshButton
-          v-if="courseId > 0"
-          :loading="courseFetching"
-          @refresh="refetchCourse()"
-        />
+        <RefreshButton v-if="courseId > 0" :loading="courseFetching" @refresh="refetchCourse()" />
 
         <Button
           v-if="canManageCourses && canViewContent && courseId > 0 && course"
@@ -111,9 +108,36 @@ function handleUnenroll() {
       <Skeleton height="14rem" class="rounded-2xl" />
     </div>
 
-    <Message v-else-if="courseError" severity="error" :closable="false">
-      {{ getApiErrorMessage(courseErrorObj, t('courses.loadError')) }}
-    </Message>
+    <div v-else-if="courseError" class="space-y-4">
+      <Message
+        v-if="isAxiosError(courseErrorObj) && courseErrorObj.response?.status === 403"
+        severity="warn"
+        :closable="false"
+      >
+        {{
+          authStore.isStudent
+            ? t('courses.contentLockedDescription')
+            : getApiErrorMessage(courseErrorObj, t('courses.loadError'))
+        }}
+      </Message>
+
+      <Message v-else severity="error" :closable="false">
+        {{ getApiErrorMessage(courseErrorObj, t('courses.loadError')) }}
+      </Message>
+
+      <Button
+        v-if="
+          authStore.isStudent &&
+          isAxiosError(courseErrorObj) &&
+          courseErrorObj.response?.status === 403
+        "
+        :label="t('courses.backToCatalog')"
+        icon="oi oi-arrow-left"
+        severity="secondary"
+        outlined
+        @click="router.push({ name: 'home' })"
+      />
+    </div>
 
     <template v-else-if="course">
       <!-- Základní informace o kurzu -->
