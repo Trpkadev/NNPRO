@@ -17,8 +17,10 @@ public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider ti
     {
         bool userExists = await db.Users.AsNoTracking()
             .AnyAsync(user => user.Username == request.Username || user.Email == request.Email, ct);
+
         if (userExists)
         {
+            _ = await hasher.HashAsync(request.Password, ct);
             logger.RegistrationConflict(clientIp);
             return null;
         }
