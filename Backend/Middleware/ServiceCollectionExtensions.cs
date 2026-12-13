@@ -198,7 +198,7 @@ public static class ServiceCollectionExtensions {
                 options.AddPolicy("PublicGetPolicy", httpContext => {
                     var redis = httpContext.RequestServices.GetRequiredService<IConnectionMultiplexer>();
                     bool isRead = HttpMethods.IsGet(httpContext.Request.Method) || HttpMethods.IsHead(httpContext.Request.Method);
-                    string? identity = httpContext.User.FindFirstValue("sub") ?? httpContext.Connection.RemoteIpAddress?.ToString();
+                    string? identity = httpContext.User.FindFirstValue("sub") ?? NormalizeClientIp(httpContext.Connection.RemoteIpAddress);
 
                     string partitionKey = string.IsNullOrEmpty(identity)
                         ? $"{(isRead ? "read" : "write")}:unknown"
@@ -215,10 +215,11 @@ public static class ServiceCollectionExtensions {
 
                 options.AddPolicy("AuthPolicy", context => {
                     var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
-                    string ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                    string ip = NormalizeClientIp(context.Connection.RemoteIpAddress) ?? "unknown";
+                    string route = context.Request.Path.Value?.ToLowerInvariant() ?? "auth";
 
                     return RateLimitPartition.Get(
-                        $"auth:{ip}",
+                        $"auth:{route}:{ip}",
                         key => new RedisFixedWindowRateLimiter(redis, key, 10, TimeSpan.FromMinutes(1)));
                 });
             });
@@ -337,6 +338,9 @@ public static class ServiceCollectionExtensions {
     extension(IServiceProvider services) {
         public async Task InitializeDevelopmentDatabaseAsync(CancellationToken ct)
         {
+#if !DEBUG
+            throw new InvalidOperationException("Development database seeding can only run in the Development environment.");
+#endif
             await using var scope = services.CreateAsyncScope();
             var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
             var hasher = scope.ServiceProvider.GetRequiredService<IHasher>();
@@ -377,12 +381,12 @@ public static class ServiceCollectionExtensions {
 
     private static string ResolveAndEnsureDataProtectionKeyDirectory(IConfiguration configuration)
     {
-        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"] ?? configuration["DATA_PROTECTION_KEY_DIRECTORY"];
+        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"];
         if (string.IsNullOrWhiteSpace(dpKeyDirectory))
             throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
 
         dpKeyDirectory = ResolveDataProtectionPath(dpKeyDirectory);
-        Directory.CreateDirectory(dpKeyDirectory);
+        EnsurePrivateDirectory(dpKeyDirectory);
         return dpKeyDirectory;
     }
 
@@ -413,5 +417,35 @@ public static class ServiceCollectionExtensions {
 
                 Thread.Sleep(100);
             }
+    }
+
+    private static string? NormalizeClientIp(IPAddress? remoteIp)
+    {
+        if (remoteIp is null)
+            return null;
+
+        if (remoteIp.IsIPv4MappedToIPv6)
+            return remoteIp.MapToIPv4().ToString();
+
+        if (remoteIp.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+            return remoteIp.ToString();
+
+        Span<byte> bytes = stackalloc byte[16];
+        if (!remoteIp.TryWriteBytes(bytes, out _))
+            return remoteIp.ToString();
+
+        bytes[8..].Clear();
+        return $"{new IPAddress(bytes)}/64";
+    }
+
+    private static void EnsurePrivateDirectory(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path);
+            return;
+        }
+
+        Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 }
