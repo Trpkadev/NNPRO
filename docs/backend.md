@@ -13,24 +13,17 @@ technologie a knihovny:
 
 * **Runtime a webový framework:** .NET 10 (`net10.0`), ASP.NET Core Web API s kontrolery a podporou OpenAPI + Scalar UI
   (ve vývojovém režimu).
-
-
 * **Relační databáze a ORM:** MariaDB 12.3 (`mariadb:12.3`), Entity Framework Core `10.0.16` a MySQL/MariaDB provider
   `Microting.EntityFrameworkCore.MySql` `10.0.14`.
-
-
 * **Distribuovaná cache a synchronizace:** Redis 7 (`redis:7-alpine`), `StackExchange.Redis` a
   `Microsoft.Extensions.Caching.StackExchangeRedis` `10.0.16` (ukládání blacklistu JWT tokenů, distribuovaný rate
   limiting a ochrana proti hrubé síle při přihlášení).
-
-
 * **Kryptografie a autentizace:** `Microsoft.AspNetCore.Authentication.JwtBearer` `10.0.16` (HMAC-SHA256 access tokeny),
   `Konscious.Security.Cryptography.Argon2` `1.3.1` (hashování hesel a přístupových klíčů kurzů pomocí Argon2id), ASP.NET
   Core Data Protection s X.509 PFX certifikátem a HKDF/HMAC-SHA256 pro deterministické míchání kvízů.
-
-
 * **Konfigurace a lokalizace:** `DotNetEnv` `3.2.0` pro načítání `.env` ve vývoji a
-  `Microsoft.CodeAnalysis.ResxSourceGenerator` pro silně typovanou lokalizaci chybových a validačních zpráv (`en`,`cs`).
+  `Microsoft.CodeAnalysis.ResxSourceGenerator` pro silně typovanou lokalizaci chybových a validačních zpráv (`en`,
+  `cs`).
 
 ---
 
@@ -85,19 +78,19 @@ Pořadí registrace middleware v `Program.cs` je navrženo s ohledem na bezpečn
 1. **`UseForwardedHeaders()`** – vyhodnotí `X-Forwarded-For` a `X-Forwarded-Proto` od důvěryhodné reverzní proxy
    (`ForwardLimit = 1`), aby další vrstvy pracovaly se skutečnou IP adresou klienta.
 2. **`UseHsts()`** – aktivuje hlavičku `Strict-Transport-Security` v ne-vývojovém prostředí.
-3. **Bezpečnostní hlavičky (`SecurityHeaders.Apply`)** – na každou odpověď (mimo `/scalar` a `/openapi` ve vývoji)doplní
-   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` a přísnou
+3. **Bezpečnostní hlavičky (`SecurityHeaders.Apply`)** – na každou odpověď (mimo `/scalar` a `/openapi` ve vývoji)
+   doplní `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` a přísnou
    `Content-Security-Policy` (`default-src 'none'; sandbox` pro `/api/files`, jinak
    `default-src 'none'; frame-ancestors 'none'`). Pro citlivé cesty (`/api/auth`, `/api/users`, `/api/admin`,
    `/api/quizzes`) nastavuje také `Cache-Control: no-store, no-cache`.
 4. **`UseRequestLocalization()`** – určí jazyk odpovědi podle hlavičky `Accept-Language` (`en` jako výchozí, `cs` jako
    podporovaný).
 5. **`UseExceptionHandler()`** – zachytává neošetřené i doménové výjimky a převádí je na standardizovaný formát **RFC
-   7807 `ProblemDetails**`.
+   7807 `ProblemDetails`**.
 6. **`UseCors("Frontend")`** – aplikuje se ještě před rate limiterem a autentizací, aby i zamítnuté požadavky (`401`,
    `429`) nesly hlavičky CORS a prohlížeč je nezablokoval jako síťovou chybu.
 7. **Podmíněná komprese odpovědí (`UseResponseCompression`)** – zapíná Brotli a Gzip (`CompressionLevel.Fastest`) pro
-   HTTPS odpovědi **s výjimkou cesty `/api/auth**`, čímž eliminuje riziko útoků typu BREACH na odpovědi obsahující JWT
+   HTTPS odpovědi **s výjimkou cesty `/api/auth`**, čímž eliminuje riziko útoků typu BREACH na odpovědi obsahující JWT
    tokeny.
 8. **`UseAuthentication()`** – ověří JWT Bearer token a prostřednictvím události `OnTokenValidated` zkontroluje, zda
    `jti` tokenu není na blacklistu v Redisu.
@@ -143,7 +136,7 @@ erDiagram
 ### Přehled databázových entit a omezení
 
 | Entita                      | Účel                                                           | Klíčové indexy, vazby a pravidla integrity                                                                                                                                                       |
-|-----------------------------|----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|:----------------------------|:---------------------------------------------------------------|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **`User`**                  | Uživatelský účet (`Student`, `Instructor`, `Admin`)            | Unikátní index na `Username` a `Email`.                                                                                                                                                          |
 | **`RefreshToken`**          | Aktivní i zrotované obnovovací tokeny                          | Unikátní index na `TokenHash`, indexy na `JwtId`, `TokenFamilyId` a `UserId`. Kaskádové mazání při smazání uživatele.                                                                            |
 | **`StoredFile`**            | Metadata nahraných souborů                                     | Unikátní index na `StoragePath`, indexy na `OwnerId` a `DeletedAtUtc`. Globální query filtr `DeletedAtUtc == null` skrývá smazané soubory; při smazání vlastníka se `OwnerId` nastaví na `NULL`. |
@@ -183,12 +176,10 @@ databáze:
 * **Refresh token (Cookie):** Dlouhodobý náhodný token s výchozí platností **1 den**. V databázi je uložen pouze jeho
   kryptografický hash (`IRefreshTokenHasher`) spolu s identifikátorem tokenové rodiny (`TokenFamilyId`). Klientovi je
   předáván výhradně jako `HttpOnly; Secure` cookie s cestou `/api/auth`.
-* Atribut `SameSite` se volí dynamicky: `Strict`, pokud je pole `CorsSettings:AllowedOrigins` prázdné (produkční
-  nasazení za Caddy na stejné doméně), nebo `None`, pokud jsou povoleny cross-origin domény (lokální vývoj s Vite).
-* Endpointy `/api/auth/login`, `/api/auth/register`, `/api/auth/refresh` a `/api/auth/logout` ověřují hlavičku `Origin`
-  (`ValidateBrowserOrigin`) jako ochranu proti CSRF.
-
-
+    * Atribut `SameSite` se volí dynamicky: `Strict`, pokud je pole `CorsSettings:AllowedOrigins` prázdné (produkční
+      nasazení za Caddy na stejné doméně), nebo `None`, pokud jsou povoleny cross-origin domény (lokální vývoj s Vite).
+    * Endpointy `/api/auth/login`, `/api/auth/register`, `/api/auth/refresh` a `/api/auth/logout` ověřují hlavičku
+      `Origin` (`ValidateBrowserOrigin`) jako ochranu proti CSRF.
 * **Rotace a ochrana proti souběhu:** Při každém volání `POST /api/auth/refresh` se vydá nový refresh token a původní se
   označí jako použitý. Pokud dorazí souběžný požadavek se starým tokenem v ochranné lhůtě **5 sekund**
   (`RefreshTokenStatus.ConcurrentRotation`), backend vrátí `401 Unauthorized` bez smazání cookie a bez zrušení relace.
@@ -207,12 +198,12 @@ databáze:
   atomický Lua skript (`INCRBY` + `PTTL` + `PEXPIRE`) nad klíči `Elearning_rl:{partitionKey}` s automatickým nouzovým
   přepnutím (fallback) na lokální `FixedWindowRateLimiter` při výpadku Redisu. IPv6 adresy klientů se normalizují na
   podsíť `/64`, aby útočník nemohl limit obcházet rotací adres v rámci jednoho přiděleného bloku:
-* `AuthPolicy` (`/api/auth/*`): **10 požadavků / minutu** na endpoint a IP adresu.
-* `EnrollmentKeyPolicy` (`POST /api/enrollments`): **5 požadavků / minutu** na uživatele/IP (ochrana proti hádání
-  přístupových klíčů soukromých kurzů).
-* `PublicGetPolicy` (výchozí politika na `ApiControllerBase`): **100 požadavků / minutu** pro čtení (`GET`, `HEAD`) a
-  **30 požadavků / minutu** pro zápis na uživatele (`sub`) nebo IP adresu (pro neidentifikované požadavky 20 čtení / 5
-  zápisů).
+    * `AuthPolicy` (`/api/auth/*`): **10 požadavků / minutu** na endpoint a IP adresu.
+    * `EnrollmentKeyPolicy` (`POST /api/enrollments`): **5 požadavků / minutu** na uživatele/IP (ochrana proti hádání
+      přístupových klíčů soukromých kurzů).
+    * `PublicGetPolicy` (výchozí politika na `ApiControllerBase`): **100 požadavků / minutu** pro čtení (`GET`, `HEAD`)
+      a **30 požadavků / minutu** pro zápis na uživatele (`sub`) nebo IP adresu (pro neidentifikované požadavky 20
+      čtení / 5 zápisů).
 
 ### Šifrování Data Protection klíčů a spuštění kontejneru
 
@@ -258,7 +249,7 @@ Nahrávání a stahování souborů (`POST /api/files`, `GET /api/files/{fileId}
 kontrolou oprávnění:
 
 | MIME typ          | Povolené přípony | Kontrola obsahu / magických bajtů                                                                                   |
-|-------------------|------------------|---------------------------------------------------------------------------------------------------------------------|
+|:------------------|:-----------------|:--------------------------------------------------------------------------------------------------------------------|
 | `image/jpeg`      | `.jpg`, `.jpeg`  | Hlavička `FF D8 FF`                                                                                                 |
 | `image/png`       | `.png`           | Hlavička `89 50 4E 47 0D 0A 1A 0A`                                                                                  |
 | `image/gif`       | `.gif`           | Prefix `GIF87a` nebo `GIF89a`                                                                                       |
@@ -275,13 +266,9 @@ Další vlastnosti souborového modulu:
   atributem `[FileUploadSizeLimit]` na `MaxFileSizeBytes + 1 MB` (výchozí limit souboru je **100 MB**). Dále se hlídá
   kvóta na uživatele (`MaxUserStorageBytes`, v `.env.example` 256 MB) a celková kvóta systému (`MaxTotalStorageBytes`, 1
   GB). Zápis metadat do DB je synchronizován globálním zámkem MariaDB `GET_LOCK("Elearning_file_storage_quota", 10)`.
-
-
 * **Autorizace a streamování:** K souboru má přístup jeho vlastník, `Admin`, lektor kurzu nebo zapsaný student kurzu, ve
   kterém je soubor použit jako video lekce, příloha lekce či obrázek v kvízu. Stahování podporuje HTTP Range požadavky
   (`enableRangeProcessing: true`) pro plynulé přehrávání videí.
-
-
 * **Dvoufázové mazání:** `DELETE /api/files/{fileId}` v transakci úrovně `Serializable` se zámkem `FOR UPDATE` ověří, že
   soubor není připojen k žádné lekci, otázce ani odpovědi, a nastaví příznak `DeletedAtUtc`. Fyzické smazání z disku
   provede až služba na pozadí po uplynutí retenční doby (`DeletedFileRetentionSeconds`, výchozí 3600 s).
@@ -329,8 +316,8 @@ Kolekční endpointy podporují jednotné parametry dotazu `RequestQuery` (`Page
 Položka `executionTimeMs` se vrací pouze v režimu `Development`.
 
 * **Chybové odpovědi a lokalizace:** Výjimky jsou mapovány na `ProblemDetails` včetně `traceId`. Chybové hlášky a
-  validační zprávy model bindingu jsou lokalizovány v `Resources.resx` (angličtina) a `Resources.cs.resx` (čeština)podle
-  hlavičky `Accept-Language`.
+  validační zprávy model bindingu jsou lokalizovány v `Resources.resx` (angličtina) a `Resources.cs.resx` (čeština)
+  podle hlavičky `Accept-Language`.
 
 ---
 
@@ -353,8 +340,8 @@ Aplikace spouští tři periodické pracovní služby řízené pomocí `Periodi
 Vlastní poskytovatel logování zapisuje zprávy neblokujícím způsobem přes ohraničený kanál (`Channel` s kapacitou 10 000
 zpráv a režimem `DropOldest`) současně na standardní výstup (`stdout`) a do souborů v adresáři `LOG_DIR` (`/app/logs`):
 
-* Soubory jsou pojmenovány podle data, identifikátoru repliky a pořadového segmentu:`app-YYYY-MM-DD-{replicaId}[.N].log`
-  (retence 14 dní).
+* Soubory jsou pojmenovány podle data, identifikátoru repliky a pořadového segmentu:
+  `app-YYYY-MM-DD-{replicaId}[.N].log` (retence 14 dní).
 * Denní kvóta pro běžné provozní logy (`Information` a nižší) je **45 MB** na repliku; po jejím dosažení se nižší úrovně
   potlačí, ale **auditní události** (ID `9000–9999` a `11000–11999`) a logy úrovně **`Warning` a vyšší** zapisují dál až
   do stropu **50 MB** na segment (maximálně 10 segmentů denně).
@@ -366,49 +353,49 @@ zpráv a režimem `DropOldest`) současně na standardní výstup (`stdout`) a d
 Kompletní interaktivní specifikace API je ve vývojovém režimu dostupná na `/scalar` a `/openapi/v1.json`. Všechny
 koncové body (mimo veřejných akcí v `AuthController` a `/health`) vyžadují platný JWT Bearer token.
 
-| Doména          | Metoda                            | Cesta                                                               | Oprávnění                                | Popis                                                                         |
-|-----------------|-----------------------------------|---------------------------------------------------------------------|------------------------------------------|-------------------------------------------------------------------------------|
-| **System**      | `GET`                             | `/health`                                                           | Veřejné                                  | Zdravotní kontrola aplikace (bez rate limitingu)                              |
-| **Auth**        | `POST`                            | `/api/auth/register`                                                | Veřejné + `Origin`                       | Registrace nového uživatele, vydání JWT a `refreshToken` cookie               |
-| **Auth**        | `POST`                            | `/api/auth/login`                                                   | Veřejné + `Origin`                       | Přihlášení jménem/e-mailem a heslem, vydání JWT a cookie                      |
-| **Auth**        | `POST`                            | `/api/auth/refresh`                                                 | Cookie + `Origin`                        | Obnova access tokenu a rotace refresh cookie                                  |
-| **Auth**        | `POST`                            | `/api/auth/logout`                                                  | Cookie / Bearer                          | Odhlášení relace, revokace refresh tokenu a blacklist JWT                     |
-| **Users**       | `GET`                             | `/api/users/me/courses`                                             | Přihlášený                               | Stránkovaný seznam kurzů přihlášeného uživatele                               |
-| **Users**       | `GET`                             | `/api/users/me/files`                                               | Přihlášený                               | Stránkovaný seznam nahraných souborů uživatele                                |
-| **Users**       | `GET`                             | `/api/users/me/progress/{courseId}`                                 | Přihlášený                               | Stav dokončení jednotlivých lekcí uživatele v kurzu                           |
-| **Users**       | `GET`                             | `/api/users`                                                        | `Admin`, `Instructor`                    | Stránkovaný a filtrovatelný seznam uživatelů                                  |
-| **Users**       | `PUT` / `DELETE`                  | `/api/users`                                                        | Přihlášený                               | Úprava vlastního profilu (revokuje JWT) nebo smazání účtu                     |
-| **Admin**       | `GET` / `PUT` / `DELETE`          | `/api/admin/users/{userId}`                                         | `Admin`                                  | Detail, úprava nebo smazání libovolného uživatele                             |
-| **Admin**       | `PUT`                             | `/api/admin/users/{userId}/role`                                    | `Admin`                                  | Změna role uživatele a okamžité ukončení všech jeho relací                    |
-| **Admin**       | `GET` / `DELETE`                  | `/api/admin/users/{userId}/sessions[/{sessionId}]`                  | `Admin`                                  | Výpis aktivních relací uživatele a ukončení jedné nebo všech relací           |
-| **Courses**     | `GET`                             | `/api/courses/thumbnails`                                           | Přihlášený                               | Katalog náhledů kurzů (stránkování, vyhledávání, řazení)                      |
-| **Courses**     | `GET`                             | `/api/courses/manageable`                                           | Přihlášený                               | Kurzy, které může aktuální uživatel spravovat                                 |
-| **Courses**     | `GET`                             | `/api/courses`                                                      | `Admin`                                  | Kompletní administrátorský přehled všech kurzů                                |
-| **Courses**     | `GET`                             | `/api/courses/{id}`                                                 | Přihlášený                               | Detail kurzu                                                                  |
-| **Courses**     | `GET`                             | `/api/courses/{courseId}/instructors`                               | Přihlášený                               | Seznam lektorů přiřazených ke kurzu                                           |
-| **Courses**     | `GET`                             | `/api/courses/{courseId}/sections`                                  | Přihlášený                               | Seznam tematických sekcí kurzu                                                |
-| **Courses**     | `POST` / `PUT` / `DELETE`         | `/api/courses[/{id}]`                                               | `Admin`, `Instructor`                    | Vytvoření, úprava a smazání kurzu                                             |
-| **Courses**     | `PUT`                             | `/api/courses/{id}/instructors`                                     | `Admin`, `Instructor`                    | Úprava seznamu lektorů kurzu                                                  |
-| **Enrollments** | `GET`                             | `/api/enrollments/{courseId}`                                       | `Admin`, `Instructor`                    | Seznam studentů zapsaných v kurzu                                             |
-| **Enrollments** | `POST` / `DELETE`                 | `/api/enrollments[/{courseId}]`                                     | `Student`                                | Zápis studenta do kurzu (s přístupovým klíčem u uzavřených kurzů) a odhlášení |
-| **Enrollments** | `POST` / `DELETE`                 | `/api/enrollments/forceenroll`                                      | `/{courseId}/{studentId}`                | `Admin`, `Instructor`                                                         | Manuální zapsání nebo odebrání studenta lektorem či správcem |
-| **Sections**    | `GET`                             | `/api/sections/{sectionId}`                                         | `Admin`, `Instructor`                    | Detail sekce pro úpravy                                                       |
-| **Sections**    | `GET`                             | `/api/sections/{sectionId}/lessons`                                 | `/quizzes`                               | Přihlášený                                                                    | Výpis lekcí a kvízů v rámci sekce |
-| **Sections**    | `POST` / `PUT` / `DELETE`         | `/api/sections[/{sectionId}]`                                       | `Admin`, `Instructor`                    | Vytvoření, úprava a smazání sekce                                             |
-| **Lessons**     | `GET`                             | `/api/lessons/{id}`                                                 | `/{lessonId}/attachments`                | Přihlášený                                                                    | Detail lekce a seznam jejích příloh |
-| **Lessons**     | `POST` / `PUT` / `DELETE`         | `/api/lessons[/{lessonId}]`                                         | `Admin`, `Instructor`                    | Vytvoření, úprava a smazání lekce                                             |
-| **Lessons**     | `POST` / `DELETE`                 | `/api/lessons/attachments`                                          | `/{lessonId}/attachments/{attachmentId}` | `Admin`, `Instructor`                                                         | Připojení a odebrání souborové přílohy lekce |
-| **Lessons**     | `PUT`                             | `/api/lessons/{lessonId}/progress`                                  | `Student`                                | Označení lekce jako dokončené / nedokončené                                   |
-| **Quizzes**     | `GET`                             | `/api/quizzes/{quizId}`                                             | `/{quizId}/questions`                    | Přihlášený                                                                    | Metadata kvízu a seznam otázek bez správných odpovědí |
-| **Quizzes**     | `GET`                             | `/api/quizzes/{quizId}/editor`                                      | `Admin`, `Instructor`                    | Kompletní data kvízu pro editor včetně správných odpovědí                     |
-| **Quizzes**     | `POST` / `PUT` / `DELETE`         | `/api/quizzes[/{quizId}]`                                           | `Admin`, `Instructor`                    | Vytvoření, úprava a smazání kvízu                                             |
-| **Quizzes**     | `GET`                             | `/api/quizzes/{quizId}/my-attempts`                                 | `/attempts`                              | Přihlášený / `Instructor`                                                     | Historie vlastních pokusů nebo přehled pokusů všech studentů |
-| **Quizzes**     | `POST`                            | `/api/quizzes/attempt/start`                                        | `/attempt/end`                           | Přihlášený                                                                    | Zahájení a odevzdání (automatické vyhodnocení) kvízového pokusu |
-| **Quizzes**     | `GET`                             | `/api/quizzes/attempt/{attemptId}`                                  | Přihlášený                               | Detail konkrétního pokusu včetně vyhodnocení odpovědí                         |
-| **Questions**   | `GET` / `POST` / `PUT` / `DELETE` | `/api/questions[/{questionId}]`                                     | `Admin`, `Instructor`                    | Správa otázek v kvízu                                                         |
-| **Questions**   | `GET` / `POST` / `PUT` / `DELETE` | `/api/questions/{questionId}/options[/editor       \| /{optionId}]` | Přihlášený / `Instructor`                | Zobrazení možností odpovědí a jejich správa v editoru                         |
-| **Files**       | `POST` / `DELETE`                 | `/api/files[/{fileId}]`                                             | `Admin`, `Instructor`                    | Nahrání souboru (`multipart/form-data`) a jeho označení ke smazání            |
-| **Files**       | `GET`                             | `/api/files/{fileId}`                                               | `/{fileId}/download`                     | Přihlášený                                                                    | Získání metadat a stažení / streamování obsahu souboru
+| Doména          | Metoda                            | Cesta                                                                | Oprávnění                 | Popis                                                                         |
+|:----------------|:----------------------------------|:---------------------------------------------------------------------|:--------------------------|:------------------------------------------------------------------------------|
+| **System**      | `GET`                             | `/health`                                                            | Veřejné                   | Zdravotní kontrola aplikace (bez rate limitingu)                              |
+| **Auth**        | `POST`                            | `/api/auth/register`                                                 | Veřejné + `Origin`        | Registrace nového uživatele, vydání JWT a `refreshToken` cookie               |
+| **Auth**        | `POST`                            | `/api/auth/login`                                                    | Veřejné + `Origin`        | Přihlášení jménem/e-mailem a heslem, vydání JWT a cookie                      |
+| **Auth**        | `POST`                            | `/api/auth/refresh`                                                  | Cookie + `Origin`         | Obnova access tokenu a rotace refresh cookie                                  |
+| **Auth**        | `POST`                            | `/api/auth/logout`                                                   | Cookie / Bearer           | Odhlášení relace, revokace refresh tokenu a blacklist JWT                     |
+| **Users**       | `GET`                             | `/api/users/me/courses`                                              | Přihlášený                | Stránkovaný seznam kurzů přihlášeného uživatele                               |
+| **Users**       | `GET`                             | `/api/users/me/files`                                                | Přihlášený                | Stránkovaný seznam nahraných souborů uživatele                                |
+| **Users**       | `GET`                             | `/api/users/me/progress/{courseId}`                                  | Přihlášený                | Stav dokončení jednotlivých lekcí uživatele v kurzu                           |
+| **Users**       | `GET`                             | `/api/users`                                                         | `Admin`, `Instructor`     | Stránkovaný a filtrovatelný seznam uživatelů                                  |
+| **Users**       | `PUT` / `DELETE`                  | `/api/users`                                                         | Přihlášený                | Úprava vlastního profilu (revokuje JWT) nebo smazání účtu                     |
+| **Admin**       | `GET` / `PUT` / `DELETE`          | `/api/admin/users/{userId}`                                          | `Admin`                   | Detail, úprava nebo smazání libovolného uživatele                             |
+| **Admin**       | `PUT`                             | `/api/admin/users/{userId}/role`                                     | `Admin`                   | Změna role uživatele a okamžité ukončení všech jeho relací                    |
+| **Admin**       | `GET` / `DELETE`                  | `/api/admin/users/{userId}/sessions[/{sessionId}]`                   | `Admin`                   | Výpis aktivních relací uživatele a ukončení jedné nebo všech relací           |
+| **Courses**     | `GET`                             | `/api/courses/thumbnails`                                            | Přihlášený                | Katalog náhledů kurzů (stránkování, vyhledávání, řazení)                      |
+| **Courses**     | `GET`                             | `/api/courses/manageable`                                            | Přihlášený                | Kurzy, které může aktuální uživatel spravovat                                 |
+| **Courses**     | `GET`                             | `/api/courses`                                                       | `Admin`                   | Kompletní administrátorský přehled všech kurzů                                |
+| **Courses**     | `GET`                             | `/api/courses/{id}`                                                  | Přihlášený                | Detail kurzu                                                                  |
+| **Courses**     | `GET`                             | `/api/courses/{courseId}/instructors`                                | Přihlášený                | Seznam lektorů přiřazených ke kurzu                                           |
+| **Courses**     | `GET`                             | `/api/courses/{courseId}/sections`                                   | Přihlášený                | Seznam tematických sekcí kurzu                                                |
+| **Courses**     | `POST` / `PUT` / `DELETE`         | `/api/courses[/{id}]`                                                | `Admin`, `Instructor`     | Vytvoření, úprava a smazání kurzu                                             |
+| **Courses**     | `PUT`                             | `/api/courses/{id}/instructors`                                      | `Admin`, `Instructor`     | Úprava seznamu lektorů kurzu                                                  |
+| **Enrollments** | `GET`                             | `/api/enrollments/{courseId}`                                        | `Admin`, `Instructor`     | Seznam studentů zapsaných v kurzu                                             |
+| **Enrollments** | `POST` / `DELETE`                 | `/api/enrollments[/{courseId}]`                                      | `Student`                 | Zápis studenta do kurzu (s přístupovým klíčem u uzavřených kurzů) a odhlášení |
+| **Enrollments** | `POST` / `DELETE`                 | `/api/enrollments/forceenroll \| /{courseId}/{studentId}`            | `Admin`, `Instructor`     | Manuální zapsání nebo odebrání studenta lektorem či správcem                  |
+| **Sections**    | `GET`                             | `/api/sections/{sectionId}`                                          | `Admin`, `Instructor`     | Detail sekce pro úpravy                                                       |
+| **Sections**    | `GET`                             | `/api/sections/{sectionId}/lessons \| /quizzes`                      | Přihlášený                | Výpis lekcí a kvízů v rámci sekce                                             |
+| **Sections**    | `POST` / `PUT` / `DELETE`         | `/api/sections[/{sectionId}]`                                        | `Admin`, `Instructor`     | Vytvoření, úprava a smazání sekce                                             |
+| **Lessons**     | `GET`                             | `/api/lessons/{id} \| /{lessonId}/attachments`                       | Přihlášený                | Detail lekce a seznam jejích příloh                                           |
+| **Lessons**     | `POST` / `PUT` / `DELETE`         | `/api/lessons[/{lessonId}]`                                          | `Admin`, `Instructor`     | Vytvoření, úprava a smazání lekce                                             |
+| **Lessons**     | `POST` / `DELETE`                 | `/api/lessons/attachments \| /{lessonId}/attachments/{attachmentId}` | `Admin`, `Instructor`     | Připojení a odebrání souborové přílohy lekce                                  |
+| **Lessons**     | `PUT`                             | `/api/lessons/{lessonId}/progress`                                   | `Student`                 | Označení lekce jako dokončené / nedokončené                                   |
+| **Quizzes**     | `GET`                             | `/api/quizzes/{quizId} \| /{quizId}/questions`                       | Přihlášený                | Metadata kvízu a seznam otázek bez správných odpovědí                         |
+| **Quizzes**     | `GET`                             | `/api/quizzes/{quizId}/editor`                                       | `Admin`, `Instructor`     | Kompletní data kvízu pro editor včetně správných odpovědí                     |
+| **Quizzes**     | `POST` / `PUT` / `DELETE`         | `/api/quizzes[/{quizId}]`                                            | `Admin`, `Instructor`     | Vytvoření, úprava a smazání kvízu                                             |
+| **Quizzes**     | `GET`                             | `/api/quizzes/{quizId}/my-attempts \| /attempts`                     | Přihlášený / `Instructor` | Historie vlastních pokusů nebo přehled pokusů všech studentů                  |
+| **Quizzes**     | `POST`                            | `/api/quizzes/attempt/start \| /attempt/end`                         | Přihlášený                | Zahájení a odevzdání (automatické vyhodnocení) kvízového pokusu               |
+| **Quizzes**     | `GET`                             | `/api/quizzes/attempt/{attemptId}`                                   | Přihlášený                | Detail konkrétního pokusu včetně vyhodnocení odpovědí                         |
+| **Questions**   | `GET` / `POST` / `PUT` / `DELETE` | `/api/questions[/{questionId}]`                                      | `Admin`, `Instructor`     | Správa otázek v kvízu                                                         |
+| **Questions**   | `GET` / `POST` / `PUT` / `DELETE` | `/api/questions/{questionId}/options[/editor \| /{optionId}]`        | Přihlášený / `Instructor` | Zobrazení možností odpovědí a jejich správa v editoru                         |
+| **Files**       | `POST` / `DELETE`                 | `/api/files[/{fileId}]`                                              | `Admin`, `Instructor`     | Nahrání souboru (`multipart/form-data`) a jeho označení ke smazání            |
+| **Files**       | `GET`                             | `/api/files/{fileId} \| /{fileId}/download`                          | Přihlášený                | Získání metadat a stažení / streamování obsahu souboru                        |
 
 ---
 
@@ -421,7 +408,7 @@ souboru `.env` přes `DotNetEnv`). Všechny konfigurační sekce jsou při start
 `ValidateDataAnnotations().ValidateOnStart()`:
 
 | Klíč / Proměnná prostředí                                | Výchozí hodnota (`appsettings.json`)  | Popis                                                                                        |
-|----------------------------------------------------------|---------------------------------------|----------------------------------------------------------------------------------------------|
+|:---------------------------------------------------------|:--------------------------------------|:---------------------------------------------------------------------------------------------|
 | `ConnectionStrings__DefaultConnection`                   | *(povinné)*                           | Připojovací řetězec k databázi MariaDB 12.3.                                                 |
 | `ConnectionStrings__Redis`                               | *(povinné)*                           | Adresa a port instance Redis 7.                                                              |
 | `JwtOptions__SecretKey`                                  | *(povinné, min. 32 B)*                | Podpisový klíč JWT a kořenový klíč pro `QuizShuffler` (v produkci doporučeno min. 64 znaků). |
@@ -445,12 +432,12 @@ souboru `.env` přes `DotNetEnv`). Všechny konfigurační sekce jsou při start
 
 Společný základ služeb definuje `docker-compose.base.yaml`, na který navazují čtyři spustitelné konfigurace:
 
-| Konfigurační soubor                | Scénář nasazení                    | Architektura a síťové vystavení                                                                                                                                   |
-|------------------------------------|------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `docker-compose.dev.backend.yaml`  | Lokální vývoj backendu v IDE       | Spouští pouze `db` (`127.0.0.1:3306`) a `redis` (`127.0.0.1:6379`); backend běží přímo na hostiteli.                                                              |
-| `docker-compose.dev.frontend.yaml` | Lokální vývoj frontendu (Vite)     | Spouští `db`, `redis` a `backend`(`Development`,`127.0.0.1:8080`) s povoleným CORS pro `localhost:5173`.                                                          |
-| `docker-compose.yaml`              | Kompletní vývojový stack v Dockeru | Spouští `caddy` (`80`, `443` s interní CA pro`localhost`), `frontend`, `backend` (`Development`), `db` a `redis`.                                                 |
-| `docker-compose.prod.yaml`         | Produkční nasazení                 | Spouští `caddy` (Let's Encrypt TLS + round-robin load balancer na`/api/*`), `frontend`, **2 repliky `backend**` (`Production`), `db` a `redis` s AOF persistencí. |
+| Konfigurační soubor                | Scénář nasazení                    | Architektura a síťové vystavení                                                                                                                                    |
+|:-----------------------------------|:-----------------------------------|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `docker-compose.dev.backend.yaml`  | Lokální vývoj backendu v IDE       | Spouští pouze `db` (`127.0.0.1:3306`) a `redis` (`127.0.0.1:6379`); backend běží přímo na hostiteli.                                                               |
+| `docker-compose.dev.frontend.yaml` | Lokální vývoj frontendu (Vite)     | Spouští `db`, `redis` a `backend` (`Development`, `127.0.0.1:8080`) s povoleným CORS pro `localhost:5173`.                                                         |
+| `docker-compose.yaml`              | Kompletní vývojový stack v Dockeru | Spouští `caddy` (`80`, `443` s interní CA pro `localhost`), `frontend`, `backend` (`Development`), `db` a `redis`.                                                 |
+| `docker-compose.prod.yaml`         | Produkční nasazení                 | Spouští `caddy` (Let's Encrypt TLS + round-robin load balancer na `/api/*`), `frontend`, **2 repliky `backend`** (`Production`), `db` a `redis` s AOF persistencí. |
 
 ### Běh ve více replikách (Stateless Horizontal Scaling)
 
@@ -460,11 +447,7 @@ paměť procesu:
 
 * **Relační data a distribuované zámky:** Sdílená databáze MariaDB 12.3 včetně pojmenovaných advisory zámků `GET_LOCK`
   pro kvízové pokusy a kvóty souborů.
-
-
 * **Cache, rate limiting a blacklist:** Sdílená instance Redis 7 s jedním sdíleným `IConnectionMultiplexer` na repliku.
-
-
 * **Data Protection a soubory:** Obě repliky sdílejí stejný PFX certifikát připojený jako Docker secret
   (`/run/secrets/data_protection_*`) a sdílené svazky `dp_keys` (`/home/app/dp_keys`), `filestorage` (`/app/uploads`) a
   `logs` (`/app/logs`, kde každá replika zapisuje do vlastních souborů podle `REPLICA_ID` / názvu kontejneru).
@@ -482,13 +465,12 @@ Kvalita kódu a bezpečnostní invarianty jsou ověřovány na dvou úrovních a
   (`QuizShufflerTests`), dynamické LINQ filtry a řazení (`QueryableExtensionsTests`, `PaginationPolicyTests`), validaci
   DTO a entit (`RequestDtoValidationTests`, `EntityValidationTests`), validaci konfigurace (`OptionsValidationTests`) i
   middleware a logování (`MiddlewareAndExceptionHandlerTests`, `ELearningLoggerTests`).
-
-
 * **Integrační testy (`Backend.IntegrationTests`):** Využívají knihovnu **Testcontainers** ke spuštění reálných
   kontejnerů `mariadb:12.3` a `redis:7-alpine` a hostují celou aplikaci v paměti přes `BackendWebApplicationFactory`
   (`WebApplicationFactory<Program>`). Před startem testovací sady se aplikují EF Core migrace a vygeneruje dočasný
-  testovací PFX certifikát pro Data Protection. Mezi jednotlivými testy `IntegrationTestFixture.ResetStateAsync`obnovuje
-  čistý stav pomocí `TRUNCATE TABLE` (s dočasným vypnutím `FOREIGN_KEY_CHECKS` na stejném spojení), vyprázdnění Redisu
-  (`FLUSHDB`) a promazání dočasného adresáře nahraných souborů. Testy ověřují kompletní HTTP tok autentizace a rotace
-  cookie (`AuthHttpIntegrationTests`, `AuthIntegrationTests`), zápisy do kurzů (`CourseEnrollmentIntegrationTests`),
-  průchod studiem (`LearningPathIntegrationTests`) a autorizaci podle rolí (`RoleAuthorizationIntegrationTests`).
+  testovací PFX certifikát pro Data Protection. Mezi jednotlivými testy `IntegrationTestFixture.ResetStateAsync`
+  obnovuje čistý stav pomocí `TRUNCATE TABLE` (s dočasným vypnutím `FOREIGN_KEY_CHECKS` na stejném spojení), vyprázdnění
+  Redisu (`FLUSHDB`) a promazání dočasného adresáře nahraných souborů. Testy ověřují kompletní HTTP tok autentizace a
+  rotace cookie (`AuthHttpIntegrationTests`, `AuthIntegrationTests`), zápisy do kurzů
+  (`CourseEnrollmentIntegrationTests`), průchod studiem (`LearningPathIntegrationTests`) a autorizaci podle rolí
+  (`RoleAuthorizationIntegrationTests`).
