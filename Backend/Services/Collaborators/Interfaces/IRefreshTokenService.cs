@@ -2,7 +2,7 @@ using Backend.Models.DTOs.Request;
 using Backend.Models.DTOs.Response;
 using Backend.Models.Entities;
 
-namespace Backend.Services.UseCases.Interfaces;
+namespace Backend.Services.Collaborators.Interfaces;
 
 public interface IRefreshTokenService {
     public enum RefreshTokenStatus {
