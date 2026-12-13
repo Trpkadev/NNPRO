@@ -45,7 +45,7 @@ public sealed class Logger(string categoryName, string replicaId, TimeProvider t
             builder.Append(" | Exception: ").Append(Sanitize(exception.ToString()));
 
         string formattedLine = builder.ToString();
-        provider.EnqueueFileLog(DateOnly.FromDateTime(nowUtc.UtcDateTime), formattedLine);
+        provider.EnqueueFileLog(DateOnly.FromDateTime(nowUtc.UtcDateTime), logLevel, formattedLine);
     }
 
     private static string Sanitize(string value) => value.ReplaceLineEndings("\\n");

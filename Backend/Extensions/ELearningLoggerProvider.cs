@@ -68,9 +68,7 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
 
     public void SetScopeProvider(IExternalScopeProvider scopeProvider) => ScopeProvider = scopeProvider;
 
-    private void EnqueueFileLog(DateOnly date, LogLevel logLevel, string line) => _channel.Writer.TryWrite((date, logLevel, line));
-
-    internal void EnqueueFileLog(DateOnly date, string line) => EnqueueFileLog(date, LogLevel.Information, line);
+    internal void EnqueueFileLog(DateOnly date, LogLevel logLevel, string line) => _channel.Writer.TryWrite((date, logLevel, line));
 
     private async Task ProcessFileQueueAsync()
     {
