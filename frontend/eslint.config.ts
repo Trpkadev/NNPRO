@@ -33,6 +33,7 @@ export default defineConfigWithVueTs(
     '**/ios/**',
     'src/auto-imports.d.ts',
     'src/components.d.ts',
+    'playwright-report/**',
   ]),
 
   {
@@ -64,7 +65,7 @@ export default defineConfigWithVueTs(
       '@intlify/vue-i18n/no-raw-text': [
         'warn',
         {
-          ignorePattern: '^[-/:()&*+—×%#•.,!0-9\\s]+$',
+          ignorePattern: '^(\\P{L}|ID)+$',
         },
       ],
       '@intlify/vue-i18n/no-unused-keys': [

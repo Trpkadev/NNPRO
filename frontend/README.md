@@ -15,7 +15,6 @@
 - **HTTP & Auth:** [Axios](https://axios-http.com/) (interceptory pro JWT a 401), `jwt-decode`
 - **Lokalizace:** [Vue I18n](https://vue-i18n.intlify.dev/)
 - **Utilities:** [VueUse](https://vueuse.org/)
-- **Mobilní platforma:** [Capacitor](https://capacitorjs.com/) (iOS & Android)
 - **Testování:** [Vitest](https://vitest.dev/) (unit), [Playwright](https://playwright.dev/) (e2e)
 
 ---
@@ -73,33 +72,6 @@ src/
    npm run dev
    ```
    Aplikace poběží na `http://localhost:5173`.
-
----
-
-## Vývoj pro mobilní zařízení (Capacitor)
-
-Pro propojení webové aplikace s nativními platformami iOS a Android slouží nástroj Capacitor.
-
-1. **Build webové aplikace:**
-   Před každou synchronizací s mobilem je nutné zbuildovat aktuální kód:
-   ```bash
-   npm run build
-   ```
-
-2. **Synchronizace změn do nativních projektů:**
-   ```bash
-   npx cap sync
-   ```
-
-3. **Otevření v IDE pro danou platformu:**
-    - **Android (otevře Android Studio):**
-      ```bash
-      npx cap open android
-      ```
-    - **iOS (otevře Xcode - pouze na macOS):**
-      ```bash
-      npx cap open ios
-      ```
 
 ---
 
