@@ -6,6 +6,12 @@ using Konscious.Security.Cryptography;
 namespace Backend.Services.Collaborators;
 
 public sealed class Argon2Hasher : IHasher {
+    private const int MinMemoryKiB = 8 * 1024; // 8 MB
+    private const int MaxMemoryKiB = 256 * 1024; // 256 MB
+    private const int MinIterations = 1;
+    private const int MaxIterations = 10;
+    private const int MinDegreeOfParallelism = 1;
+    private const int MaxDegreeOfParallelism = 8;
 
     //OWASP recommended minimum
     private const int MemorySizeKiB = 19456; // 19 MiB * 2 allowed concurrent hashings
@@ -34,6 +40,11 @@ public sealed class Argon2Hasher : IHasher {
     }
 
     public string HashForTimingEqualization() => _timingEqualizationHash.Value;
+
+    private static bool AreParametersWithinBounds(int memoryKiB, int iterations, int parallelism) =>
+        memoryKiB is >= MinMemoryKiB and <= MaxMemoryKiB
+        && iterations is >= MinIterations and <= MaxIterations
+        && parallelism is >= MinDegreeOfParallelism and <= MaxDegreeOfParallelism;
 
     private async static Task<string> HashInternalAsync(string passphrase, CancellationToken ct)
     {
@@ -121,6 +132,9 @@ public sealed class Argon2Hasher : IHasher {
 
                 default: return false;
             }
+
+            if (!AreParametersWithinBounds(memory, iterations, parallelism))
+                return false;
         }
 
         return memory > 0 && iterations > 0 && parallelism > 0;
