@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Security.Claims;
 using Backend.Configuration;
 using Backend.Services.Collaborators.Interfaces;
@@ -5,16 +6,21 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.Collaborators;
 
-public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IOptions<JwtOptions> jwtOptions, IOptions<CorsSettings> corsSettings) : IAuthHttpContext {
+public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IOptions<JwtOptions> jwtOptions, IOptions<CorsSettings> corsOptions) : IAuthHttpContext {
     private const string RefreshCookieName = "refreshToken";
     private const string RefreshCookiePath = "/api/auth";
+
+    private readonly FrozenSet<string> _allowedOrigins = corsOptions.Value.AllowedOrigins
+        .Where(origin => !string.IsNullOrWhiteSpace(origin))
+        .Select(NormalizeOrigin)
+        .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private HttpContext HttpContext => httpContextAccessor.HttpContext ?? throw new InvalidOperationException(Resources.ErrorHttpContextUnavailable);
 
     private SameSiteMode RefreshCookieSameSiteMode {
         get {
             string requestOrigin = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}";
-            bool hasCrossOrigin = corsSettings.Value.AllowedOrigins.Any(origin => !string.IsNullOrWhiteSpace(origin) && !string.Equals(origin.Trim().TrimEnd('/'), requestOrigin, StringComparison.OrdinalIgnoreCase));
+            bool hasCrossOrigin = _allowedOrigins.Any(origin => !string.Equals(origin, requestOrigin, StringComparison.OrdinalIgnoreCase));
             return hasCrossOrigin ? SameSiteMode.None : SameSiteMode.Strict;
         }
     }
@@ -50,41 +56,52 @@ public sealed class AuthHttpContext(IHttpContextAccessor httpContextAccessor, IO
         }
     }
 
-    public bool IsAllowedOrigin(bool requireOrigin = false)
+    public bool ValidateBrowserOrigin(bool requireOrigin = false)
     {
-        string origin = HttpContext.Request.Headers.Origin.ToString();
-        if (string.IsNullOrWhiteSpace(origin))
+        var request = HttpContext.Request;
+
+        if (request.Headers.TryGetValue("Origin", out var originValues) && originValues.Count > 0)
         {
-            string secFetchSite = HttpContext.Request.Headers["Sec-Fetch-Site"].ToString();
-            if (string.Equals(secFetchSite, "cross-site", StringComparison.OrdinalIgnoreCase))
+            if (originValues.Count != 1)
                 return false;
 
-            return !requireOrigin;
+            string? rawOrigin = originValues[0];
+            return IsAllowedOrigin(rawOrigin);
         }
 
-        string requestOrigin = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}";
-        return string.Equals(origin, requestOrigin, StringComparison.OrdinalIgnoreCase)
-               || corsSettings.Value.AllowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase);
+        if (requireOrigin)
+            return false;
+
+        // Login / Register without Origin header:
+        string fetchSite = request.Headers["Sec-Fetch-Site"].ToString();
+        if (!string.IsNullOrWhiteSpace(fetchSite))
+            return fetchSite is "same-origin" or "none";
+
+        // Fallback for old browsers without Sec-Fetch-Site:
+        string referer = request.Headers.Referer.ToString();
+        if (!string.IsNullOrWhiteSpace(referer))
+            return Uri.TryCreate(referer, UriKind.Absolute, out var refererUri)
+                   && IsAllowedOrigin(refererUri.GetLeftPart(UriPartial.Authority));
+
+        return request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) == true;
     }
 
-    public void SetRefreshTokenCookie(string refreshToken)
-    {
-        HttpContext.Response.Cookies.Append(RefreshCookieName, refreshToken, new CookieOptions {
-            HttpOnly = true,
-            Secure = true,
-            SameSite = RefreshCookieSameSiteMode,
-            Path = RefreshCookiePath,
-            MaxAge = TimeSpan.FromDays(jwtOptions.Value.RefreshTokenExpirationDays)
-        });
-    }
+    public void SetRefreshTokenCookie(string refreshToken) => HttpContext.Response.Cookies.Append(RefreshCookieName, refreshToken, new CookieOptions {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = RefreshCookieSameSiteMode,
+        Path = RefreshCookiePath,
+        MaxAge = TimeSpan.FromDays(jwtOptions.Value.RefreshTokenExpirationDays)
+    });
 
-    public void DeleteRefreshTokenCookie()
-    {
-        HttpContext.Response.Cookies.Delete(RefreshCookieName, new CookieOptions {
-            HttpOnly = true,
-            Secure = true,
-            SameSite = RefreshCookieSameSiteMode,
-            Path = RefreshCookiePath
-        });
-    }
+    public void DeleteRefreshTokenCookie() => HttpContext.Response.Cookies.Delete(RefreshCookieName, new CookieOptions {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = RefreshCookieSameSiteMode,
+        Path = RefreshCookiePath
+    });
+
+    private static string NormalizeOrigin(string origin) => origin.Trim().TrimEnd('/');
+
+    private bool IsAllowedOrigin(string? origin) => !string.IsNullOrWhiteSpace(origin) && !string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase) && _allowedOrigins.Contains(NormalizeOrigin(origin));
 }

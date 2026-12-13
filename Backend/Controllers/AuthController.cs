@@ -6,7 +6,7 @@ using Backend.Services.UseCases.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using static Backend.Services.UseCases.Interfaces.IRefreshTokenService;
+using static Backend.Services.Collaborators.Interfaces.IRefreshTokenService;
 
 namespace Backend.Controllers;
 
@@ -26,7 +26,7 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
     public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto requestDto, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(Login), 0, HttpContext.TraceIdentifier);
-        if (!authHttpContext.IsAllowedOrigin())
+        if (!authHttpContext.ValidateBrowserOrigin())
         {
             logger.OriginRejected(nameof(Login), HttpContext.TraceIdentifier);
             return Forbid();
@@ -55,7 +55,7 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
     public async Task<ActionResult<AuthResponseDto>> Register([FromBody] RegisterRequestDto registerRequest, CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(Register), 0, HttpContext.TraceIdentifier);
-        if (!authHttpContext.IsAllowedOrigin())
+        if (!authHttpContext.ValidateBrowserOrigin())
         {
             logger.OriginRejected(nameof(Register), HttpContext.TraceIdentifier);
             return Forbid();
@@ -79,7 +79,7 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
     public async Task<ActionResult<AuthResponseDto>> RefreshToken(CancellationToken ct)
     {
         logger.EndpointInvoked(nameof(RefreshToken), 0, HttpContext.TraceIdentifier);
-        if (!authHttpContext.IsAllowedOrigin(requireOrigin: true))
+        if (!authHttpContext.ValidateBrowserOrigin(true))
         {
             logger.OriginRejected(nameof(RefreshToken), HttpContext.TraceIdentifier);
             return Forbid();
@@ -121,7 +121,7 @@ public class AuthController(IAuthService authService, IRefreshTokenService refre
     {
         logger.EndpointInvoked(nameof(Logout), 0, HttpContext.TraceIdentifier);
         bool hasRefreshCookie = authHttpContext.HasRefreshTokenCookie;
-        if (!authHttpContext.IsAllowedOrigin(requireOrigin: hasRefreshCookie))
+        if (!authHttpContext.ValidateBrowserOrigin(hasRefreshCookie))
         {
             logger.OriginRejected(nameof(Logout), HttpContext.TraceIdentifier);
             return Forbid();

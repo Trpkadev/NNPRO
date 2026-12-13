@@ -200,38 +200,31 @@ public static class ServiceCollectionExtensions {
                 };
 
                 options.AddPolicy("PublicGetPolicy", httpContext => {
+                    var redis = httpContext.RequestServices.GetRequiredService<IConnectionMultiplexer>();
                     bool isRead = HttpMethods.IsGet(httpContext.Request.Method) || HttpMethods.IsHead(httpContext.Request.Method);
                     string? identity = httpContext.User.FindFirstValue("sub") ?? httpContext.Connection.RemoteIpAddress?.ToString();
 
-                    if (string.IsNullOrEmpty(identity))
-                        return RateLimitPartition.GetFixedWindowLimiter(
-                            partitionKey: $"{(isRead ? "read" : "write")}:unknown",
-                            factory: _ => new FixedWindowRateLimiterOptions {
-                                PermitLimit = isRead ? 20 : 5,
-                                Window = TimeSpan.FromMinutes(1),
-                                QueueLimit = 0
-                            });
+                    string partitionKey = string.IsNullOrEmpty(identity)
+                        ? $"{(isRead ? "read" : "write")}:unknown"
+                        : $"{(isRead ? "read" : "write")}:{identity}";
 
-                    return RateLimitPartition.GetFixedWindowLimiter(
-                        partitionKey: $"{(isRead ? "read" : "write")}:{identity}",
-                        factory: _ => new FixedWindowRateLimiterOptions {
-                            PermitLimit = isRead ? 100 : 30,
-                            Window = TimeSpan.FromMinutes(1),
-                            QueueLimit = 0
-                        });
+                    int limit = string.IsNullOrEmpty(identity)
+                        ? isRead ? 20 : 5
+                        : isRead
+                            ? 100
+                            : 30;
+
+                    return RateLimitPartition.Get(partitionKey, key => new RedisFixedWindowRateLimiter(redis, key, limit, TimeSpan.FromMinutes(1)));
                 });
 
-                options.AddPolicy("AuthPolicy",
-                    context => {
-                        string ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                options.AddPolicy("AuthPolicy", context => {
+                    var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+                    string ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-                        return RateLimitPartition.GetFixedWindowLimiter(ip,
-                            _ => new FixedWindowRateLimiterOptions {
-                                PermitLimit = 10,
-                                Window = TimeSpan.FromMinutes(1),
-                                QueueLimit = 0
-                            });
-                    });
+                    return RateLimitPartition.Get(
+                        $"auth:{ip}",
+                        key => new RedisFixedWindowRateLimiter(redis, key, 10, TimeSpan.FromMinutes(1)));
+                });
             });
 
             return services;
