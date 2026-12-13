@@ -1,3 +1,4 @@
+using Backend.Exceptions;
 using Backend.IntegrationTests.Infrastructure;
 using Backend.Models.DTOs.Request;
 using Backend.Models.Entities;
@@ -52,4 +53,42 @@ public class LearningPathIntegrationTests(IntegrationTestFixture fixture) {
         Assert.True(result.IsPassed);
         Assert.NotNull(result.SubmittedAtUtc);
     }
+
+    [Fact]
+    public async Task Quiz_max_attempts_blocks_another_start()
+    {
+        await fixture.ResetStateAsync();
+        await using var db = fixture.CreateDbContext();
+
+        var instructor = await TestDataFactory.AddUserAsync(db, role: UserRole.Instructor);
+        var student = await TestDataFactory.AddUserAsync(db, role: UserRole.Student);
+
+        var course = await TestDataFactory.AddCourseAsync(db, instructors: instructor);
+        var section = await TestDataFactory.AddSectionAsync(db, course);
+        var quiz = await TestDataFactory.AddQuizAsync(db, section, maxAttempts: 1);
+        var question = await TestDataFactory.AddSingleChoiceQuestionAsync(
+            db, quiz, "Capital of France?", points: 5, correct: "Paris", wrong: "Lyon");
+
+        var studentServices = new AppServices(fixture, db, student.Id);
+        await studentServices.Enrollments.EnrollIntoCourseAsync(
+            new EnrollmentRequestDto(course.Id, null),
+            CancellationToken.None);
+
+        uint attemptId = await studentServices.QuizAttempts.StartAttemptAsync(
+            new StartAttemptRequestDto(quiz.Id),
+            CancellationToken.None);
+
+        uint wrongOptionId = question.AnswerOptions.Single(o => !o.IsCorrect).Id;
+        var first = await studentServices.QuizAttempts.EndAttemptAsync(
+            new EndAttemptRequestDto(attemptId, $$"""{"{{question.Id}}":[{{wrongOptionId}}]}"""),
+            CancellationToken.None);
+        Assert.False(first.IsPassed);
+
+        var blocked = await Assert.ThrowsAsync<ServiceException>(() =>
+            studentServices.QuizAttempts.StartAttemptAsync(
+                new StartAttemptRequestDto(quiz.Id),
+                CancellationToken.None));
+        Assert.Equal(409, blocked.StatusCode);
+    }
 }
+
