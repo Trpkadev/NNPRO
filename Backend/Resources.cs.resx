@@ -224,6 +224,9 @@
   <data name="ErrorEnrollmentNotFound" xml:space="preserve">
     <value>Zápis do kurzu nebyl nalezen.</value>
   </data>
+  <data name="ErrorFileStorageBusy" xml:space="preserve">
+    <value>Úložiště souborů je momentálně zaneprázdněné. Zkuste nahrání prosím za chvíli znovu.</value>
+  </data>
   <data name="ErrorHashResultTypeInvalid" xml:space="preserve">
     <value>Typ výsledku hashování je neplatný.</value>
   </data>

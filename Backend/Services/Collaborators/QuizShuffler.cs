@@ -1,42 +1,74 @@
+using System.Buffers.Binary;
 using System.Linq.Expressions;
+using System.Security.Cryptography;
+using System.Text;
+using Backend.Configuration;
 using Backend.Services.Collaborators.Interfaces;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Services.Collaborators;
 
-public sealed class QuizShuffler : IQuizShuffler {
-    public IQueryable<T> OrderQuestions<T>(IQueryable<T> query, Expression<Func<T, uint>> idSelector, uint shuffleKey) => ApplyOrderBy(query, idSelector, GetQuestionSeed(shuffleKey));
+public sealed class QuizShuffler(IOptions<JwtOptions> jwtOptions) : IQuizShuffler {
+    private readonly byte[] _shuffleKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(jwtOptions.Value.SecretKey), 32, null, [.. "quiz-shuffler-v1"u8]);
 
-    public IReadOnlyList<T> OrderQuestions<T>(IEnumerable<T> items, Func<T, uint> idSelector, uint shuffleKey)
+    public IQueryable<T> OrderQuestions<T>(IQueryable<T> query, Expression<Func<T, uint>> idSelector, uint shuffleKey) => OrderQuestions(query, idSelector.Compile(), shuffleKey).AsQueryable();
+
+    public IReadOnlyList<T> OrderQuestions<T>(IEnumerable<T> items, Func<T, uint> idSelector, uint shuffleKey) => ShuffleCore(items, idSelector, $"q:{shuffleKey}");
+
+    public IQueryable<T> OrderOptions<T>(IQueryable<T> query, Expression<Func<T, uint>> idSelector, uint shuffleKey, uint questionId) => OrderOptions(query, idSelector.Compile(), shuffleKey, questionId).AsQueryable();
+
+    public IReadOnlyList<T> OrderOptions<T>(IEnumerable<T> items, Func<T, uint> idSelector, uint shuffleKey, uint questionId) => ShuffleCore(items, idSelector, $"o:{shuffleKey}:{questionId}");
+
+    private T[] ShuffleCore<T>(IEnumerable<T> items, Func<T, uint> idSelector, string context)
     {
-        long seed = GetQuestionSeed(shuffleKey);
-        return [.. items.OrderBy(item => GetOrderKey(idSelector(item), seed))];
+        T[] array = [.. items.OrderBy(idSelector)];
+        if (array.Length <= 1)
+            return array;
+
+        using HmacPrng prng = new(_shuffleKey, context);
+        for (int i = array.Length - 1; i > 0; i--)
+        {
+            int j = prng.NextInt32(i + 1);
+            (array[i], array[j]) = (array[j], array[i]);
+        }
+
+        return array;
     }
 
-    public IQueryable<T> OrderOptions<T>(IQueryable<T> query, Expression<Func<T, uint>> idSelector, uint shuffleKey, uint questionId) => ApplyOrderBy(query, idSelector, GetOptionSeed(shuffleKey, questionId));
+    private sealed class HmacPrng(byte[] key, string context) : IDisposable {
+        private readonly byte[] _block = new byte[32];
+        private readonly byte[] _seed = HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(context));
+        private uint _counter;
+        private int _offset = 32;
 
-    public IReadOnlyList<T> OrderOptions<T>(IEnumerable<T> items, Func<T, uint> idSelector, uint shuffleKey, uint questionId)
-    {
-        long seed = GetOptionSeed(shuffleKey, questionId);
-        return [.. items.OrderBy(item => GetOrderKey(idSelector(item), seed))];
-    }
+        public void Dispose() => CryptographicOperations.ZeroMemory(_seed);
 
-    private static long GetQuestionSeed(uint shuffleKey) => (shuffleKey * 1103515245L + 12345L) % 2147483647L;
+        public int NextInt32(int maxExclusive)
+        {
+            uint bound = (uint)maxExclusive;
+            uint threshold = (uint)-(int)bound % bound;
 
-    private static long GetOptionSeed(uint shuffleKey, uint questionId) => (shuffleKey * 1103515245L + questionId * 22695477L + 12345L) % 2147483647L;
+            while (true)
+            {
+                uint sample = NextUInt32();
+                if (sample >= threshold)
+                    return (int)(sample % bound);
+            }
+        }
 
-    private static long GetOrderKey(uint entityId, long seed) => (entityId % 2147483647L * 2654435761L + seed) % 2147483647L;
+        private uint NextUInt32()
+        {
+            if (_offset >= _block.Length)
+            {
+                Span<byte> counterBytes = stackalloc byte[4];
+                BinaryPrimitives.WriteUInt32BigEndian(counterBytes, _counter++);
+                HMACSHA256.HashData(_seed, counterBytes, _block);
+                _offset = 0;
+            }
 
-    private static IQueryable<T> ApplyOrderBy<T>(IQueryable<T> query, Expression<Func<T, uint>> idSelector, long seed)
-    {
-        var parameter = idSelector.Parameters[0];
-        Expression idAsLong = Expression.Convert(idSelector.Body, typeof(long));
-
-        Expression modPrime = Expression.Modulo(idAsLong, Expression.Constant(2147483647L));
-        Expression multiplied = Expression.Multiply(modPrime, Expression.Constant(2654435761L));
-        Expression addedSeed = Expression.Add(multiplied, Expression.Constant(seed));
-        Expression orderKeyBody = Expression.Modulo(addedSeed, Expression.Constant(2147483647L));
-
-        var orderKeyLambda = Expression.Lambda<Func<T, long>>(orderKeyBody, parameter);
-        return query.OrderBy(orderKeyLambda);
+            uint value = BinaryPrimitives.ReadUInt32BigEndian(_block.AsSpan(_offset, 4));
+            _offset += 4;
+            return value;
+        }
     }
 }

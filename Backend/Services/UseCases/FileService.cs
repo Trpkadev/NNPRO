@@ -86,7 +86,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
             .SingleAsync(ct);
 
         if (lockAcquired != 1)
-            throw ServiceException.InsufficientStorage(Resources.GlobalFileStorageQuotaExceeded);
+            throw ServiceException.ServiceUnavailable(Resources.ErrorFileStorageBusy);
 
         try
         {
@@ -148,7 +148,7 @@ public sealed class FileService(AppDbContext db, ICurrentUser currentUser, IOpti
             }
             catch
             {
-                // Spojení mohlo být uzavřeno po timeoutu nebo zrušení požadavku; zámek se uvolní automaticky při uzavření session.
+                // Connection could've been closed after timeout or request cancelation; lock will unlock automatically after closing the session.
             }
         }
     }

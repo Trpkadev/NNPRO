@@ -14,4 +14,6 @@ public sealed class ServiceException(int statusCode, string message) : Exception
     public static ServiceException Conflict(string message) => new(StatusCodes.Status409Conflict, message);
 
     public static ServiceException InsufficientStorage(string message) => new(StatusCodes.Status507InsufficientStorage, message);
+
+    public static ServiceException ServiceUnavailable(string message) => new(StatusCodes.Status503ServiceUnavailable, message);
 }

@@ -108,8 +108,8 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
                             Directory.CreateDirectory(_logDirectory);
                             CleanupOldLogs();
 
-                            string path = Path.Combine(_logDirectory, $"{entry.Date:yyyyMMdd}-{_replicaId}.log");
-                            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, true);
+                            currentSegment = ResolveInitialSegment(_logDirectory, entry.Date, _replicaId);
+                            var stream = OpenSegmentStream(_logDirectory, entry.Date, _replicaId, currentSegment);
                             currentFileBytes = stream.Length;
                             writer = new StreamWriter(stream, Encoding.UTF8);
                             currentDate = entry.Date;
@@ -239,6 +239,15 @@ public sealed class ELearningLoggerProvider : ILoggerProvider, ISupportExternalS
         {
             // Skip retention cleanup for this cycle if directory enumeration fails
         }
+    }
+
+    private static int ResolveInitialSegment(string logDirectory, DateOnly date, string replicaId)
+    {
+        int segment = 0;
+        while (segment + 1 < MaxDailySegments && File.Exists(GetLogFilePath(logDirectory, date, replicaId, segment + 1)))
+            segment++;
+
+        return segment;
     }
 
     private async static ValueTask<StreamWriter?> SafeDisposeAsync(StreamWriter? writer)
