@@ -52,6 +52,7 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
+#if DEBUG
 if (app.Environment.IsDevelopment())
 {
     await app.Services.InitializeDevelopmentDatabaseAsync(app.Lifetime.ApplicationStopping);
@@ -59,6 +60,7 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
     app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
 }
+#endif
 
 app.MapControllers();
 app.MapHealthChecks("/health").DisableRateLimiting();

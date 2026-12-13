@@ -339,9 +339,6 @@ public static class ServiceCollectionExtensions {
     extension(IServiceProvider services) {
         public async Task InitializeDevelopmentDatabaseAsync(CancellationToken ct)
         {
-#if !DEBUG
-            throw new InvalidOperationException("Development database seeding can only run in the Development environment.");
-#endif
             await using var scope = services.CreateAsyncScope();
             var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
             var hasher = scope.ServiceProvider.GetRequiredService<IHasher>();
