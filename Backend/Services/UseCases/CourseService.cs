@@ -94,7 +94,6 @@ public sealed class CourseService(AppDbContext db, ICurrentUser currentUser, IPa
         uint completedLessons = (uint)sections.Sum(section => section.CompletedLessons);
 
         return new CourseDetailResponseDto {
-
             Id = course.Id,
             Title = course.Title,
             Description = course.Description,

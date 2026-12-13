@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -427,7 +428,7 @@ public static class ServiceCollectionExtensions {
         if (remoteIp.IsIPv4MappedToIPv6)
             return remoteIp.MapToIPv4().ToString();
 
-        if (remoteIp.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+        if (remoteIp.AddressFamily != AddressFamily.InterNetworkV6)
             return remoteIp.ToString();
 
         Span<byte> bytes = stackalloc byte[16];
