@@ -1,109 +1,149 @@
-# Webový a mobilní frontend aplikace E-learning založený na Vue.js
+# Frontend (Vue 3 SPA / PWA)
 
----
+Webový frontend e-learningu. Mluví s ASP.NET Core API přes `/api`.
 
-## Tech Stack
+## Tech stack
 
-- **Jádro:** [Vue 3](https://vuejs.org/) (Composition API, `<script setup>`), [TypeScript](https://www.typescriptlang.org/)
-- **Build nástroj & Cesty:** [Vite](https://vite.dev/), `@/` aliasy
-- **Routování:** [Vue Router](https://router.vuejs.org/) (lazy-loaded routes, typovaná `meta`)
-- **Stav aplikace:**
-    - **Server State:** [TanStack Vue Query](https://tanstack.com/query/latest) (cachování, synchronizace API dat)
-    - **Client State:** [Pinia](https://pinia.vuejs.org/) (Setup stores, správa UI stavu a auth)
-- **UI & Stylování:** [OpenVue](https://openvue.org/) (komunitní MIT fork PrimeVue 4), [Tailwind CSS v4](https://tailwindcss.com/) (`tailwindcss-primeui`), [@openvue/openicons](https://openvue.org/) (`oi oi-*` ikony)
-- **Formuláře & Validace:** [VeeValidate](https://vee-validate.logaretm.com/)
-- **HTTP & Auth:** [Axios](https://axios-http.com/) (interceptory pro JWT a 401), `jwt-decode`
-- **Lokalizace:** [Vue I18n](https://vue-i18n.intlify.dev/)
-- **Utilities:** [VueUse](https://vueuse.org/)
-- **Testování:** [Vitest](https://vitest.dev/) (unit), [Playwright](https://playwright.dev/) (e2e)
+| Vrstva | Technologie |
+| --- | --- |
+| Framework | Vue 3 + `<script setup>` + TypeScript |
+| Build | Vite (`@/` → `src/`) |
+| Routing | Vue Router (lazy routes) |
+| Server state | TanStack Vue Query |
+| Client state | Pinia (prakticky jen auth) |
+| UI | OpenVue (fork PrimeVue) + Tailwind CSS v4 |
+| HTTP | Axios (+ `jwt-decode`) |
+| Formuláře | VeeValidate |
+| i18n | Vue I18n (`cs`, `en`) |
+| Utilities | VueUse |
+| Testy | Vitest (unit), Playwright (e2e) |
 
----
+Node: `^22.18` nebo `>=24.12`. Aplikace je PWA (`vite-plugin-pwa` + manifest v `vite.config.ts`).
 
-## Struktura projektu
+## Struktura
 
 ```text
 src/
-├── assets/           # Globální styly (Tailwind v4, custom varianty)
-├── components/       # Vlastní Vue komponenty
-├── composables/      # Vlastní composables
-├── i18n/             # Jazykové mutace (cs, en)
-├── layouts/          # Layouty
-├── router/           # Konfigurace routeru (index.ts + routes.ts)
-├── services/         # API služby (axios instance, auth, users, courses atd.)
-├── stores/           # Pinia stores
-├── utils/            # Pomocné funkce
-├── views/            # Stránky (HomeView, NotFoundView atd.)
-├── App.vue           # Hlavní komponenta (Toast, ConfirmDialog, RouterView)
-├── main.ts           # Vstupní bod, registrace pluginů
-├── auto-imports.d.ts # Automaticky generované typy pro auto-importy (neupravovat ručně)
-└── components.d.ts   # Automaticky generované typy pro OpenVue/custom komponenty
+├── assets/           # styly (Tailwind)
+├── components/       # UI podle domény (courses, instructor, admin, …)
+├── composables/      # Vue Query hooky + usePermissions
+├── i18n/             # locale JSON (cs, en)
+├── layouts/          # Auth / Main / Instructor / Admin
+├── router/           # routes.ts + beforeEach guard
+├── services/         # čisté API volání (axios)
+├── stores/           # Pinia (auth)
+├── types/            # DTO a route meta
+├── utils/            # formátování, sanitizace HTML, parse ID
+├── views/            # stránky napojené na router
+├── App.vue
+├── main.ts
+├── auto-imports.d.ts # generované – neupravovat ručně
+└── components.d.ts   # generované – neupravovat ručně
 ```
 
----
+## Spuštění
 
-## Požadavky pro vývoj
+```bash
+cd frontend
+cp .env.example .env   # VITE_API_URL=/api
+npm install
+npm run dev            # http://localhost:5173
+```
 
-- **Node.js:** v24+
-- **NPM**
-- **VS Code nebo WebStorm** (doporučeno)
-- **Pro vývoj mobilních aplikací:**
-    - **Android:** Android Studio + JDK
-    - **iOS (pouze macOS):** Xcode + CocoaPods
+Vite proxy směruje `/api` na backend (`http://localhost:8080`, případně `VITE_DEV_API_PROXY`). Backend spusť z IDE + `docker compose -f docker-compose.dev.backend.yaml up -d`, nebo celý stack přes `docker-compose.dev.frontend.yaml`.
 
----
+## Tok dat
 
-## Instalace a spuštění projektu
+1. View / komponenta zavolá composable (`useCourseDetailQuery`, `useEnrollCourseMutation`, …).
+2. Composable použije TanStack Query a klíč z `composables/queryKeys.ts`.
+3. `queryFn` / `mutationFn` volá **service** (`coursesService.getById`, …).
+4. Service jde přes sdílenou axios instanci `api` v `services/api.ts`.
 
-1. **Klonování repozitáře a instalace závislostí:**
-   ```bash
-   git clone <url-repozitari>
-   cd <nazev-projektu>
-   npm install
-   ```
+Services nic necachují a neznají Vue. Query řeší loading, cache a invalidaci.
 
-2. **Konfigurace prostředí:**
-   Zkopírujte vzorový soubor s proměnnými prostředí (pokud existuje) nebo vytvořte `.env`:
-   ```bash
-   cp .env.example .env
-   ```
+**Pravidlo:** data z API → Vue Query. Pinia jen pro klientský stav (access token, user z JWT).
 
-3. **Spuštění lokálního vývojového serveru (Web):**
-   ```bash
-   npm run dev
-   ```
-   Aplikace poběží na `http://localhost:5173`.
+Po mutaci obvykle invalidujeme příslušnou větev `queryKeys` (např. `queryKeys.courses.all`). Výchozí QueryClient (`main.ts`): `staleTime` 5 minut, `retry: 1`, bez refetch při focusu okna.
 
----
+## API klient
 
-## Testování a kvalita kódu
+Axios (`services/api.ts`):
 
-- **Spuštění jednotkových testů (Vitest):**
-  ```bash
-  npm run test:unit
-  ```
-- **End-to-end testy (Playwright):**
-  Předpoklady: běžící backend na `http://localhost:8080` s Development seedem (`student`/`student`, `admin`/`admin`) a DB/Redis (např. `docker compose -f docker-compose.dev.backend.yaml up -d` + backend z IDE, nebo `docker compose -f docker-compose.dev.frontend.yaml up -d`).
-  ```bash
-  npx playwright install chromium
-  npm run test:e2e
-  ```
-  Interaktivní režim: `npm run test:e2e:ui`. Playwright spustí Vite na `http://localhost:5173` se same-origin `/api` (Vite proxy → `http://localhost:8080`). V UI módu vypni **Watch**, jinak Vite HMR může testy znovu spouštět dokola.
-- **Kontrola typů (TypeScript):**
-  ```bash
-  npm run type-check
-  ```
-- **Lintování kódu (ESLint, Oxlint):**
-  ```bash
-  npm run lint
-  ```
-- **Formátování kódu (Prettier):**
-  ```bash
-  npm run format
-  ```
----
+- `withCredentials: true` (HttpOnly refresh cookie)
+- request interceptor: `Authorization: Bearer …`, `Accept-Language` podle locale
+- response interceptor: při `401` tichý refresh + fronta paralelních requestů; když refresh spadne → clear session a redirect na login
 
-## Užitečné tipy pro vývoj
+Chyby (ProblemDetails): `getApiErrorMessage()`. Stránkování/filtry: `serializeQueryParams()` – objekt `Filters` se serializuje na JSON string. Typy DTO: `types/api.ts` (wrapper `data` + `metadata`).
 
-- **Auto-importy:** Funkce z Vue, VueUse, VeeValidate, komponenty z OpenVue se **importují automaticky**. Importují se také vlastní komponenty a vlastní funkce a typy. Nemusíte psát `import { ref } from 'vue'` ani `import { Button } from 'openvue'`.
-- **Ikony:** V projektu se používá balíček `@openvue/openicons`. Ikony se vkládají s prefixem `oi`, např. `<i class="oi oi-home" />` nebo v tlačítkách `icon="oi oi-sun"`.
-- **Server vs. Client State:** Pro data z API používejte výhradně **TanStack Query**. Pinia slouží pouze pro klientský stav (auth token, UI preference).
+## Autentizace
+
+Access token je **jen v paměti** (Pinia). Refresh token je HttpOnly cookie ze serveru.
+
+Po obnovení stránky:
+
+1. Router guard počká na `authStore.initializeAuth()`.
+2. Pokud je v `localStorage` flag `has_session`, zavolá se `POST /api/auth/refresh`.
+3. Bez flagu / při neúspěchu zůstane uživatel odhlášený.
+
+Login/register nastaví token + user + `has_session`. Logout volá API a smaže lokální stav.
+
+Role: `Admin` | `Instructor` | `Student` (`UserRoles` v `types/api.ts`).
+
+## Routing a RBAC
+
+Routy: `router/routes.ts`. Meta:
+
+- `requiresAuth` – musí být přihlášený
+- `guestOnly` – login/register; přihlášený → home
+- `roles` – seznam povolených rolí; jinak → `/forbidden`
+
+| Cesta | Layout | Kdo |
+| --- | --- | --- |
+| `/login`, `/register` | AuthLayout | host |
+| `/`, kurzy, lekce, kvízy, profil | MainLayout | přihlášený |
+| `/instructor…` | InstructorLayout | Instructor, Admin |
+| `/admin…` | AdminLayout | Admin |
+
+V UI stejná logika přes `usePermissions()` (`canManageCourses`, `canManageUsers`, …).
+
+## Domény v UI
+
+- **Student:** katalog/home, detail kurzu, lekce, kvíz, zápis, profil
+- **Lektor:** dashboard + editor kurzu (sekce, lekce, kvízy, otázky)
+- **Admin:** uživatelé, role, sessions
+
+Komponenty podle domény (`components/courses`, `components/instructor`, …). Views spíš skládají a napojují query; těžší UI je v components. HTML z Quillu před vykreslením přes `sanitizeHtml` (`utils/html.ts` + DOMPurify).
+
+## i18n a UI
+
+Locale default `cs`, fallback `en`, preference v `localStorage` (`app_locale`). Texty: `i18n/locales/*.json`.
+
+OpenVue téma Aura, dark mode přes třídu `.dark` (VueUse `useDark`). Ikony: `@openvue/openicons` → `oi oi-*` (např. `<i class="oi oi-home" />`, `icon="oi oi-sun"`).
+
+Vue / VueUse / OpenVue / VeeValidate / composables / services se auto-importují (`vite.config.ts`) – nemusíš psát `import { ref } from 'vue'` ani `import { Button } from 'openvue'`.
+
+## Konvence
+
+- Nové API → service metoda → query/mutation composable → případně nový `queryKeys` záznam
+- Parametry query berou `MaybeRefOrGetter` (`ref` i plain hodnoty)
+- ID z route: `parsePositiveId` (`utils/route.ts`)
+- Toast / confirm: `useToast`, `useConfirm`
+
+## Testy a kvalita
+
+```bash
+npm run test:unit
+npm run type-check
+npm run lint
+npm run format
+```
+
+E2e (Playwright) potřebuje backend na `:8080` s Development seedem (`student`/`student`, `admin`/`admin`) a DB/Redis:
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+# interaktivně: npm run test:e2e:ui  (vypni Watch, jinak HMR restartuje testy dokola)
+```
+
+Playwright si sám zvedne Vite; API jde přes same-origin `/api` proxy. Speky: `e2e/` (auth, RBAC, enroll, learning path, admin, instructor).
