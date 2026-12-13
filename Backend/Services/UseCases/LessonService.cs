@@ -91,21 +91,20 @@ public sealed class LessonService(AppDbContext db, ICurrentUser currentUser, IPa
     {
         await courseAuthorization.EnsureCanAccessLessonAsync(lessonId, ct);
 
-        var (rawAttachments, metadata) = await db.Lessons.AsNoTracking()
+        var (attachments, metadata) = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.Id == lessonId)
             .SelectMany(lesson => lesson.Attachments.Where(file => file.DeletedAtUtc == null))
-            .Select(file => new {
+            .Select(file => new AttachmentResponseDto(
                 file.Id,
                 file.FileName,
                 file.ContentType,
                 file.SizeBytes,
-                LessonId = lessonId
-            })
+                lessonId
+            ))
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        AttachmentResponseDto[] attachments = [.. rawAttachments.Select(attachment => new AttachmentResponseDto(attachment.Id, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.LessonId))];
         return (attachments, new Metadata(metadata, request));
     }
 

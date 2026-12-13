@@ -1,45 +1,35 @@
+using Backend.Extensions;
 using Backend.Models.Entities;
 
 namespace Backend.Models.DTOs.Response;
 
 public sealed record AnswerOptionResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    uint QuestionId);
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] string Text,
+    [property: Filterable] [property: Sortable] uint? ImageId,
+    [property: Filterable] [property: Sortable] uint QuestionId);
 
 public sealed record AnswerOptionEditorResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    bool IsCorrect,
-    uint QuestionId);
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] string Text,
+    [property: Filterable] [property: Sortable] uint? ImageId,
+    [property: Filterable] [property: Sortable] bool IsCorrect,
+    [property: Filterable] [property: Sortable] uint QuestionId);
 
-// Základní DTO (zachováno pro zpětnou kompatibilitu)
-public sealed record QuestionResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    QuestionType Type,
-    ushort Points,
-    uint QuizId);
-
-// Studentský pohled včetně možností bez IsCorrect: GET /api/questions/{questionId} a v kvízu
 public sealed record QuestionWithOptionsResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    QuestionType Type,
-    ushort Points,
-    uint QuizId,
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] string Text,
+    [property: Filterable] [property: Sortable] uint? ImageId,
+    [property: Filterable] [property: Sortable] QuestionType Type,
+    [property: Filterable] [property: Sortable] ushort Points,
+    [property: Filterable] [property: Sortable] uint QuizId,
     AnswerOptionResponseDto[] Options);
 
-// Lektorský pohled včetně IsCorrect: editor kvízu a POST /api/questions
 public sealed record QuestionEditorResponseDto(
-    uint Id,
-    string Text,
-    uint? ImageId,
-    QuestionType Type,
-    ushort Points,
-    uint QuizId,
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] string Text,
+    [property: Filterable] [property: Sortable] uint? ImageId,
+    [property: Filterable] [property: Sortable] QuestionType Type,
+    [property: Filterable] [property: Sortable] ushort Points,
+    [property: Filterable] [property: Sortable] uint QuizId,
     AnswerOptionEditorResponseDto[] Options);

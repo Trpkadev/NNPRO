@@ -1,19 +1,21 @@
+using Backend.Extensions;
+
 namespace Backend.Models.DTOs.Response;
 
 public sealed record CourseInstructorResponseDto(
-    uint Id,
-    string Username,
-    string Email);
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] string Username,
+    [property: Filterable] [property: Sortable] string Email);
 
 public record CourseResponseDto(
-    uint Id,
-    string Title,
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] string Title,
     string Description,
     bool HasAccess,
     CourseInstructorResponseDto[] Instructors,
-    int EnrolledStudentsCount,
-    int SectionsCount,
-    int LessonsCount);
+    [property: Filterable] [property: Sortable] int EnrolledStudentsCount,
+    [property: Filterable] [property: Sortable] int SectionsCount,
+    [property: Filterable] [property: Sortable] int LessonsCount);
 
 public sealed record CourseDetailResponseDto(
     uint Id,
@@ -27,13 +29,13 @@ public sealed record CourseDetailResponseDto(
     decimal ProgressPercent);
 
 public record CourseThumbnailResponseDto(
-    uint Id,
-    string Title,
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] string Title,
     string ShortDescription,
     bool HasAccess,
     bool IsEnrolled,
     CourseInstructorResponseDto[] Instructors,
-    uint TotalLessons,
-    uint CompletedLessons,
-    decimal ProgressPercent,
+    [property: Filterable] [property: Sortable] uint TotalLessons,
+    [property: Filterable] [property: Sortable] uint CompletedLessons,
+    [property: Filterable] [property: Sortable] decimal ProgressPercent,
     bool NeedsAccessKey);

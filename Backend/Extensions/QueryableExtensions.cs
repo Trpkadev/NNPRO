@@ -21,7 +21,7 @@ public static class QueryableExtensions {
 
         GetProperties(typeof(T)).TryGetValue(propertyName, out var property);
 
-        if (property is null || !IsSortableProperty(property))
+        if (property is null || QueryPolicyCache<T>.SortableProperties.Contains(property.Name) || !IsSortableProperty(property))
             throw new InvalidSortException(propertyName);
 
         var parameter = Expression.Parameter(typeof(T), "x");
@@ -99,6 +99,9 @@ public static class QueryableExtensions {
     {
         if (filters is null || filters.Count == 0)
             return source;
+
+        if (filters.Keys.Any(key => !QueryPolicyCache<T>.FilterableProperties.Contains(key)))
+            throw ServiceException.BadRequest(Resources.ErrorInvalidFilterGeneric);
 
         var entityType = typeof(T);
         var parameter = Expression.Parameter(entityType, "x");

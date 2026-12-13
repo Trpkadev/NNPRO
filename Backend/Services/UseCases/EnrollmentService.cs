@@ -19,7 +19,7 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
         uint totalLessons = (uint)await db.Lessons.AsNoTracking()
             .CountAsync(lesson => lesson.Section.CourseId == id, ct);
 
-        var (rawUsers, metadata) = await db.Enrollments.AsNoTracking()
+        var (users, metadata) = await db.Enrollments.AsNoTracking()
             .Where(enrollment => enrollment.CourseId == id)
             .Select(enrollment => new {
                 enrollment.Student.Id,
@@ -28,29 +28,19 @@ public sealed class EnrollmentService(AppDbContext db, ICurrentUser currentUser,
                 enrollment.EnrolledAtUtc,
                 CompletedLessons = (uint)db.StudentLessonProgresses.Count(progress => progress.StudentId == enrollment.StudentId && progress.IsCompleted && progress.Lesson.Section.CourseId == id)
             })
-            .Select(item => new {
+            .Select(item => new EnrolledStudentResponseDto(
                 item.Id,
                 item.Username,
                 item.Email,
                 item.EnrolledAtUtc,
                 item.CompletedLessons,
-                TotalLessons = totalLessons,
-                ProgressPercent = Math.Round(totalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / totalLessons, 2)
-            })
+                totalLessons,
+                Math.Round(totalLessons == 0 ? 0m : (decimal)item.CompletedLessons * 100 / totalLessons, 2)
+            ))
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        EnrolledStudentResponseDto[] users = [
-            .. rawUsers.Select(user => new EnrolledStudentResponseDto(
-                user.Id,
-                user.Username,
-                user.Email,
-                user.EnrolledAtUtc,
-                user.CompletedLessons,
-                user.TotalLessons,
-                user.ProgressPercent))
-        ];
         return (users, new Metadata(metadata, request));
     }
 

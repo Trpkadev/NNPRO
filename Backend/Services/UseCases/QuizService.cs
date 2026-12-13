@@ -35,13 +35,13 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
 
         var query = db.Questions.AsNoTracking()
             .Where(question => question.QuizId == quizId)
-            .Select(question => new {
-                question.Id,
-                question.Text,
-                question.ImageId,
-                question.Type,
-                question.Points,
-                question.QuizId
+            .Select(question => new QuizQuestionRow {
+                Id = question.Id,
+                Text = question.Text,
+                ImageId = question.ImageId,
+                Type = question.Type,
+                Points = question.Points,
+                QuizId = question.QuizId
             })
             .Filter(requestQuery.Filters);
 
@@ -341,5 +341,14 @@ public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPagi
             .ToArrayAsync(ct);
 
         return openAttempts.FirstOrDefault(attempt => !QuizAttemptPolicy.IsExpired(attempt.StartedAtUtc, timeLimitSeconds, nowUtc, config.Value))?.Id;
+    }
+
+    private sealed class QuizQuestionRow {
+        [Filterable] [Sortable] public uint Id { get; init; }
+        [Filterable] public string Text { get; init; } = string.Empty;
+        [Filterable] [Sortable] public uint? ImageId { get; init; }
+        [Filterable] [Sortable] public QuestionType Type { get; init; }
+        [Filterable] [Sortable] public ushort Points { get; init; }
+        [Filterable] [Sortable] public uint QuizId { get; init; }
     }
 }

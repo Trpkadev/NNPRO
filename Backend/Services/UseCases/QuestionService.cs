@@ -73,12 +73,12 @@ public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, I
 
         var query = db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
-            .Select(option => new {
+            .Select(option => new AnswerOptionResponseDto(
                 option.Id,
                 option.Text,
                 option.ImageId,
                 option.QuestionId
-            })
+            ))
             .Filter(requestQuery.Filters);
 
         bool isInstructorOrAdmin = manageAuth == CourseAuthorizationResult.Allowed;
@@ -89,29 +89,26 @@ public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, I
         else
             query = query.OrderByProperty(requestQuery.Sorting);
 
-        var (rawOptions, metadata) = await query.ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
-
-        AnswerOptionResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionResponseDto(option.Id, option.Text, option.ImageId, option.QuestionId))];
+        var (options, metadata) = await query.ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
         return (options, new Metadata(metadata, requestQuery));
     }
 
     public async Task<(AnswerOptionEditorResponseDto[] Options, Metadata metadata)> GetOptionsForEditorAsync(uint questionId, RequestQuery requestQuery, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);
-        var (rawOptions, metadata) = await db.AnswerOptions.AsNoTracking()
+        var (options, metadata) = await db.AnswerOptions.AsNoTracking()
             .Where(option => option.QuestionId == questionId)
-            .Select(option => new {
+            .Select(option => new AnswerOptionEditorResponseDto(
                 option.Id,
                 option.Text,
                 option.ImageId,
                 option.IsCorrect,
                 option.QuestionId
-            })
+            ))
             .Filter(requestQuery.Filters)
             .OrderByProperty(requestQuery.Sorting)
             .ToPagedResultAsync(requestQuery, paginationPolicy.MaxUnpagedItems, ct);
 
-        AnswerOptionEditorResponseDto[] options = [.. rawOptions.Select(option => new AnswerOptionEditorResponseDto(option.Id, option.Text, option.ImageId, option.IsCorrect, option.QuestionId))];
         return (options, new Metadata(metadata, requestQuery));
     }
 

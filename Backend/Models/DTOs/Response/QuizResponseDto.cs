@@ -1,19 +1,19 @@
+using Backend.Extensions;
+
 namespace Backend.Models.DTOs.Response;
 
-// Položka kvízu v osnově kurzu a v GET /api/sections/{sectionId}/quizzes
 public sealed record QuizSummaryResponseDto(
-    uint Id,
-    string Title,
-    ushort? MaxAttempts,
-    uint? TimeLimitSeconds,
-    decimal PassingThresholdPercent,
-    uint SectionId,
-    int QuestionsCount,
-    int MyAttemptsCount,
-    decimal? BestScorePercent,
-    bool IsPassed);
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] string Title,
+    [property: Filterable] [property: Sortable] ushort? MaxAttempts,
+    [property: Filterable] [property: Sortable] uint? TimeLimitSeconds,
+    [property: Filterable] [property: Sortable] decimal PassingThresholdPercent,
+    [property: Filterable] [property: Sortable] uint SectionId,
+    [property: Filterable] [property: Sortable] int QuestionsCount,
+    [property: Filterable] [property: Sortable] int MyAttemptsCount,
+    [property: Filterable] [property: Sortable] decimal? BestScorePercent,
+    [property: Filterable] [property: Sortable] bool IsPassed);
 
-// Detail kvízu pro studenta: GET /api/quizzes/{quizId}
 public record QuizResponseDto(
     uint Id,
     string Title,
@@ -28,7 +28,6 @@ public record QuizResponseDto(
     QuestionWithOptionsResponseDto[] Questions,
     MyQuizAttemptResponseDto[] MyAttempts);
 
-// Detail kvízu pro lektora: GET /api/quizzes/{quizId}/editor
 public sealed record QuizEditorResponseDto(
     uint Id,
     string Title,

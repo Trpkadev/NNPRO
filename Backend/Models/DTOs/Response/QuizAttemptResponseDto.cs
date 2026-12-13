@@ -1,25 +1,25 @@
+using Backend.Extensions;
 using Backend.Models.Entities;
 
 namespace Backend.Models.DTOs.Response;
 
-// Přehled všech pokusů pro lektora: GET /api/quizzes/{quizId}/attempts
 public sealed record QuizAttemptResponseDto(
-    uint Id,
-    uint QuizId,
-    uint StudentId,
-    string StudentUsername,
-    string StudentEmail,
-    DateTime StartedAtUtc,
-    DateTime? SubmittedAtUtc,
-    decimal ScorePercent,
-    bool IsPassed);
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] uint QuizId,
+    [property: Filterable] [property: Sortable] uint StudentId,
+    [property: Filterable] [property: Sortable] string StudentUsername,
+    [property: Filterable] [property: Sortable] string StudentEmail,
+    [property: Filterable] [property: Sortable] DateTime StartedAtUtc,
+    [property: Filterable] [property: Sortable] DateTime? SubmittedAtUtc,
+    [property: Filterable] [property: Sortable] decimal ScorePercent,
+    [property: Filterable] [property: Sortable] bool IsPassed);
 
 public sealed record MyQuizAttemptResponseDto(
-    uint Id,
-    DateTime StartedAtUtc,
-    DateTime? SubmittedAtUtc,
-    decimal ScorePercent,
-    bool IsPassed);
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] DateTime StartedAtUtc,
+    [property: Filterable] [property: Sortable] DateTime? SubmittedAtUtc,
+    [property: Filterable] [property: Sortable] decimal ScorePercent,
+    [property: Filterable] [property: Sortable] bool IsPassed);
 
 public sealed record QuizAttemptOptionResponseDto(
     uint Id,
@@ -39,7 +39,6 @@ public sealed record QuizAttemptQuestionResultDto(
     uint[]? SelectedOptionIds,
     QuizAttemptOptionResponseDto[] Options);
 
-// Vyhodnocený i rozpracovaný pokus: GET /api/quizzes/attempt/{attemptId} i POST /api/quizzes/attempt/end
 public sealed record QuizAttemptDetailResponseDto(
     uint Id,
     uint QuizId,

@@ -236,6 +236,9 @@
   <data name="ErrorInvalidFilter" xml:space="preserve">
     <value>Property {0} in filter is invalid.</value>
   </data>
+  <data name="ErrorInvalidFilterGeneric" xml:space="preserve">
+    <value>One or more properties in filter are not allowed</value>
+  </data>
   <data name="ErrorInvalidPassword" xml:space="preserve">
     <value>The provided password is invalid.</value>
   </data>

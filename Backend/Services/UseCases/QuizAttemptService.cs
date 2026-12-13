@@ -19,35 +19,23 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
     public async Task<(QuizAttemptResponseDto[] Attempts, Metadata Metadata)> GetAttemptsAsync(uint quizId, RequestQuery request, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuizAsync(quizId, ct);
-        var (rawAttempts, metadata) = await db.QuizAttempts.AsNoTracking()
+        var (attempts, metadata) = await db.QuizAttempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId && attempt.Attempter.Role == UserRole.Student)
-            .Select(attempt => new {
+            .Select(attempt => new QuizAttemptResponseDto(
                 attempt.Id,
                 attempt.QuizId,
-                StudentId = attempt.AttempterId,
-                StudentUsername = attempt.Attempter.Username,
-                StudentEmail = attempt.Attempter.Email,
+                attempt.AttempterId,
+                attempt.Attempter.Username,
+                attempt.Attempter.Email,
                 attempt.StartedAtUtc,
                 attempt.SubmittedAtUtc,
                 attempt.ScorePercent,
                 attempt.IsPassed
-            })
+            ))
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        QuizAttemptResponseDto[] attempts = [
-            .. rawAttempts.Select(attempt => new QuizAttemptResponseDto(
-                attempt.Id,
-                attempt.QuizId,
-                attempt.StudentId,
-                attempt.StudentUsername,
-                attempt.StudentEmail,
-                attempt.StartedAtUtc,
-                attempt.SubmittedAtUtc,
-                attempt.ScorePercent,
-                attempt.IsPassed))
-        ];
         return (attempts, new Metadata(metadata, request));
     }
 
@@ -61,27 +49,18 @@ public sealed class QuizAttemptService(AppDbContext db, ICurrentUser currentUser
 
         await courseAuthorization.EnsureCanAccessAsync(courseId, ct);
 
-        var (rawAttempts, metadata) = await db.QuizAttempts.AsNoTracking()
+        var (attempts, metadata) = await db.QuizAttempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId && attempt.AttempterId == currentUser.Id)
-            .Select(attempt => new {
+            .Select(attempt => new MyQuizAttemptResponseDto(
                 attempt.Id,
                 attempt.StartedAtUtc,
                 attempt.SubmittedAtUtc,
                 attempt.ScorePercent,
                 attempt.IsPassed
-            })
+            ))
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
-
-        MyQuizAttemptResponseDto[] attempts = [
-            .. rawAttempts.Select(attempt => new MyQuizAttemptResponseDto(
-                attempt.Id,
-                attempt.StartedAtUtc,
-                attempt.SubmittedAtUtc,
-                attempt.ScorePercent,
-                attempt.IsPassed))
-        ];
 
         return (attempts, new Metadata(metadata, request));
     }

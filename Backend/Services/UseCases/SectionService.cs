@@ -42,35 +42,23 @@ public sealed class SectionService(AppDbContext db, ICurrentUser currentUser, IP
     {
         await courseAuthorization.EnsureCanAccessSectionAsync(sectionId, ct);
 
-        var (rawLessons, metadata) = await db.Lessons.AsNoTracking()
+        var (lessons, metadata) = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.SectionId == sectionId)
-            .Select(lesson => new {
+            .Select(lesson => new LessonSummaryResponseDto(
                 lesson.Id,
                 lesson.Title,
                 lesson.Order,
                 lesson.SectionId,
-                HasVideo = lesson.VideoId != null,
-                AttachmentsCount = lesson.Attachments.Count(file => file.DeletedAtUtc == null),
-                IsCompleted = db.StudentLessonProgresses.Any(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id && progress.IsCompleted),
-                CompletedAtUtc = db.StudentLessonProgresses.Where(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id)
+                lesson.VideoId != null,
+                lesson.Attachments.Count(file => file.DeletedAtUtc == null),
+                db.StudentLessonProgresses.Any(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id && progress.IsCompleted),
+                db.StudentLessonProgresses.Where(progress => progress.StudentId == currentUser.Id && progress.LessonId == lesson.Id)
                     .Select(progress => progress.CompletedAtUtc)
                     .FirstOrDefault()
-            })
+            ))
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
-
-        LessonSummaryResponseDto[] lessons = [
-            .. rawLessons.Select(lesson => new LessonSummaryResponseDto(
-                lesson.Id,
-                lesson.Title,
-                lesson.Order,
-                lesson.SectionId,
-                lesson.HasVideo,
-                lesson.AttachmentsCount,
-                lesson.IsCompleted,
-                lesson.CompletedAtUtc))
-        ];
 
         var counts = await db.Sections.AsNoTracking()
             .Where(section => section.Id == sectionId)
@@ -87,39 +75,26 @@ public sealed class SectionService(AppDbContext db, ICurrentUser currentUser, IP
     {
         await courseAuthorization.EnsureCanAccessSectionAsync(sectionId, ct);
 
-        var (rawQuizzes, metadata) = await db.Quizzes.AsNoTracking()
+        var (quizzes, metadata) = await db.Quizzes.AsNoTracking()
             .Where(quiz => quiz.SectionId == sectionId)
-            .Select(quiz => new {
+            .Select(quiz => new QuizSummaryResponseDto(
                 quiz.Id,
                 quiz.Title,
                 quiz.MaxAttempts,
                 quiz.TimeLimitSeconds,
                 quiz.PassingThresholdPercent,
                 quiz.SectionId,
-                QuestionsCount = quiz.Questions.Count,
-                MyAttemptsCount = db.QuizAttempts.Count(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id),
-                BestScorePercent = db.QuizAttempts.Where(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id && attempt.SubmittedAtUtc != null)
+                quiz.Questions.Count,
+                db.QuizAttempts.Count(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id),
+                db.QuizAttempts.Where(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id && attempt.SubmittedAtUtc != null)
                     .Select(attempt => (decimal?)attempt.ScorePercent)
                     .Max(),
-                IsPassed = db.QuizAttempts.Any(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id && attempt.IsPassed)
-            })
+                db.QuizAttempts.Any(attempt => attempt.QuizId == quiz.Id && attempt.AttempterId == currentUser.Id && attempt.IsPassed)
+            ))
             .Filter(request.Filters)
             .OrderByProperty(request.Sorting)
             .ToPagedResultAsync(request, paginationPolicy.MaxUnpagedItems, ct);
 
-        QuizSummaryResponseDto[] quizzes = [
-            .. rawQuizzes.Select(quiz => new QuizSummaryResponseDto(
-                quiz.Id,
-                quiz.Title,
-                quiz.MaxAttempts,
-                quiz.TimeLimitSeconds,
-                quiz.PassingThresholdPercent,
-                quiz.SectionId,
-                quiz.QuestionsCount,
-                quiz.MyAttemptsCount,
-                quiz.BestScorePercent,
-                quiz.IsPassed))
-        ];
         return (quizzes, new Metadata(metadata, request));
     }
 

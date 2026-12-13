@@ -1,31 +1,30 @@
-// Models/DTOs/Response/UserResponseDto.cs
+using Backend.Extensions;
+
 namespace Backend.Models.DTOs.Response;
 
-// Tabulka uživatelů v administraci: GET /api/users
 public record UserResponseDto(
-    uint Id,
-    string Username,
-    string Email,
-    string Role,
-    int EnrollmentCount,
-    int ActiveSessionCount);
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] string Username,
+    [property: Filterable] [property: Sortable] string Email,
+    [property: Filterable] [property: Sortable] string Role,
+    [property: Filterable] [property: Sortable] int EnrollmentCount,
+    [property: Filterable] [property: Sortable] int ActiveSessionCount);
 
-// Zapsané kurzy studenta: GET /api/users/me/courses
 public sealed record UserCourseResponseDto(
-    uint Id,
-    string Title,
+    [property: Filterable] [property: Sortable] uint Id,
+    [property: Filterable] [property: Sortable] string Title,
     string ShortDescription,
     CourseInstructorResponseDto[] Instructors,
-    uint CompletedLessons,
-    uint TotalLessons,
-    decimal ProgressPercent,
+    [property: Filterable] [property: Sortable] uint CompletedLessons,
+    [property: Filterable] [property: Sortable] uint TotalLessons,
+    [property: Filterable] [property: Sortable] decimal ProgressPercent,
     uint? NextLessonId,
     string? NextLessonTitle);
 
 public sealed record UserLessonProgressResponseDto(
-    uint LessonId,
-    string LessonTitle,
-    uint SectionId,
-    uint CourseId,
-    bool IsCompleted,
-    DateTime? CompletedAtUtc);
+    [property: Filterable] [property: Sortable] uint LessonId,
+    [property: Filterable] [property: Sortable] string LessonTitle,
+    [property: Filterable] [property: Sortable] uint SectionId,
+    [property: Filterable] [property: Sortable] uint CourseId,
+    [property: Filterable] [property: Sortable] bool IsCompleted,
+    [property: Filterable] [property: Sortable] DateTime? CompletedAtUtc);
