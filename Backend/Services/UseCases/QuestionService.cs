@@ -15,7 +15,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IOptions<Config> config, TimeProvider timeProvider, ILogger<QuestionService> logger, ICourseAuthorization courseAuthorization, IQuizShuffler quizShuffler) : IQuestionService {
+public sealed class QuestionService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IOptions<BackgroundJobsOptions> config, TimeProvider timeProvider, ILogger<QuestionService> logger, ICourseAuthorization courseAuthorization, IQuizShuffler quizShuffler) : IQuestionService {
     public async Task<QuestionEditorResponseDto> GetByIdAsync(uint questionId, CancellationToken ct)
     {
         await courseAuthorization.EnsureCanManageQuestionAsync(questionId, ct);

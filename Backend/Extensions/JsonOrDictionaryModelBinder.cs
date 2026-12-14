@@ -1,14 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
+using Backend.Configuration;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Extensions;
 
-public class JsonOrDictionaryModelBinder : IModelBinder {
-    private const int MaxFilterCount = 10;
-    private const int MaxFilterKeyLength = 64;
-    private const int MaxFilterValueLength = 128;
-
+public sealed class JsonOrDictionaryModelBinder(IOptions<ApiLimitsOptions> apiLimits) : IModelBinder {
     public Task BindModelAsync(ModelBindingContext bindingContext)
     {
         ArgumentNullException.ThrowIfNull(bindingContext);
@@ -55,17 +53,17 @@ public class JsonOrDictionaryModelBinder : IModelBinder {
                 }
         }
 
-        if (resultDict.Count > MaxFilterCount)
+        if (resultDict.Count > apiLimits.Value.MaxFilterCount)
         {
-            bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, string.Format(CultureInfo.InvariantCulture, Resources.TooManyFiltersError, MaxFilterCount));
+            bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, string.Format(CultureInfo.InvariantCulture, Resources.TooManyFiltersError, apiLimits.Value.MaxFilterCount));
             bindingContext.Result = ModelBindingResult.Failed();
             return Task.CompletedTask;
         }
 
         foreach ((string key, string? value) in resultDict)
-            if (key.Length > MaxFilterKeyLength || (value?.Length ?? 0) > MaxFilterValueLength)
+            if (key.Length > apiLimits.Value.MaxFilterKeyLength || (value?.Length ?? 0) > apiLimits.Value.MaxFilterValueLength)
             {
-                bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, string.Format(CultureInfo.InvariantCulture, Resources.FilterLengthExceededError, MaxFilterKeyLength, MaxFilterValueLength));
+                bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, string.Format(CultureInfo.InvariantCulture, Resources.FilterLengthExceededError, apiLimits.Value.MaxFilterKeyLength, apiLimits.Value.MaxFilterValueLength));
                 bindingContext.Result = ModelBindingResult.Failed();
                 return Task.CompletedTask;
             }

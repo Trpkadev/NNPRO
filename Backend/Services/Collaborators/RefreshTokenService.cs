@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace Backend.Services.Collaborators;
 
 public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenService> logger, IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider, ITokenBlacklistService tokenBlacklistService, IJwtTokenGenerator jwtTokenGenerator, IRefreshTokenHasher refreshTokenHasher) : IRefreshTokenService {
-    private static readonly TimeSpan ConcurrentRotationGraceWindow = TimeSpan.FromSeconds(5);
+    private readonly TimeSpan _concurrentRotationGraceWindow = TimeSpan.FromSeconds(jwtOptions.Value.ConcurrentRotationGraceSeconds);
 
     public (AuthResponseDto Response, RefreshToken RefreshToken) CreateTokenPair(User user, string? clientIp, string? userAgent, string? deviceName)
     {
@@ -273,7 +273,7 @@ public sealed class RefreshTokenService(AppDbContext db, ILogger<RefreshTokenSer
         }
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
-        if (nowUtc - tokenState.RevokedAtUtc.Value <= ConcurrentRotationGraceWindow)
+        if (nowUtc - tokenState.RevokedAtUtc.Value <= _concurrentRotationGraceWindow)
         {
             logger.InvalidRefreshToken(clientIp);
             return new IRefreshTokenService.RefreshTokenResult(IRefreshTokenService.RefreshTokenStatus.ConcurrentRotation);

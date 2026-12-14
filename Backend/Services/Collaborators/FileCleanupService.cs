@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.Collaborators;
 
-public sealed class FileCleanupService(IDbContextFactory<AppDbContext> dbContextFactory, IOptions<Config> config, IOptions<FileStorageOptions> fileStorageOptions, TimeProvider timeProvider, ILogger<FileCleanupService> logger) : BackgroundService {
+public sealed class FileCleanupService(IDbContextFactory<AppDbContext> dbContextFactory, IOptions<BackgroundJobsOptions> config, IOptions<FileStorageOptions> fileStorageOptions, TimeProvider timeProvider, ILogger<FileCleanupService> logger) : BackgroundService {
     private async Task CleanupDeletedFilesAsync(CancellationToken ct)
     {
         ushort batchSize = fileStorageOptions.Value.FileCleanupBatchSize;

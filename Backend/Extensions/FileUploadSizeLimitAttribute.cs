@@ -14,7 +14,7 @@ public sealed class FileUploadSizeLimitAttribute : Attribute, IFilterFactory {
     private sealed class Filter(IOptions<FileStorageOptions> storageOptions) : IResourceFilter {
         public void OnResourceExecuting(ResourceExecutingContext context)
         {
-            long maxBytes = storageOptions.Value.MaxFileSizeBytes + 1024 * 1024; // 1MB reserve for multipart headers
+            long maxBytes = storageOptions.Value.MaxFileSizeBytes + storageOptions.Value.MultipartOverheadBytes;
 
             var bodySizeFeature = context.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
             if (bodySizeFeature is { IsReadOnly: false })
