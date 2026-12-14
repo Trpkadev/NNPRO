@@ -29,16 +29,51 @@ public sealed class BackendWebApplicationFactory(IntegrationTestFixture fixture)
             ["JwtOptions:Audience"] = TestJwtAudience,
             ["JwtOptions:AccessTokenExpirationMinutes"] = "10",
             ["JwtOptions:RefreshTokenExpirationDays"] = "1",
+            ["JwtOptions:MaxActiveSessionsPerUser"] = "10",
+            ["JwtOptions:ConcurrentRotationGraceSeconds"] = "5",
+
             ["CorsSettings:AllowedOrigins:0"] = AllowedOrigin,
+
             ["FileStorageOptions:RootPath"] = fixture.FileStorageRootPath,
             ["FileStorageOptions:MaxFileSizeBytes"] = "10485760",
+            ["FileStorageOptions:MultipartOverheadBytes"] = "1048576",
             ["FileStorageOptions:DeletedFileRetentionSeconds"] = "3600",
             ["FileStorageOptions:FileCleanupBatchSize"] = "20",
+            ["FileStorageOptions:MaxUserStorageBytes"] = (128L * 1024 * 1024).ToString(),
+            ["FileStorageOptions:MaxTotalStorageBytes"] = (1L * 1024 * 1024 * 1024).ToString(),
+
             ["DatabaseLimitsOptions:MaxItemsLoadedWithoutPagination"] = "50",
-            ["Config:NetworkDelayToleranceSeconds"] = "5",
-            ["Config:QuizAttemptCleanupIntervalSeconds"] = "30",
-            ["Config:FileCleanupIntervalSeconds"] = "3600",
-            ["Config:QuizAttemptCleanupBatchSize"] = "500"
+
+            ["BackgroundJobsOptions:NetworkDelayToleranceSeconds"] = "5",
+            ["BackgroundJobsOptions:QuizAttemptCleanupIntervalSeconds"] = "30",
+            ["BackgroundJobsOptions:FileCleanupIntervalSeconds"] = "3600",
+            ["BackgroundJobsOptions:QuizAttemptCleanupBatchSize"] = "500",
+            ["BackgroundJobsOptions:RefreshTokenCleanupIntervalSeconds"] = "86400",
+
+            ["LoggingFileOptions:LogDirectory"] = fixture.LogDirectory,
+            ["LoggingFileOptions:LogRetentionDays"] = "14",
+            ["LoggingFileOptions:MaxDailySegments"] = "10",
+            ["LoggingFileOptions:StandardDailyLimitBytes"] = (45L * 1024 * 1024).ToString(),
+            ["LoggingFileOptions:MaxDailyFileSizeBytes"] = (50L * 1024 * 1024).ToString(),
+
+            ["ApiLimitsOptions:MaxJsonRequestBodyBytes"] = (2L * 1024 * 1024).ToString(),
+            ["ApiLimitsOptions:MaxFilterCount"] = "10",
+            ["ApiLimitsOptions:MaxFilterKeyLength"] = "64",
+            ["ApiLimitsOptions:MaxFilterValueLength"] = "128",
+
+            ["RateLimitingOptions:PublicAnonymousReadPerMinute"] = "20",
+            ["RateLimitingOptions:PublicAnonymousWritePerMinute"] = "5",
+            ["RateLimitingOptions:PublicAuthenticatedReadPerMinute"] = "100",
+            ["RateLimitingOptions:PublicAuthenticatedWritePerMinute"] = "30",
+            ["RateLimitingOptions:AuthRequestsPerMinute"] = "10",
+            ["RateLimitingOptions:EnrollmentRequestsPerMinute"] = "5",
+
+            ["PasswordHashingOptions:MemorySizeKiB"] = "8192",
+            ["PasswordHashingOptions:Iterations"] = "1",
+            ["PasswordHashingOptions:Parallelism"] = "1",
+            ["PasswordHashingOptions:MaxConcurrentHashes"] = "4",
+
+            ["RedisOptions:InstancePrefix"] = "Elearning_Test_"
         };
 
         foreach ((string key, string? value) in settings)

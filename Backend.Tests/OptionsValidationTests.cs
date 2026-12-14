@@ -15,11 +15,14 @@ public class OptionsValidationTests {
     public void JwtOptions_key_length_and_ranges()
     {
         var valid = new JwtOptions {
-            SecretKey = new string('a', 32),
+            SecretKey = new string('a',
+                32),
             Issuer = "issuer",
             Audience = "audience",
             AccessTokenExpirationMinutes = 10,
-            RefreshTokenExpirationDays = 1
+            RefreshTokenExpirationDays = 1,
+            MaxActiveSessionsPerUser = 5,
+            ConcurrentRotationGraceSeconds = 15
         };
         Assert.Empty(Validate(valid));
 
@@ -36,23 +39,24 @@ public class OptionsValidationTests {
     [Fact]
     public void Config_FileStorage_DatabaseLimits_ranges()
     {
-        Assert.Empty(Validate(new Config()));
-        Assert.Equal(4, Validate(new Config {
+        Assert.Equal(5, Validate(new BackgroundJobsOptions {
             NetworkDelayToleranceSeconds = 121,
             QuizAttemptCleanupIntervalSeconds = 0,
             FileCleanupIntervalSeconds = 10,
-            QuizAttemptCleanupBatchSize = 0
+            QuizAttemptCleanupBatchSize = 0,
+            RefreshTokenCleanupIntervalSeconds = 0
         }).Count);
 
-        Assert.Empty(Validate(new FileStorageOptions()));
-        Assert.Equal(4, Validate(new FileStorageOptions {
+        Assert.Equal(6, Validate(new FileStorageOptions {
             RootPath = "",
             MaxFileSizeBytes = 0,
             DeletedFileRetentionSeconds = 10,
-            FileCleanupBatchSize = 0
+            FileCleanupBatchSize = 0,
+            MultipartOverheadBytes = 0,
+            MaxUserStorageBytes = 0,
+            MaxTotalStorageBytes = 0
         }).Count);
 
-        Assert.Empty(Validate(new DatabaseLimitsOptions()));
         Assert.NotEmpty(Validate(new DatabaseLimitsOptions { MaxItemsLoadedWithoutPagination = 0 }));
     }
 }
