@@ -128,7 +128,6 @@ services:
     networks:
       app_net:
         ipv4_address: 172.28.0.2
-    
     logging:
       driver: "json-file"
       options:
