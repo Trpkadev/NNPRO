@@ -139,6 +139,7 @@
   "lessons": {
     "lesson": "Lesson",
     "lessons": "Lessons",
+    "previewAttachment": "Preview",
     "noLessons": "No lessons in this section yet.",
     "completed": "Completed",
     "incomplete": "Incomplete",

@@ -195,9 +195,7 @@ async function handleSave() {
           :disabled="isSaving"
           @select="handleImageSelected"
         />
-        <p v-if="selectedImageFile" class="text-xs text-surface-500">
-          {{ selectedImageFile.name }}
-        </p>
+        <LocalMediaPreview v-if="selectedImageFile" :file="selectedImageFile" />
         <AuthFileImage
           v-else-if="currentImageId && !clearExistingImage"
           :file-id="currentImageId"

@@ -24,6 +24,33 @@ const prevLesson = computed(() => lesson.value?.previousLesson ?? null)
 const nextLesson = computed(() => lesson.value?.nextLesson ?? null)
 const attachments = computed(() => lesson.value?.attachments ?? [])
 
+const youtubeEmbedUrl = computed(() => {
+  const html = sanitizeHtml(lesson.value?.content)
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+
+  for (const link of doc.querySelectorAll('a[href]')) {
+    const href = link.getAttribute('href')
+    if (!href) continue
+
+    try {
+      const url = new URL(href)
+
+      if (url.protocol !== 'https:') continue
+
+      if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(url.hostname)) {
+        continue
+      }
+
+      const embedUrl = getYoutubeEmbedUrl(url.href)
+      if (embedUrl) return embedUrl
+    } catch {
+      continue
+    }
+  }
+
+  return null
+})
+
 async function handleToggleComplete() {
   if (!lesson.value || updateProgressMutation.isPending.value) {
     return
@@ -119,6 +146,29 @@ async function handleToggleComplete() {
 
       <!-- Výukové video -->
       <LessonVideoCard v-if="lesson.videoId" :video-id="lesson.videoId" :title="lesson.title" />
+      <div
+        v-if="youtubeEmbedUrl"
+        class="p-5 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800"
+      >
+        <div class="aspect-video w-full overflow-hidden rounded-xl">
+          <iframe
+            :src="youtubeEmbedUrl"
+            :title="lesson.title"
+            class="w-full h-full"
+            allow="
+              accelerometer;
+              autoplay;
+              clipboard-write;
+              encrypted-media;
+              gyroscope;
+              picture-in-picture;
+              web-share;
+            "
+            referrerpolicy="strict-origin-when-cross-origin"
+            allowfullscreen
+          />
+        </div>
+      </div>
 
       <!-- Formátovaný obsah lekce -->
       <article

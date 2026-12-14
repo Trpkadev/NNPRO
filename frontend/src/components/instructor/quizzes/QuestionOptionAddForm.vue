@@ -117,9 +117,7 @@ async function handleAddOption() {
         :disabled="disabled || isSubmitting"
         @select="handleNewImageSelected"
       />
-      <p v-if="newImageFile" class="text-xs text-surface-500">
-        {{ newImageFile.name }}
-      </p>
+      <LocalMediaPreview v-if="newImageFile" :file="newImageFile" />
     </div>
   </form>
 </template>

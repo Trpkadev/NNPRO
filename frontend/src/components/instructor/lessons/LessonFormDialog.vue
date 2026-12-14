@@ -178,9 +178,7 @@ async function handleSaveLesson() {
           @select="handleVideoSelected"
         />
 
-        <p v-if="selectedVideoFile" class="text-xs text-surface-500">
-          {{ selectedVideoFile.name }}
-        </p>
+        <LocalMediaPreview v-if="selectedVideoFile" :file="selectedVideoFile" />
         <p v-else-if="currentVideoId && !clearExistingVideo" class="text-xs text-surface-500">
           {{ t('instructor.lessonVideoAttached', { id: currentVideoId }) }}
         </p>
