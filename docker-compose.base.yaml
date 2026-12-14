@@ -72,7 +72,7 @@ services:
       DataProtection__CertificatePath: /home/app/dppfx/dataprotection.pfx
       DataProtection__CertificatePasswordFile: /home/app/dppfx/dataprotectionpassword
       ForwardedHeaders__KnownProxies__0: "172.28.0.2"
-      LOG_DIR: /app/logs
+      LoggingFileOptions__LogDirectory: /app/logs
       FileStorageOptions__RootPath: /app/uploads
     volumes:
       - dp_keys:/home/app/dp_keys
@@ -128,7 +128,7 @@ services:
     networks:
       app_net:
         ipv4_address: 172.28.0.2
-         
+    
     logging:
       driver: "json-file"
       options:

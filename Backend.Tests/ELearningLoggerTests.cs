@@ -1,5 +1,7 @@
+using Backend.Configuration;
 using Backend.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Tests;
 
@@ -11,9 +13,17 @@ public class ELearningLoggerTests {
         string tempLogDir = Path.Combine(Path.GetTempPath(), $"nnpro-logger-test-{Guid.NewGuid():N}");
         await using var writer = new StringWriter();
 
+        var logOptions = new LoggingFileOptions {
+            LogDirectory = tempLogDir,
+            LogRetentionDays = 14,
+            MaxDailySegments = 10,
+            StandardDailyLimitBytes = 45L * 1024 * 1024,
+            MaxDailyFileSizeBytes = 50L * 1024 * 1024
+        };
+
         try
         {
-            await using (var provider = new ELearningLoggerProvider(new FixedClock(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero)), writer, tempLogDir))
+            await using (var provider = new ELearningLoggerProvider(Options.Create(logOptions), new FixedClock(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero)), writer))
             {
                 var logger = provider.CreateLogger("Test.Category");
 
@@ -22,14 +32,14 @@ public class ELearningLoggerTests {
 
                 using (logger.BeginScope("RequestId=abc\r\ninjected"))
                 {
- #pragma warning disable CA1873
+#pragma warning disable CA1873
                     logger.LogInformation(new EventId(7, "TestEvt"), "User {UserId} logged\nin", 42);
- #pragma warning restore CA1873
+#pragma warning restore CA1873
                 }
 
- #pragma warning disable CA1873
+#pragma warning disable CA1873
                 logger.LogError(new InvalidOperationException("Boom"), "");
- #pragma warning restore CA1873
+#pragma warning restore CA1873
             }
 
             string consoleOutput = writer.ToString();

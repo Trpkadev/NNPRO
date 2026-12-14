@@ -13,11 +13,14 @@ public class AuthHttpContextTests {
         new Accessor(ctx),
         new FixedClock(new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero)),
         Options.Create(new JwtOptions {
-            SecretKey = new string('k', 32),
+            SecretKey = new string('k',
+                32),
             Issuer = "i",
             Audience = "a",
             AccessTokenExpirationMinutes = 10,
-            RefreshTokenExpirationDays = refreshDays
+            RefreshTokenExpirationDays = refreshDays,
+            MaxActiveSessionsPerUser = 10,
+            ConcurrentRotationGraceSeconds = 5
         }),
         Options.Create(new CorsSettings { AllowedOrigins = origins ?? [] }));
 

@@ -15,11 +15,14 @@ public class OptionsValidationTests {
     public void JwtOptions_key_length_and_ranges()
     {
         var valid = new JwtOptions {
-            SecretKey = new string('a', 32),
+            SecretKey = new string('a',
+                32),
             Issuer = "issuer",
             Audience = "audience",
             AccessTokenExpirationMinutes = 10,
-            RefreshTokenExpirationDays = 1
+            RefreshTokenExpirationDays = 1,
+            MaxActiveSessionsPerUser = 5,
+            ConcurrentRotationGraceSeconds = 15
         };
         Assert.Empty(Validate(valid));
 
@@ -36,23 +39,48 @@ public class OptionsValidationTests {
     [Fact]
     public void Config_FileStorage_DatabaseLimits_ranges()
     {
-        Assert.Empty(Validate(new Config()));
-        Assert.Equal(4, Validate(new Config {
+        Assert.Equal(5, Validate(new BackgroundJobsOptions {
             NetworkDelayToleranceSeconds = 121,
             QuizAttemptCleanupIntervalSeconds = 0,
             FileCleanupIntervalSeconds = 10,
-            QuizAttemptCleanupBatchSize = 0
+            QuizAttemptCleanupBatchSize = 0,
+            RefreshTokenCleanupIntervalSeconds = 0
         }).Count);
 
-        Assert.Empty(Validate(new FileStorageOptions()));
-        Assert.Equal(4, Validate(new FileStorageOptions {
+        Assert.Equal(6, Validate(new FileStorageOptions {
             RootPath = "",
             MaxFileSizeBytes = 0,
             DeletedFileRetentionSeconds = 10,
-            FileCleanupBatchSize = 0
+            FileCleanupBatchSize = 0,
+            MultipartOverheadBytes = 0,
+            MaxUserStorageBytes = 0,
+            MaxTotalStorageBytes = 0
         }).Count);
 
-        Assert.Empty(Validate(new DatabaseLimitsOptions()));
         Assert.NotEmpty(Validate(new DatabaseLimitsOptions { MaxItemsLoadedWithoutPagination = 0 }));
+    }
+
+    [Fact]
+    public void Cross_property_limits_and_cors_validation()
+    {
+        Assert.Empty(Validate(new CorsSettings()));
+
+        Assert.NotEmpty(Validate(new FileStorageOptions {
+            RootPath = "uploads",
+            MaxFileSizeBytes = 200,
+            MultipartOverheadBytes = 10,
+            DeletedFileRetentionSeconds = 600,
+            FileCleanupBatchSize = 10,
+            MaxUserStorageBytes = 100,
+            MaxTotalStorageBytes = 50
+        }));
+
+        Assert.NotEmpty(Validate(new LoggingFileOptions {
+            LogDirectory = "logs",
+            LogRetentionDays = 14,
+            MaxDailySegments = 10,
+            StandardDailyLimitBytes = 50 * 1024 * 1024,
+            MaxDailyFileSizeBytes = 45 * 1024 * 1024
+        }));
     }
 }

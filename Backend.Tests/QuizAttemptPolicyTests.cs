@@ -6,7 +6,14 @@ namespace Backend.Tests;
 
 public class QuizAttemptPolicyTests {
     private static readonly DateTime Started = new(2026, 4, 1, 12, 0, 0, DateTimeKind.Utc);
-    private static readonly Config Config = new() { NetworkDelayToleranceSeconds = 5 };
+
+    private static readonly BackgroundJobsOptions Config = new() {
+        NetworkDelayToleranceSeconds = 5,
+        QuizAttemptCleanupIntervalSeconds = 30,
+        FileCleanupIntervalSeconds = 3600,
+        QuizAttemptCleanupBatchSize = 500,
+        RefreshTokenCleanupIntervalSeconds = 86400
+    };
 
     [Fact]
     public void IsExpired_respects_limit_and_tolerance()

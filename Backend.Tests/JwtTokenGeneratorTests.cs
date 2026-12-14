@@ -16,7 +16,9 @@ public class JwtTokenGeneratorTests {
             Issuer = "test-issuer",
             Audience = "test-audience",
             AccessTokenExpirationMinutes = 15,
-            RefreshTokenExpirationDays = 7
+            RefreshTokenExpirationDays = 7,
+            MaxActiveSessionsPerUser = 10,
+            ConcurrentRotationGraceSeconds = 5
         });
 
         return new JwtTokenGenerator(opts, NullLogger<JwtTokenGenerator>.Instance, new FixedClock(new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero)));

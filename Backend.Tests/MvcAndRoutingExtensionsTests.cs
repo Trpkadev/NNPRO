@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using Backend.Configuration;
 using Backend.Exceptions;
 using Backend.Extensions;
 using Backend.Models.DTOs.Request;
@@ -9,10 +10,17 @@ using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Tests;
 
 public class MvcAndRoutingExtensionsTests {
+    private static readonly IOptions<ApiLimitsOptions> DefaultApiLimits = Options.Create(new ApiLimitsOptions {
+        MaxJsonRequestBodyBytes = 2 * 1024 * 1024,
+        MaxFilterCount = 10,
+        MaxFilterKeyLength = 64,
+        MaxFilterValueLength = 128
+    });
 
     private async static Task<DefaultModelBindingContext> BindFilters(string? rawValue)
     {
@@ -21,7 +29,7 @@ public class MvcAndRoutingExtensionsTests {
             ModelState = new ModelStateDictionary(),
             ValueProvider = new SimpleValueProvider("Filters", rawValue)
         };
-        await new JsonOrDictionaryModelBinder().BindModelAsync(context);
+        await new JsonOrDictionaryModelBinder(DefaultApiLimits).BindModelAsync(context);
         return context;
     }
 

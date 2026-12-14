@@ -1,27 +1,27 @@
 using System.Security.Cryptography;
 using System.Text;
+using Backend.Configuration;
 using Backend.Services.Collaborators.Interfaces;
 using Konscious.Security.Cryptography;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Services.Collaborators;
 
-public sealed class Argon2Hasher : IHasher {
-    private const int MinMemoryKiB = 8 * 1024; // 8 MB
-    private const int MaxMemoryKiB = 256 * 1024; // 256 MB
-    private const int MinIterations = 1;
-    private const int MaxIterations = 10;
-    private const int MinDegreeOfParallelism = 1;
-    private const int MaxDegreeOfParallelism = 8;
+public sealed class Argon2Hasher(IOptions<PasswordHashingOptions> options) : IHasher, IDisposable {
+    internal const int MinMemoryKiB = 8 * 1024; // 8 MiB
+    internal const int MaxMemoryKiB = 256 * 1024; // 256 MiB
+    internal const int MinIterations = 1;
+    internal const int MaxIterations = 10;
+    internal const int MinDegreeOfParallelism = 1;
+    internal const int MaxDegreeOfParallelism = 8;
 
-    //OWASP recommended minimum
-    private const int MemorySizeKiB = 19456; // 19 MiB * 2 allowed concurrent hashings
-    private const int Iterations = 2;
-    private const int Parallelism = 1;
     private const int SaltLength = 16;
     private const int HashLength = 32;
-    private static readonly SemaphoreSlim HashLimiter = new(Math.Max(2, Environment.ProcessorCount), Math.Max(2, Environment.ProcessorCount));
 
-    private readonly Lazy<string> _timingEqualizationHash = new(() => HashSync("dummy-passphrase-timing-equalizer"));
+    private readonly SemaphoreSlim _hashLimiter = new(options.Value.MaxConcurrentHashes, options.Value.MaxConcurrentHashes);
+    private readonly Lazy<string> _timingEqualizationHash = new(() => HashSync("dummy-passphrase-timing-equalizer", options.Value));
+
+    public void Dispose() => _hashLimiter.Dispose();
 
     public Task<string> HashAsync(string passphrase, CancellationToken ct)
     {
@@ -46,21 +46,21 @@ public sealed class Argon2Hasher : IHasher {
         && iterations is >= MinIterations and <= MaxIterations
         && parallelism is >= MinDegreeOfParallelism and <= MaxDegreeOfParallelism;
 
-    private async static Task<string> HashInternalAsync(string passphrase, CancellationToken ct)
+    private async Task<string> HashInternalAsync(string passphrase, CancellationToken ct)
     {
         byte[] salt = RandomNumberGenerator.GetBytes(SaltLength);
-        byte[] hash = await ComputeArgon2IdAsync(passphrase, salt, MemorySizeKiB, Iterations, Parallelism, HashLength, ct);
-        return $"$argon2id$v=19$m={MemorySizeKiB},t={Iterations},p={Parallelism}${Convert.ToBase64String(salt).TrimEnd('=')}${Convert.ToBase64String(hash).TrimEnd('=')}";
+        byte[] hash = await ComputeArgon2IdAsync(passphrase, salt, options.Value.MemorySizeKiB, options.Value.Iterations, options.Value.Parallelism, HashLength, ct);
+        return FormatHash(salt, hash, options.Value);
     }
 
-    private static string HashSync(string passphrase)
+    private static string HashSync(string passphrase, PasswordHashingOptions opts)
     {
         byte[] salt = RandomNumberGenerator.GetBytes(SaltLength);
-        byte[] hash = ComputeArgon2IdCore(passphrase, salt, MemorySizeKiB, Iterations, Parallelism, HashLength);
-        return $"$argon2id$v=19$m={MemorySizeKiB},t={Iterations},p={Parallelism}${Convert.ToBase64String(salt).TrimEnd('=')}${Convert.ToBase64String(hash).TrimEnd('=')}";
+        byte[] hash = ComputeArgon2IdCore(passphrase, salt, opts.MemorySizeKiB, opts.Iterations, opts.Parallelism, HashLength);
+        return FormatHash(salt, hash, opts);
     }
 
-    private async static Task<HashCheckResult> VerifyArgon2IdAsync(string passphrase, string encodedHash, CancellationToken ct)
+    private async Task<HashCheckResult> VerifyArgon2IdAsync(string passphrase, string encodedHash, CancellationToken ct)
     {
         string[] parts = encodedHash.Split('$');
         if (parts is not [_, _, "v=19", _, _, _] || !TryParseParameters(parts[3], out int memory, out int iterations, out int parallelism))
@@ -81,20 +81,20 @@ public sealed class Argon2Hasher : IHasher {
         if (!CryptographicOperations.FixedTimeEquals(expectedHash, actualHash))
             return HashCheckResult.Failed;
 
-        bool needsRehash = memory < MemorySizeKiB || iterations < Iterations || parallelism < Parallelism;
+        bool needsRehash = memory < options.Value.MemorySizeKiB || iterations < options.Value.Iterations || parallelism < options.Value.Parallelism;
         return needsRehash ? HashCheckResult.SuccessRehashNeeded : HashCheckResult.Success;
     }
 
-    private async static Task<byte[]> ComputeArgon2IdAsync(string passphrase, byte[] salt, int memoryKiB, int iterations, int parallelism, int outputLength, CancellationToken ct)
+    private async Task<byte[]> ComputeArgon2IdAsync(string passphrase, byte[] salt, int memoryKiB, int iterations, int parallelism, int outputLength, CancellationToken ct)
     {
-        await HashLimiter.WaitAsync(ct);
+        await _hashLimiter.WaitAsync(ct);
         try
         {
             return await Task.Run(() => ComputeArgon2IdCore(passphrase, salt, memoryKiB, iterations, parallelism, outputLength), ct);
         }
         finally
         {
-            HashLimiter.Release();
+            _hashLimiter.Release();
         }
     }
 
@@ -145,4 +145,6 @@ public sealed class Argon2Hasher : IHasher {
 
         return Convert.FromBase64String(base64);
     }
+
+    private static string FormatHash(byte[] salt, byte[] hash, PasswordHashingOptions opts) => $"$argon2id$v=19$m={opts.MemorySizeKiB},t={opts.Iterations},p={opts.Parallelism}${Convert.ToBase64String(salt).TrimEnd('=')}${Convert.ToBase64String(hash).TrimEnd('=')}";
 }

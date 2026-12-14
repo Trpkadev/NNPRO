@@ -29,7 +29,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime {
     public string DataProtectionCertPath { get; private set; } = "";
     public string DataProtectionPasswordPath { get; private set; } = "";
     public string FileStorageRootPath { get; private set; } = "";
-    private string LogDirectory { get; set; } = "";
+    public string LogDirectory { get; private set; } = "";
 
     public async ValueTask InitializeAsync()
     {

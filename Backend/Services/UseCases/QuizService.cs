@@ -15,7 +15,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.UseCases;
 
-public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IOptions<Config> config, TimeProvider timeProvider, ILogger<QuizService> logger, ICourseAuthorization courseAuthorization, IQuizShuffler quizShuffler) : IQuizService {
+public sealed class QuizService(AppDbContext db, ICurrentUser currentUser, IPaginationPolicy paginationPolicy, IOptions<BackgroundJobsOptions> config, TimeProvider timeProvider, ILogger<QuizService> logger, ICourseAuthorization courseAuthorization, IQuizShuffler quizShuffler) : IQuizService {
     public async Task<(QuestionWithOptionsResponseDto[] Questions, Metadata Metadata)> GetQuestionsAsync(uint quizId, RequestQuery requestQuery, CancellationToken ct)
     {
         var quizInfo = await db.Quizzes.AsNoTracking()

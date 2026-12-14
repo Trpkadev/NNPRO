@@ -1,11 +1,12 @@
 using System.Net;
+using Backend.Configuration;
 using Backend.Services.Collaborators.Interfaces;
+using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 
 namespace Backend.Services.Collaborators;
 
-public sealed class LoginThrottleService(IConnectionMultiplexer redis) : ILoginThrottleService {
-    private const string KeyPrefix = "Elearning_auth:fail:";
+public sealed class LoginThrottleService(IConnectionMultiplexer redis, IOptions<RedisOptions> redisOptions) : ILoginThrottleService {
 
     private const string IncrementManyScript = """
                                                for i = 1, #KEYS do
@@ -17,6 +18,7 @@ public sealed class LoginThrottleService(IConnectionMultiplexer redis) : ILoginT
                                                """;
 
     private readonly IDatabase _db = redis.GetDatabase();
+    private readonly string _keyPrefix = $"{redisOptions.Value.InstancePrefix}auth:fail:";
 
     public async Task<bool> IsBlockedAsync(string? username, string? email, string? clientIp, CancellationToken ct)
     {
@@ -90,19 +92,19 @@ public sealed class LoginThrottleService(IConnectionMultiplexer redis) : ILoginT
         ]);
     }
 
-    private static RedisKey GetUsernameKey(string username) => $"{KeyPrefix}user:{username.Trim().ToLowerInvariant()}";
+    private RedisKey GetUsernameKey(string username) => $"{_keyPrefix}user:{username.Trim().ToLowerInvariant()}";
 
-    private static RedisKey GetEmailKey(string email) => $"{KeyPrefix}email:{email.Trim().ToLowerInvariant()}";
+    private RedisKey GetEmailKey(string email) => $"{_keyPrefix}email:{email.Trim().ToLowerInvariant()}";
 
-    private static RedisKey GetUserIdKey(uint userId) => $"{KeyPrefix}uid:{userId}";
+    private RedisKey GetUserIdKey(uint userId) => $"{_keyPrefix}uid:{userId}";
 
-    private static RedisKey GetIpKey(string ip)
+    private RedisKey GetIpKey(string ip)
     {
         string trimmed = ip.Trim();
         string normalized = IPAddress.TryParse(trimmed, out var parsed)
             ? parsed.ToString()
             : trimmed.ToLowerInvariant();
 
-        return $"{KeyPrefix}ip:{normalized}";
+        return $"{_keyPrefix}ip:{normalized}";
     }
 }
