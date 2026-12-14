@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{
+defineProps<{
   attachments: AttachmentResponseDto[]
 }>()
 
@@ -7,11 +7,14 @@ const { t } = useI18n()
 const toast = useToast()
 
 const downloadingId = ref<number | null>(null)
+const previewVisible = ref(false)
+const previewAttachment = ref<AttachmentResponseDto | null>(null)
 
 async function handleDownload(attachment: AttachmentResponseDto) {
   if (downloadingId.value != null) return
 
   downloadingId.value = attachment.id
+
   try {
     await downloadAndSaveFile(attachment.id, attachment.fileName)
   } catch (err) {
@@ -23,6 +26,20 @@ async function handleDownload(attachment: AttachmentResponseDto) {
   } finally {
     downloadingId.value = null
   }
+}
+
+function canPreview(attachment: AttachmentResponseDto): boolean {
+  return getFilePreviewType(attachment.contentType) !== null
+}
+
+async function handleAttachmentClick(attachment: AttachmentResponseDto) {
+  if (!canPreview(attachment)) {
+    await handleDownload(attachment)
+    return
+  }
+
+  previewAttachment.value = attachment
+  previewVisible.value = true
 }
 </script>
 
@@ -46,18 +63,20 @@ async function handleDownload(attachment: AttachmentResponseDto) {
         type="button"
         class="p-3.5 rounded-xl border border-surface-200 dark:border-surface-800 hover:border-primary/60 flex items-center justify-between gap-3 text-left transition-colors bg-transparent cursor-pointer"
         :disabled="downloadingId === att.id"
-        @click="handleDownload(att)"
+        @click="handleAttachmentClick(att)"
       >
         <div class="flex items-center gap-3 min-w-0">
           <div
             class="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0"
           >
-            <i class="oi oi-download" />
+            <i :class="canPreview(att) ? 'oi oi-eye' : 'oi oi-download'" />
           </div>
+
           <div class="min-w-0">
             <p class="text-sm font-semibold text-surface-900 dark:text-surface-0 truncate">
               {{ att.fileName }}
             </p>
+
             <p class="text-xs text-surface-500">
               {{ att.contentType || 'Document' }}
               <span v-if="att.sizeBytes">&bull; {{ formatBytes(att.sizeBytes) }}</span>
@@ -66,9 +85,17 @@ async function handleDownload(attachment: AttachmentResponseDto) {
         </div>
 
         <span class="text-xs font-semibold text-primary shrink-0">
-          {{ downloadingId === att.id ? t('common.loading') : t('lessons.downloadAttachment') }}
+          {{
+            downloadingId === att.id
+              ? t('common.loading')
+              : canPreview(att)
+                ? t('lessons.previewAttachment')
+                : t('lessons.downloadAttachment')
+          }}
         </span>
       </button>
     </div>
   </section>
+
+  <FilePreviewDialog v-model:visible="previewVisible" :attachment="previewAttachment" />
 </template>

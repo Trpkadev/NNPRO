@@ -23,6 +23,9 @@ const isCompleted = computed(() => lesson.value?.isCompleted === true)
 const prevLesson = computed(() => lesson.value?.previousLesson ?? null)
 const nextLesson = computed(() => lesson.value?.nextLesson ?? null)
 const attachments = computed(() => lesson.value?.attachments ?? [])
+const lessonContentHtml = computed(() =>
+  sanitizeHtml(lesson.value?.content, { embedYoutube: true }),
+)
 
 async function handleToggleComplete() {
   if (!lesson.value || updateProgressMutation.isPending.value) {
@@ -123,7 +126,7 @@ async function handleToggleComplete() {
       <!-- Formátovaný obsah lekce -->
       <article
         class="lesson-content ql-editor p-6 rounded-2xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 text-surface-800 dark:text-surface-100"
-        v-html="sanitizeHtml(lesson.content)"
+        v-html="lessonContentHtml"
       />
 
       <!-- Studijní materiály a přílohy ke stažení -->
@@ -197,5 +200,23 @@ async function handleToggleComplete() {
 .lesson-content :deep(a) {
   color: var(--p-primary-color);
   text-decoration: underline;
+}
+
+.lesson-content :deep(.youtube-embed) {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 1rem 0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background-color: #000;
+  border: 1px solid var(--p-content-border-color, var(--p-surface-200));
+}
+
+.lesson-content :deep(.youtube-embed iframe) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 </style>

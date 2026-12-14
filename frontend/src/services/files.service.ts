@@ -61,6 +61,31 @@ export const filesService = {
   },
 }
 
+export type FilePreviewType = 'image' | 'pdf' | 'video'
+
+/**
+ * Vrátí typ podporovaného náhledu podle MIME typu, nebo null pokud náhled není podporován.
+ */
+export function getFilePreviewType(contentType: string | undefined | null): FilePreviewType | null {
+  const mime = contentType?.split(';')[0]?.trim().toLowerCase() ?? ''
+
+  if (/^image\/(jpeg|png|gif|webp)$/.test(mime)) return 'image'
+  if (mime === 'application/pdf') return 'pdf'
+  if (/^video\/(mp4|webm|ogg)$/.test(mime)) return 'video'
+
+  return null
+}
+
+/**
+ * Spustí prohlížečové uložení souboru z již vytvořené Object URL.
+ */
+export function triggerFileDownload(objectUrl: string, fileName = 'download'): void {
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = fileName
+  link.click()
+}
+
 /**
  * Stáhne soubor přes autentizovaný request a spustí prohlížečové uložení.
  */
@@ -70,9 +95,9 @@ export async function downloadAndSaveFile(
 ): Promise<void> {
   const { blob, fileName } = await filesService.download(fileId)
   const objectUrl = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = objectUrl
-  link.download = fileName || fallbackFileName
-  link.click()
-  URL.revokeObjectURL(objectUrl)
+  try {
+    triggerFileDownload(objectUrl, fileName || fallbackFileName)
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
 }

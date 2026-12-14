@@ -43,8 +43,12 @@ watch(visible, (isOpen) => {
   }
 })
 
-// Quill může vracet HTML i pro prázdný editor.
+// Quill může vracet HTML i pro prázdný editor (nebo jen vložené ql-video iframe).
 function isContentEmpty(content: string): boolean {
+  if (/<iframe\b[^>]*\bsrc=/i.test(content)) {
+    return false
+  }
+
   const text = content
     .replace(/<[^>]*>/g, '')
     .replace(/&nbsp;|&#160;/gi, ' ')
@@ -178,9 +182,7 @@ async function handleSaveLesson() {
           @select="handleVideoSelected"
         />
 
-        <p v-if="selectedVideoFile" class="text-xs text-surface-500">
-          {{ selectedVideoFile.name }}
-        </p>
+        <LocalMediaPreview v-if="selectedVideoFile" :file="selectedVideoFile" />
         <p v-else-if="currentVideoId && !clearExistingVideo" class="text-xs text-surface-500">
           {{ t('instructor.lessonVideoAttached', { id: currentVideoId }) }}
         </p>

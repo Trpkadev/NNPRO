@@ -138,6 +138,7 @@
   },
   "lessons": {
     "lesson": "Lekce",
+    "previewAttachment": "Zobrazit náhled",
     "lessons": "Lekce",
     "noLessons": "V této sekci zatím nejsou žádné lekce.",
     "completed": "Dokončeno",

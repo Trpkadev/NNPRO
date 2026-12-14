@@ -23,6 +23,8 @@ const fileUpload = useTemplateRef<{ clear: () => void }>('fileUpload')
 const isUploading = ref(false)
 const deletingAttachmentId = ref<number | null>(null)
 const downloadingId = ref<number | null>(null)
+const previewVisible = ref(false)
+const previewAttachment = ref<AttachmentResponseDto | null>(null)
 const errorMessage = ref<string | null>(null)
 
 watch(visible, (isOpen) => {
@@ -89,6 +91,14 @@ async function handleDownload(attachment: AttachmentResponseDto) {
     downloadingId.value = null
   }
 }
+function handlePreview(attachment: AttachmentResponseDto) {
+  previewAttachment.value = attachment
+  previewVisible.value = true
+}
+
+function canPreview(attachment: AttachmentResponseDto): boolean {
+  return getFilePreviewType(attachment.contentType) !== null
+}
 </script>
 
 <template>
@@ -131,6 +141,16 @@ async function handleDownload(attachment: AttachmentResponseDto) {
             </div>
 
             <div class="flex items-center gap-1">
+              <Button
+                v-if="canPreview(item)"
+                icon="oi oi-eye"
+                severity="secondary"
+                text
+                rounded
+                size="small"
+                :aria-label="t('lessons.previewAttachment')"
+                @click="handlePreview(item)"
+              />
               <Button
                 icon="oi oi-download"
                 severity="secondary"
@@ -193,4 +213,5 @@ async function handleDownload(attachment: AttachmentResponseDto) {
       </form>
     </div>
   </Dialog>
+  <FilePreviewDialog v-model:visible="previewVisible" :attachment="previewAttachment" />
 </template>

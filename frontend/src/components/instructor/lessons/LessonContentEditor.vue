@@ -33,6 +33,7 @@ const { t } = useI18n()
 
         <span class="ql-formats">
           <button type="button" class="ql-link" aria-label="Link"></button>
+          <button type="button" class="ql-video" aria-label="Video"></button>
           <button type="button" class="ql-clean" aria-label="Remove formatting"></button>
         </span>
       </template>
