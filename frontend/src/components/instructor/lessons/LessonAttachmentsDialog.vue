@@ -97,13 +97,7 @@ function handlePreview(attachment: AttachmentResponseDto) {
 }
 
 function canPreview(attachment: AttachmentResponseDto): boolean {
-  const mime = attachment.contentType?.toLowerCase() ?? ''
-
-  return (
-    /^image\/(jpeg|png|gif|webp)$/.test(mime) ||
-    mime === 'application/pdf' ||
-    /^video\/(mp4|webm|ogg)$/.test(mime)
-  )
+  return getFilePreviewType(attachment.contentType) !== null
 }
 </script>
 

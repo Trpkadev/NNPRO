@@ -63,6 +63,7 @@ declare global {
   const getCurrentInstance: typeof import('vue').getCurrentInstance
   const getCurrentScope: typeof import('vue').getCurrentScope
   const getCurrentWatcher: typeof import('vue').getCurrentWatcher
+  const getFilePreviewType: typeof import('./services/files.service').getFilePreviewType
   const getYoutubeEmbedUrl: typeof import('./utils/html').getYoutubeEmbedUrl
   const h: typeof import('vue').h
   const i18n: typeof import('./i18n/index').i18n
@@ -152,6 +153,7 @@ declare global {
   const toRef: typeof import('vue').toRef
   const toRefs: typeof import('vue').toRefs
   const toValue: typeof import('vue').toValue
+  const triggerFileDownload: typeof import('./services/files.service').triggerFileDownload
   const triggerRef: typeof import('vue').triggerRef
   const tryOnBeforeMount: typeof import('@vueuse/core').tryOnBeforeMount
   const tryOnBeforeUnmount: typeof import('@vueuse/core').tryOnBeforeUnmount
@@ -453,6 +455,9 @@ declare global {
   export type { Component, Slot, Slots, ComponentPublicInstance, ComputedRef, DirectiveBinding, ExtractDefaultPropTypes, ExtractPropTypes, ExtractPublicPropTypes, InjectionKey, PropType, Ref, ShallowRef, MaybeRef, MaybeRefOrGetter, VNode, WritableComputedRef } from 'vue'
   import('vue')
   // @ts-ignore
+  export type { FilePreviewType } from './services/files.service'
+  import('./services/files.service')
+  // @ts-ignore
   export type { SupportedLocale } from './i18n/index'
   import('./i18n/index')
   // @ts-ignore
@@ -461,6 +466,9 @@ declare global {
   // @ts-ignore
   export type { JwtPayload, AuthenticatedUser, LayoutType } from './types/auth'
   import('./types/auth')
+  // @ts-ignore
+  export type { SanitizeHtmlOptions } from './utils/html'
+  import('./utils/html')
 }
 
 // for vue template auto import
@@ -523,6 +531,7 @@ declare module 'vue' {
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
     readonly getCurrentWatcher: UnwrapRef<typeof import('vue')['getCurrentWatcher']>
+    readonly getFilePreviewType: UnwrapRef<typeof import('./services/files.service')['getFilePreviewType']>
     readonly getYoutubeEmbedUrl: UnwrapRef<typeof import('./utils/html')['getYoutubeEmbedUrl']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
     readonly i18n: UnwrapRef<typeof import('./i18n/index')['i18n']>
@@ -612,6 +621,7 @@ declare module 'vue' {
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>
     readonly toRefs: UnwrapRef<typeof import('vue')['toRefs']>
     readonly toValue: UnwrapRef<typeof import('vue')['toValue']>
+    readonly triggerFileDownload: UnwrapRef<typeof import('./services/files.service')['triggerFileDownload']>
     readonly triggerRef: UnwrapRef<typeof import('vue')['triggerRef']>
     readonly tryOnBeforeMount: UnwrapRef<typeof import('@vueuse/core')['tryOnBeforeMount']>
     readonly tryOnBeforeUnmount: UnwrapRef<typeof import('@vueuse/core')['tryOnBeforeUnmount']>

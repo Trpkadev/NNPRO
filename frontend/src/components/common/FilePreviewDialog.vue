@@ -6,21 +6,16 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const toast = useToast()
 
 const previewUrl = ref<string | null>(null)
+const downloadedFileName = ref<string | null>(null)
 const isLoading = ref(false)
+const isDownloading = ref(false)
 const errorMessage = ref<string | null>(null)
 let requestId = 0
 
-const previewType = computed(() => {
-  const mime = props.attachment?.contentType?.toLowerCase() ?? ''
-
-  if (/^image\/(jpeg|png|gif|webp)$/.test(mime)) return 'image'
-  if (mime === 'application/pdf') return 'pdf'
-  if (/^video\/(mp4|webm|ogg)$/.test(mime)) return 'video'
-
-  return null
-})
+const previewType = computed(() => getFilePreviewType(props.attachment?.contentType))
 
 function clearPreview() {
   requestId++
@@ -30,24 +25,26 @@ function clearPreview() {
     previewUrl.value = null
   }
 
+  downloadedFileName.value = null
   isLoading.value = false
   errorMessage.value = null
 }
 
-watch([visible, () => props.attachment?.id], async ([isOpen, fileId]) => {
+watch([visible, () => props.attachment?.id, previewType], async ([isOpen, fileId, type]) => {
   clearPreview()
 
-  if (!isOpen || !fileId) return
+  if (!isOpen || !fileId || !type) return
 
   const currentRequest = requestId
   isLoading.value = true
 
   try {
-    const { blob } = await filesService.download(fileId)
+    const { blob, fileName } = await filesService.download(fileId)
 
     if (currentRequest !== requestId) return
 
     previewUrl.value = URL.createObjectURL(blob)
+    downloadedFileName.value = fileName
   } catch (err) {
     if (currentRequest !== requestId) return
 
@@ -58,6 +55,31 @@ watch([visible, () => props.attachment?.id], async ([isOpen, fileId]) => {
     }
   }
 })
+
+async function handleDownload() {
+  if (!props.attachment || isDownloading.value) return
+
+  if (previewUrl.value) {
+    triggerFileDownload(
+      previewUrl.value,
+      downloadedFileName.value || props.attachment.fileName || 'download',
+    )
+    return
+  }
+
+  isDownloading.value = true
+  try {
+    await downloadAndSaveFile(props.attachment.id, props.attachment.fileName)
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: getApiErrorMessage(err),
+      life: 4000,
+    })
+  } finally {
+    isDownloading.value = false
+  }
+}
 
 onBeforeUnmount(clearPreview)
 </script>
@@ -71,7 +93,7 @@ onBeforeUnmount(clearPreview)
   >
     <Skeleton v-if="isLoading" height="18rem" />
 
-    <Message v-else-if="errorMessage" severity="error">
+    <Message v-else-if="errorMessage" severity="error" :closable="false">
       {{ errorMessage }}
     </Message>
 
@@ -103,8 +125,9 @@ onBeforeUnmount(clearPreview)
         :label="t('lessons.downloadAttachment')"
         icon="oi oi-download"
         severity="secondary"
-        :disabled="!attachment"
-        @click="attachment && downloadAndSaveFile(attachment.id, attachment.fileName)"
+        :loading="isDownloading"
+        :disabled="!attachment || isDownloading"
+        @click="handleDownload"
       />
     </div>
   </Dialog>
