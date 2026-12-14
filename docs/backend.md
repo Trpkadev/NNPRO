@@ -209,7 +209,7 @@ databáze:
     * `AuthPolicy` (`/api/auth/*`): výchozích **10 požadavků / minutu** na endpoint a IP adresu.
     * `EnrollmentKeyPolicy` (`POST /api/enrollments`): výchozích **5 požadavků / minutu** na uživatele/IP (ochrana
       proti hádání přístupových klíčů soukromých kurzů).
-    * `PublicGetPolicy` (výchozí politika na `ApiControllerBase`): výchozích **100 požadavků / minutu** pro čtenín
+    * `PublicGetPolicy` (výchozí politika na `ApiControllerBase`): výchozích **100 požadavků / minutu** pro čtení
       (`GET`, `HEAD`) a **30 požadavků / minutu** pro zápis na uživatele (`sub`) nebo IP adresu (pro neidentifikované
       požadavky 20 čtení / 5 zápisů).
 
