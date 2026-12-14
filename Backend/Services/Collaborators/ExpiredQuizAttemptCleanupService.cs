@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace Backend.Services.Collaborators;
 
-public sealed class ExpiredQuizAttemptCleanupService(IDbContextFactory<AppDbContext> dbContextFactory, IOptions<Config> config, TimeProvider timeProvider, ILogger<ExpiredQuizAttemptCleanupService> logger) : BackgroundService {
+public sealed class ExpiredQuizAttemptCleanupService(IDbContextFactory<AppDbContext> dbContextFactory, IOptions<BackgroundJobsOptions> config, TimeProvider timeProvider, ILogger<ExpiredQuizAttemptCleanupService> logger) : BackgroundService {
     protected async override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using PeriodicTimer timer = new(TimeSpan.FromSeconds(config.Value.QuizAttemptCleanupIntervalSeconds), timeProvider);

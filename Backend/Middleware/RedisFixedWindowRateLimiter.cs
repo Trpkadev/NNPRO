@@ -4,7 +4,7 @@ using StackExchange.Redis;
 
 namespace Backend.Middleware;
 
-public sealed class RedisFixedWindowRateLimiter(IConnectionMultiplexer redis, string partitionKey, int permitLimit, TimeSpan window) : RateLimiter {
+public sealed class RedisFixedWindowRateLimiter(IConnectionMultiplexer redis, string keyPrefix, string partitionKey, int permitLimit, TimeSpan window) : RateLimiter {
     private const string Script = """
                                   local current = redis.call('INCRBY', KEYS[1], ARGV[2])
                                   local ttl = redis.call('PTTL', KEYS[1])
@@ -16,7 +16,7 @@ public sealed class RedisFixedWindowRateLimiter(IConnectionMultiplexer redis, st
                                   """;
 
     private readonly IDatabase _db = redis.GetDatabase();
-    private readonly RedisKey _redisKey = $"Elearning_rl:{partitionKey}";
+    private readonly RedisKey _redisKey = $"${keyPrefix}{partitionKey}";
     private readonly long _windowMs = (long)window.TotalMilliseconds;
     private FixedWindowRateLimiter? _fallbackLimiter;
     private long _lastActivityTimestamp = Stopwatch.GetTimestamp();

@@ -41,9 +41,14 @@ public static class ServiceCollectionExtensions {
         {
             services.AddValidatedOptions<FileStorageOptions>();
             services.AddValidatedOptions<DatabaseLimitsOptions>();
-            services.AddValidatedOptions<Config>();
+            services.AddValidatedOptions<BackgroundJobsOptions>();
             services.AddValidatedOptions<JwtOptions>();
             services.AddValidatedOptions<CorsSettings>();
+            services.AddValidatedOptions<ApiLimitsOptions>();
+            services.AddValidatedOptions<LoggingFileOptions>();
+            services.AddValidatedOptions<RateLimitingOptions>();
+            services.AddValidatedOptions<RedisOptions>();
+            services.AddValidatedOptions<PasswordHashingOptions>();
 
             services.Configure<RouteOptions>(options => options.ConstraintMap.Add("uint", typeof(UintRouteConstraint)));
 
@@ -78,8 +83,8 @@ public static class ServiceCollectionExtensions {
 
             string dpKeyDirectory = ResolveAndEnsureDataProtectionKeyDirectory(configuration);
 
-            string? certificatePath = configuration["DataProtection:CertificatePath"] ?? configuration["DATA_PROTECTION_CERT_HOSTPATH"];
-            string? certificatePasswordFile = configuration["DataProtection:CertificatePasswordFile"] ?? configuration["DATA_PROTECTION_CERT_PASSWORD_HOSTPATH"];
+            string? certificatePath = configuration["DataProtection:CertificatePath"];
+            string? certificatePasswordFile = configuration["DataProtection:CertificatePasswordFile"];
 
             if (string.IsNullOrWhiteSpace(certificatePath) || string.IsNullOrWhiteSpace(certificatePasswordFile))
                 throw new InvalidOperationException("Data Protection key persistence requires a certificate path and password file.");
@@ -108,11 +113,13 @@ public static class ServiceCollectionExtensions {
                 .PersistKeysToFileSystem(new DirectoryInfo(dpKeyDirectory))
                 .ProtectKeysWithCertificate(certificate);
 
-            services.Configure<KestrelServerOptions>(options => { options.Limits.MaxRequestBodySize = 2 * 1024 * 1024; });
+            services.AddOptions<KestrelServerOptions>()
+                .Configure<IOptions<ApiLimitsOptions>>((options, apiLimits) =>
+                    options.Limits.MaxRequestBodySize = apiLimits.Value.MaxJsonRequestBodyBytes);
 
-            const long multipartOverheadBytes = 1024L * 1024L;
             services.AddOptions<FormOptions>()
-                .Configure<IOptions<FileStorageOptions>>((form, fileOptions) => form.MultipartBodyLengthLimit = fileOptions.Value.MaxFileSizeBytes + multipartOverheadBytes);
+                .Configure<IOptions<FileStorageOptions>>((form, fileOptions) =>
+                    form.MultipartBodyLengthLimit = fileOptions.Value.MaxFileSizeBytes + fileOptions.Value.MultipartOverheadBytes);
 
             return services;
         }
@@ -125,9 +132,12 @@ public static class ServiceCollectionExtensions {
             var serverVersion = new MariaDbServerVersion(new Version(12, 3, 0));
             services.AddDbContextFactory<AppDbContext>(options => options.UseMySql(connectionString, serverVersion));
             services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnectionString));
-            services.AddStackExchangeRedisCache(options => options.InstanceName = "Elearning_");
+            services.AddStackExchangeRedisCache(_ => {});
             services.AddOptions<RedisCacheOptions>()
-                .Configure<IConnectionMultiplexer>((options, multiplexer) => options.ConnectionMultiplexerFactory = () => Task.FromResult(multiplexer));
+                .Configure<IConnectionMultiplexer, IOptions<RedisOptions>>((options, multiplexer, redisOptions) => {
+                    options.ConnectionMultiplexerFactory = () => Task.FromResult(multiplexer);
+                    options.InstanceName = redisOptions.Value.InstancePrefix;
+                });
 
             return services;
         }
@@ -208,6 +218,9 @@ public static class ServiceCollectionExtensions {
 
                 options.AddPolicy("PublicGetPolicy", httpContext => {
                     var redis = httpContext.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+                    var limits = httpContext.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+                    var redisOpts = httpContext.RequestServices.GetRequiredService<IOptions<RedisOptions>>().Value;
+
                     bool isRead = HttpMethods.IsGet(httpContext.Request.Method) || HttpMethods.IsHead(httpContext.Request.Method);
                     string? identity = httpContext.User.FindFirstValue("sub") ?? NormalizeClientIp(httpContext.Connection.RemoteIpAddress);
 
@@ -216,34 +229,43 @@ public static class ServiceCollectionExtensions {
                         : $"{(isRead ? "read" : "write")}:{identity}";
 
                     int limit = string.IsNullOrEmpty(identity)
-                        ? isRead ? 20 : 5
+                        ? isRead ? limits.PublicAnonymousReadPerMinute : limits.PublicAnonymousWritePerMinute
                         : isRead
-                            ? 100
-                            : 30;
+                            ? limits.PublicAuthenticatedReadPerMinute
+                            : limits.PublicAuthenticatedWritePerMinute;
 
-                    return RateLimitPartition.Get(partitionKey, key => new RedisFixedWindowRateLimiter(redis, key, limit, TimeSpan.FromMinutes(1)));
+                    string keyPrefix = $"{redisOpts.InstancePrefix}rl:";
+                    return RateLimitPartition.Get(partitionKey, key => new RedisFixedWindowRateLimiter(redis, keyPrefix, key, limit, TimeSpan.FromMinutes(1)));
                 });
 
                 options.AddPolicy("AuthPolicy", context => {
                     var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+                    var limits = context.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+                    var redisOpts = context.RequestServices.GetRequiredService<IOptions<RedisOptions>>().Value;
+
                     string ip = NormalizeClientIp(context.Connection.RemoteIpAddress) ?? "unknown";
                     string trimmedPath = context.Request.Path.Value?.TrimEnd('/') ?? string.Empty;
                     string route = string.IsNullOrEmpty(trimmedPath) ? "auth" : trimmedPath.ToLowerInvariant();
 
+                    string keyPrefix = $"{redisOpts.InstancePrefix}rl:";
                     return RateLimitPartition.Get(
                         $"auth:{route}:{ip}",
-                        key => new RedisFixedWindowRateLimiter(redis, key, 10, TimeSpan.FromMinutes(1)));
+                        key => new RedisFixedWindowRateLimiter(redis, keyPrefix, key, limits.AuthRequestsPerMinute, TimeSpan.FromMinutes(1)));
                 });
 
                 options.AddPolicy("EnrollmentKeyPolicy", context => {
                     var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+                    var limits = context.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+                    var redisOpts = context.RequestServices.GetRequiredService<IOptions<RedisOptions>>().Value;
+
                     string identity = context.User.FindFirstValue("sub")
                                       ?? NormalizeClientIp(context.Connection.RemoteIpAddress)
                                       ?? "unknown";
 
+                    string keyPrefix = $"{redisOpts.InstancePrefix}rl:";
                     return RateLimitPartition.Get(
                         $"enroll:{identity}",
-                        key => new RedisFixedWindowRateLimiter(redis, key, 5, TimeSpan.FromMinutes(1)));
+                        key => new RedisFixedWindowRateLimiter(redis, keyPrefix, key, limits.EnrollmentRequestsPerMinute, TimeSpan.FromMinutes(1)));
                 });
             });
 
@@ -355,7 +377,11 @@ public static class ServiceCollectionExtensions {
             return services;
         }
 
-        private void AddValidatedOptions<TOptions>() where TOptions : class => services.AddOptions<TOptions>().BindConfiguration(typeof(TOptions).Name).ValidateDataAnnotations().ValidateOnStart();
+        private void AddValidatedOptions<TOptions>() where TOptions : class =>
+            services.AddOptions<TOptions>()
+                .BindConfiguration(typeof(TOptions).Name)
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
     }
 
     extension(IServiceProvider services) {
@@ -401,7 +427,7 @@ public static class ServiceCollectionExtensions {
 
     private static string ResolveAndEnsureDataProtectionKeyDirectory(IConfiguration configuration)
     {
-        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"] ?? configuration["DATA_PROTECTION_KEY_DIRECTORY"];
+        string? dpKeyDirectory = configuration["DataProtection:KeyDirectory"];
         if (string.IsNullOrWhiteSpace(dpKeyDirectory))
             throw new InvalidOperationException("Data Protection requires a key directory in every environment.");
 

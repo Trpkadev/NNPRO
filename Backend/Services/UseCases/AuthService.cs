@@ -1,3 +1,4 @@
+using Backend.Configuration;
 using Backend.Data;
 using Backend.Exceptions;
 using Backend.Logging;
@@ -7,12 +8,13 @@ using Backend.Models.Entities;
 using Backend.Services.Collaborators.Interfaces;
 using Backend.Services.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using MySqlConnector;
 
 namespace Backend.Services.UseCases;
 
-public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle, ILogger<AuthService> logger) : IAuthService {
-    private const int MaxActiveSessionsPerUser = 10;
+public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider timeProvider, IRefreshTokenService refreshTokenService, ILoginThrottleService loginThrottle, IOptions<JwtOptions> jwtOptions, ILogger<AuthService> logger) : IAuthService {
+    private readonly int _maxActiveSessionsPerUser = jwtOptions.Value.MaxActiveSessionsPerUser;
 
     public async Task<AuthResponseDto?> RegisterAsync(RegisterRequestDto request, string? clientIp, string? userAgent, CancellationToken ct)
     {
@@ -109,7 +111,7 @@ public sealed class AuthService(AppDbContext db, IHasher hasher, TimeProvider ti
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var oldestExcessFamilyIds = await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAtUtc == null && t.ExpiresAtUtc > nowUtc)
             .OrderByDescending(t => t.CreatedAtUtc)
-            .Skip(MaxActiveSessionsPerUser - 1)
+            .Skip(_maxActiveSessionsPerUser - 1)
             .Select(t => t.TokenFamilyId)
             .ToListAsync(ct);
 

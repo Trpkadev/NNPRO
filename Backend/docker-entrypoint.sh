@@ -92,4 +92,8 @@ UPLOAD_DIR="${FileStorageOptions__RootPath:-/app/uploads}"
 mkdir -p "$UPLOAD_DIR"
 chown "$app_uid:$app_uid" "$UPLOAD_DIR"
 
+LOG_DIR_PATH="${LoggingFileOptions__LogDirectory:-/app/logs}"
+mkdir -p "$LOG_DIR_PATH"
+chown "$app_uid:$app_uid" "$LOG_DIR_PATH"
+
 exec su-exec "$app_uid:$app_uid" "$@"

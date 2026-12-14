@@ -7,7 +7,7 @@ namespace Backend.Services.Collaborators;
 public static class QuizAttemptPolicy {
     public static Expression<Func<QuizAttempt, bool>> ExpiredAt(DateTime nowUtc, ushort networkDelayToleranceSeconds) => attempt => attempt.Quiz.TimeLimitSeconds.HasValue && attempt.StartedAtUtc.AddSeconds((double)attempt.Quiz.TimeLimitSeconds.Value + networkDelayToleranceSeconds) <= nowUtc;
 
-    public static bool IsExpired(DateTime startedAtUtc, uint? timeLimitSeconds, DateTime nowUtc, Config config)
+    public static bool IsExpired(DateTime startedAtUtc, uint? timeLimitSeconds, DateTime nowUtc, BackgroundJobsOptions config)
     {
         if (!timeLimitSeconds.HasValue)
             return false;
