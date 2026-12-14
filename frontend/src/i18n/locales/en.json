@@ -3,6 +3,12 @@
     "name": "E-Learning",
     "subtitle": "Learning Platform"
   },
+  "offline": {
+    "banner": "You are offline – showing cached data, changes require an internet connection.",
+    "reconnected": "Internet connection restored",
+    "requestFailed": "You are offline. This action or data requires an internet connection.",
+    "moduleUnavailable": "This section has not been cached and is unavailable offline."
+  },
   "welcome": "Welcome back",
   "common": {
     "save": "Save",

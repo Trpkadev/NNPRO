@@ -18,6 +18,7 @@ watch(
   <!-- Globální kontejnery pro OpenVue Toast notifikace a dialogy -->
   <Toast />
   <ConfirmDialog />
+  <OfflineBanner />
 
   <!-- Hlavní kontejner aplikace, kam se vykreslují routes -->
   <div class="bg-surface-0 dark:bg-surface-950 text-surface-900 dark:text-surface-0">

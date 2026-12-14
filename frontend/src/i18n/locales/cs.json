@@ -3,6 +3,12 @@
     "name": "E-Learning",
     "subtitle": "Vzdělávací platforma"
   },
+  "offline": {
+    "banner": "Jste offline – zobrazují se uložená data, změny vyžadují připojení k internetu.",
+    "reconnected": "Připojení k internetu bylo obnoveno",
+    "requestFailed": "Jste offline. Tato akce nebo data vyžadují připojení k internetu.",
+    "moduleUnavailable": "Tato sekce nebyla předem stažena a není dostupná offline."
+  },
   "welcome": "Vítejte zpět",
   "common": {
     "save": "Uložit",

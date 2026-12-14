@@ -138,6 +138,10 @@ export function getApiErrorMessage(
   error: unknown,
   fallbackMessage = 'Došlo k neočekávané chybě při komunikaci se serverem.',
 ): string {
+  if (isOfflineNetworkError(error)) {
+    return i18n.global.t('offline.requestFailed')
+  }
+
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as ProblemDetails | undefined
     if (data) {
