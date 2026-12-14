@@ -58,7 +58,9 @@ export default defineConfig({
     !isPlaywright &&
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
+        // Všechny ikony a statické assety už zachytí workbox.globPatterns (bez duplicitního precachování)
+        includeAssets: [],
+        includeManifestIcons: false,
         manifest: {
           name: 'E-Learning Platforma',
           short_name: 'E-Learning',
@@ -103,7 +105,53 @@ export default defineConfig({
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          // Vynechá zastaralý 592 kB SVG icon font a náhledové screenshoty pro rychlejší a spolehlivější instalaci SW
+          globPatterns: ['**/*.{js,css,html,ico,png,woff2}'],
+          globIgnores: ['**/screenshot-*.png'],
+          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          navigateFallbackDenylist: [/^\/api\//],
+          runtimeCaching: [
+            {
+              // Studijní obsah (kurzy, sekce, lekce, kvízy, vlastní postup) – online vždy čerstvé, offline z cache
+              urlPattern: ({ url, request }) =>
+                request.method === 'GET' &&
+                /^\/api\/(?:courses|sections|lessons|quizzes|users\/me)(?:\/|$)/i.test(
+                  url.pathname,
+                ),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'api-content-cache',
+                networkTimeoutSeconds: 5,
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+                expiration: {
+                  maxEntries: 150,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+              },
+            },
+            {
+              // Nahrané obrázky a přílohy (immutable podle ID, bez 206 range video streamů)
+              urlPattern: ({ url, request }) =>
+                request.method === 'GET' &&
+                /^\/api\/files\/\d+(?:\/download)?$/i.test(url.pathname),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'api-files-cache',
+                cacheableResponse: {
+                  statuses: [200],
+                },
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+              },
+            },
+          ],
         },
       }),
   ].filter(Boolean),

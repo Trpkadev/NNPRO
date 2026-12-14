@@ -11,15 +11,29 @@ import router from './router'
 import { i18n } from './i18n'
 import { ConfirmationService, ToastService } from 'openvue'
 
+// Zachytí selhání Vite dynamického importu / CSS preloadu (např. offline nebo po novém deployi)
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault()
+  handleChunkLoadError(event.payload ?? new Error('Failed to fetch dynamically imported module'))
+})
+
 const app = createApp(App)
 
 // Konfigurace TanStack Vue Query
+// networkMode: 'always' umožní Service Workeru obsloužit offline dotazy z CacheStorage
+// a při nedostupných datech okamžitě zobrazit chybu místo prázdné stránky nebo zaseknutého tlačítka.
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5, // 5 minut
-      retry: 1,
+      gcTime: 1000 * 60 * 60, // 1 hodina v paměti pro plynulé přepínání offline
+      networkMode: 'always',
+      retry: (failureCount, error) => !isOfflineNetworkError(error) && failureCount < 1,
       refetchOnWindowFocus: false,
+      refetchOnReconnect: true,
+    },
+    mutations: {
+      networkMode: 'always',
     },
   },
 })

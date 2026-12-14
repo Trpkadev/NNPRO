@@ -13,6 +13,9 @@ declare global {
   const FormContextKey: typeof import('vee-validate').FormContextKey
   const HAS_SESSION_KEY: typeof import('./stores/auth').HAS_SESSION_KEY
   const LOCALE_STORAGE_KEY: typeof import('./i18n/index').LOCALE_STORAGE_KEY
+  const OFFLINE_CHUNK_ERROR_EVENT: typeof import('./utils/offline').OFFLINE_CHUNK_ERROR_EVENT
+  const OFFLINE_USER_KEY: typeof import('./stores/auth').OFFLINE_USER_KEY
+  const PWA_API_CACHE_NAMES: typeof import('./utils/offline').PWA_API_CACHE_NAMES
   const QuestionTypes: typeof import('./types/api').QuestionTypes
   const UserRoles: typeof import('./types/api').UserRoles
   const acceptHMRUpdate: typeof import('pinia').acceptHMRUpdate
@@ -21,6 +24,7 @@ declare global {
   const asyncComputed: typeof import('@vueuse/core').asyncComputed
   const authService: typeof import('./services/auth.service').authService
   const autoResetRef: typeof import('@vueuse/core').autoResetRef
+  const clearPwaApiCaches: typeof import('./utils/offline').clearPwaApiCaches
   const computed: typeof import('vue').computed
   const computedAsync: typeof import('@vueuse/core').computedAsync
   const computedEager: typeof import('@vueuse/core').computedEager
@@ -66,13 +70,17 @@ declare global {
   const getFilePreviewType: typeof import('./services/files.service').getFilePreviewType
   const getYoutubeEmbedUrl: typeof import('./utils/html').getYoutubeEmbedUrl
   const h: typeof import('vue').h
+  const handleChunkLoadError: typeof import('./utils/offline').handleChunkLoadError
   const i18n: typeof import('./i18n/index').i18n
   const ignorableWatch: typeof import('@vueuse/core').ignorableWatch
   const inject: typeof import('vue').inject
   const injectLocal: typeof import('@vueuse/core').injectLocal
   const isApiErrorStatus: typeof import('./services/api').isApiErrorStatus
   const isAuthInvalidError: typeof import('./services/api').isAuthInvalidError
+  const isBrowserOffline: typeof import('./utils/offline').isBrowserOffline
+  const isChunkLoadError: typeof import('./utils/offline').isChunkLoadError
   const isDefined: typeof import('@vueuse/core').isDefined
+  const isOfflineNetworkError: typeof import('./utils/offline').isOfflineNetworkError
   const isProxy: typeof import('vue').isProxy
   const isReactive: typeof import('vue').isReactive
   const isReadonly: typeof import('vue').isReadonly
@@ -481,6 +489,9 @@ declare module 'vue' {
     readonly FormContextKey: UnwrapRef<typeof import('vee-validate')['FormContextKey']>
     readonly HAS_SESSION_KEY: UnwrapRef<typeof import('./stores/auth')['HAS_SESSION_KEY']>
     readonly LOCALE_STORAGE_KEY: UnwrapRef<typeof import('./i18n/index')['LOCALE_STORAGE_KEY']>
+    readonly OFFLINE_CHUNK_ERROR_EVENT: UnwrapRef<typeof import('./utils/offline')['OFFLINE_CHUNK_ERROR_EVENT']>
+    readonly OFFLINE_USER_KEY: UnwrapRef<typeof import('./stores/auth')['OFFLINE_USER_KEY']>
+    readonly PWA_API_CACHE_NAMES: UnwrapRef<typeof import('./utils/offline')['PWA_API_CACHE_NAMES']>
     readonly QuestionTypes: UnwrapRef<typeof import('./types/api')['QuestionTypes']>
     readonly UserRoles: UnwrapRef<typeof import('./types/api')['UserRoles']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
@@ -489,6 +500,7 @@ declare module 'vue' {
     readonly asyncComputed: UnwrapRef<typeof import('@vueuse/core')['asyncComputed']>
     readonly authService: UnwrapRef<typeof import('./services/auth.service')['authService']>
     readonly autoResetRef: UnwrapRef<typeof import('@vueuse/core')['autoResetRef']>
+    readonly clearPwaApiCaches: UnwrapRef<typeof import('./utils/offline')['clearPwaApiCaches']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly computedAsync: UnwrapRef<typeof import('@vueuse/core')['computedAsync']>
     readonly computedEager: UnwrapRef<typeof import('@vueuse/core')['computedEager']>
@@ -534,13 +546,17 @@ declare module 'vue' {
     readonly getFilePreviewType: UnwrapRef<typeof import('./services/files.service')['getFilePreviewType']>
     readonly getYoutubeEmbedUrl: UnwrapRef<typeof import('./utils/html')['getYoutubeEmbedUrl']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
+    readonly handleChunkLoadError: UnwrapRef<typeof import('./utils/offline')['handleChunkLoadError']>
     readonly i18n: UnwrapRef<typeof import('./i18n/index')['i18n']>
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly injectLocal: UnwrapRef<typeof import('@vueuse/core')['injectLocal']>
     readonly isApiErrorStatus: UnwrapRef<typeof import('./services/api')['isApiErrorStatus']>
     readonly isAuthInvalidError: UnwrapRef<typeof import('./services/api')['isAuthInvalidError']>
+    readonly isBrowserOffline: UnwrapRef<typeof import('./utils/offline')['isBrowserOffline']>
+    readonly isChunkLoadError: UnwrapRef<typeof import('./utils/offline')['isChunkLoadError']>
     readonly isDefined: UnwrapRef<typeof import('@vueuse/core')['isDefined']>
+    readonly isOfflineNetworkError: UnwrapRef<typeof import('./utils/offline')['isOfflineNetworkError']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>

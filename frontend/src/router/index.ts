@@ -11,8 +11,8 @@ router.beforeEach(async (to) => {
   // Po obnovení stránky (F5) zavoláme /api/auth/refresh pro získání access tokenu do paměti
   if (!authStore.isInitialized) {
     await authStore.initializeAuth()
-  } else if (!authStore.isAuthenticated && authStore.token) {
-    // Pokud access token v paměti mezitím vypršel, zkusíme tichý refresh
+  } else if (!authStore.isAuthenticated && authStore.token && !isBrowserOffline()) {
+    // Pokud access token v paměti mezitím vypršel a jsme online, zkusíme tichý refresh
     await authStore.refreshTokens()
   }
 
@@ -35,6 +35,10 @@ router.beforeEach(async (to) => {
       return { name: 'forbidden' }
     }
   }
+})
+
+router.onError((error) => {
+  handleChunkLoadError(error)
 })
 
 export default router
