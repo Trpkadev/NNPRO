@@ -3,6 +3,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const authStore = useAuthStore()
 
 const courseId = computed(() => parsePositiveId(route.params.courseId))
 const lessonId = computed(() => parsePositiveId(route.params.lessonId))
@@ -85,6 +86,7 @@ async function handleToggleComplete() {
             </span>
 
             <Tag
+              v-if="authStore.isStudent"
               :value="isCompleted ? t('lessons.completed') : t('lessons.incomplete')"
               :severity="isCompleted ? 'success' : 'secondary'"
             />
@@ -103,6 +105,7 @@ async function handleToggleComplete() {
         </div>
 
         <Button
+          v-if="authStore.isStudent"
           :label="isCompleted ? t('lessons.markIncomplete') : t('lessons.markComplete')"
           :icon="isCompleted ? 'oi oi-check-circle' : 'oi oi-circle-off'"
           :severity="isCompleted ? 'success' : 'primary'"

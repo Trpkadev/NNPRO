@@ -85,7 +85,7 @@ const { t } = useI18n()
 
     <!-- Celkový průchod kurzem -->
     <div
-      v-if="showProgress"
+      v-if="showProgress && isStudent"
       class="p-4 rounded-xl bg-surface-50 dark:bg-surface-800/50 border border-surface-200/70 dark:border-surface-800 space-y-2"
     >
       <div class="flex items-center justify-between text-xs font-semibold">
