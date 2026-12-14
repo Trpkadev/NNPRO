@@ -12,8 +12,8 @@ public class QuizShufflerTests {
         Audience = "test-audience",
         AccessTokenExpirationMinutes = 15,
         RefreshTokenExpirationDays = 7,
-        MaxActiveSessionsPerUser = 0,
-        ConcurrentRotationGraceSeconds = 0
+        MaxActiveSessionsPerUser = 10,
+        ConcurrentRotationGraceSeconds = 5
     }));
 
     private static List<Question> SampleQuestions() => [.. Enumerable.Range(1, 15).Select(i => new Question { Id = (uint)i })];

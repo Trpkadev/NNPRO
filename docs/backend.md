@@ -438,7 +438,7 @@ ukončí start:
 | `JwtOptions__RefreshTokenExpirationDays`                         | `1`                                  | Platnost refresh tokenu ve dnech (`1–30`).                                                   |
 | `JwtOptions__MaxActiveSessionsPerUser`                           | `10`                                 | Maximální počet současně aktivních relací jednoho uživatele (`1–100`).                       |
 | `JwtOptions__ConcurrentRotationGraceSeconds`                     | `5`                                  | Ochranná lhůta v sekundách pro souběžnou rotaci refresh tokenu (`1–60`).                     |
-| `CorsSettings__AllowedOrigins`                                   | *(povinné, min. 1 položka)*          | Povolené originy pro cross-origin požadavky (např. `CorsSettings__AllowedOrigins__0`).       |
+| `CorsSettings__AllowedOrigins`                                   | []                                   | Povolené originy pro cross-origin požadavky (např. `CorsSettings__AllowedOrigins__0`).       |
 | `PasswordHashingOptions__MemorySizeKiB`                          | `19456` (19 MiB)                     | Velikost paměti pro Argon2id hashování (`8192–262144` KiB).                                  |
 | `PasswordHashingOptions__Iterations`                             | `2`                                  | Počet iterací Argon2id (`1–10`).                                                             |
 | `PasswordHashingOptions__Parallelism`                            | `1`                                  | Stupeň paralelismu Argon2id (`1–8`).                                                         |

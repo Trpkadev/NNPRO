@@ -22,8 +22,7 @@ public sealed record BackgroundJobsOptions {
 }
 
 public sealed record CorsSettings {
-    [Required] [MinLength(1)]
-    public required string[] AllowedOrigins { get; init; }
+    public string[] AllowedOrigins { get; init; } = [];
 }
 
 public sealed record DatabaseLimitsOptions {
@@ -31,7 +30,7 @@ public sealed record DatabaseLimitsOptions {
     public required int MaxItemsLoadedWithoutPagination { get; init; }
 }
 
-public sealed record FileStorageOptions {
+public sealed record FileStorageOptions : IValidatableObject {
     [Required]
     public required string RootPath { get; init; }
 
@@ -52,6 +51,15 @@ public sealed record FileStorageOptions {
 
     [Required] [Range(1, long.MaxValue)]
     public required long MaxTotalStorageBytes { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (MaxFileSizeBytes > MaxUserStorageBytes)
+            yield return new ValidationResult("MaxFileSizeBytes must not exceed MaxUserStorageBytes.", [nameof(MaxFileSizeBytes), nameof(MaxUserStorageBytes)]);
+
+        if (MaxUserStorageBytes > MaxTotalStorageBytes)
+            yield return new ValidationResult("MaxUserStorageBytes must not exceed MaxTotalStorageBytes.", [nameof(MaxUserStorageBytes), nameof(MaxTotalStorageBytes)]);
+    }
 }
 
 public sealed record ApiLimitsOptions {
@@ -68,7 +76,7 @@ public sealed record ApiLimitsOptions {
     public required int MaxFilterValueLength { get; init; }
 }
 
-public sealed record LoggingFileOptions {
+public sealed record LoggingFileOptions : IValidatableObject {
     [Required]
     public required string LogDirectory { get; init; }
 
@@ -83,6 +91,12 @@ public sealed record LoggingFileOptions {
 
     [Required] [Range(1024, long.MaxValue)]
     public required long MaxDailyFileSizeBytes { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (StandardDailyLimitBytes > MaxDailyFileSizeBytes)
+            yield return new ValidationResult("StandardDailyLimitBytes must not exceed MaxDailyFileSizeBytes.", [nameof(StandardDailyLimitBytes), nameof(MaxDailyFileSizeBytes)]);
+    }
 }
 
 public sealed record RateLimitingOptions {

@@ -59,4 +59,28 @@ public class OptionsValidationTests {
 
         Assert.NotEmpty(Validate(new DatabaseLimitsOptions { MaxItemsLoadedWithoutPagination = 0 }));
     }
+
+    [Fact]
+    public void Cross_property_limits_and_cors_validation()
+    {
+        Assert.Empty(Validate(new CorsSettings()));
+
+        Assert.NotEmpty(Validate(new FileStorageOptions {
+            RootPath = "uploads",
+            MaxFileSizeBytes = 200,
+            MultipartOverheadBytes = 10,
+            DeletedFileRetentionSeconds = 600,
+            FileCleanupBatchSize = 10,
+            MaxUserStorageBytes = 100,
+            MaxTotalStorageBytes = 50
+        }));
+
+        Assert.NotEmpty(Validate(new LoggingFileOptions {
+            LogDirectory = "logs",
+            LogRetentionDays = 14,
+            MaxDailySegments = 10,
+            StandardDailyLimitBytes = 50 * 1024 * 1024,
+            MaxDailyFileSizeBytes = 45 * 1024 * 1024
+        }));
+    }
 }

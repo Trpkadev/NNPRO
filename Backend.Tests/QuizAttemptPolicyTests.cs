@@ -9,10 +9,10 @@ public class QuizAttemptPolicyTests {
 
     private static readonly BackgroundJobsOptions Config = new() {
         NetworkDelayToleranceSeconds = 5,
-        QuizAttemptCleanupIntervalSeconds = 0,
-        FileCleanupIntervalSeconds = 0,
-        QuizAttemptCleanupBatchSize = 0,
-        RefreshTokenCleanupIntervalSeconds = 0
+        QuizAttemptCleanupIntervalSeconds = 30,
+        FileCleanupIntervalSeconds = 3600,
+        QuizAttemptCleanupBatchSize = 500,
+        RefreshTokenCleanupIntervalSeconds = 86400
     };
 
     [Fact]

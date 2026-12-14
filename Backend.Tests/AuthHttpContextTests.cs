@@ -19,8 +19,8 @@ public class AuthHttpContextTests {
             Audience = "a",
             AccessTokenExpirationMinutes = 10,
             RefreshTokenExpirationDays = refreshDays,
-            MaxActiveSessionsPerUser = 0,
-            ConcurrentRotationGraceSeconds = 0
+            MaxActiveSessionsPerUser = 10,
+            ConcurrentRotationGraceSeconds = 5
         }),
         Options.Create(new CorsSettings { AllowedOrigins = origins ?? [] }));
 
