@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Backend.Services.Collaborators;
 
 public sealed class ExpiredRefreshTokenCleanupService(IServiceScopeFactory scopeFactory, TimeProvider timeProvider, ILogger<ExpiredRefreshTokenCleanupService> logger, IOptions<BackgroundJobsOptions> backgroundJobsOptions) : BackgroundService {
-    private readonly TimeSpan _cleanupInterval = TimeSpan.FromDays(backgroundJobsOptions.Value.RefreshTokenCleanupIntervalSeconds);
+    private readonly TimeSpan _cleanupInterval = TimeSpan.FromSeconds(backgroundJobsOptions.Value.RefreshTokenCleanupIntervalSeconds);
 
     protected async override Task ExecuteAsync(CancellationToken stoppingToken)
     {

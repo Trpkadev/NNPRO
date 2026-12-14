@@ -19,9 +19,9 @@ spustitelné konfigurace podle účelu použití:
 | `docker-compose.prod.yaml`         | Ostré produkční nasazení na Linux serveru                                   | `caddy`, `frontend`, `backend` (2× Production), `db`, `redis` |
 
 > **Poznámka k `docker-compose.base.yaml`:** Základní soubor definuje společné parametry služeb (image, healthchecky,
-> interní síť `app_net`, připojení `dp_keys` a výchozí proměnné prostředí). Nespouští se samostatně — jednotlivá prostředí
-> z něj dědí a doplňují pouze své rozdíly (mapování portů, počet replik, `target` buildu, `depends_on` a deklarace
-> volumes).
+> interní síť `app_net`, připojení `dp_keys` a výchozí proměnné prostředí). Nespouští se samostatně — jednotlivá
+> prostředí z něj dědí a doplňují pouze své rozdíly (mapování portů, počet replik, `target` buildu, `depends_on` a
+> deklarace volumes).
 
 ### Síťová architektura a TLS
 
@@ -35,8 +35,8 @@ spustitelné konfigurace podle účelu použití:
     * Ve vývojových konfiguracích (`docker-compose.yaml`, `docker-compose.dev.frontend.yaml`) je složka `.secrets`
       připojena do `/run/secrets` a chybějící PFX certifikát i heslo se při prvním startu automaticky vygenerují.
     * V produkci (`docker-compose.prod.yaml`) se hostitelské cesty k PFX a souboru s heslem nastavují v `.env`
-      proměnnými `DATA_PROTECTION_CERT_HOSTPATH` a `DATA_PROTECTION_CERT_PASSWORD_HOSTPATH` a Compose je připojuje jako
-      read-only Docker secrets do `/run/secrets/`.
+      proměnnými `DataProtection__CertificatePath` a `DataProtection__CertificatePasswordFile` a Compose je připojuje
+      jako read-only Docker secrets do `/run/secrets/`.
 * **Load balancing:** V `docker-compose.prod.yaml` Caddy rozkládá požadavky na `/api/*` (**round-robin**) mezi **2
   repliky backendu**, zatímco ostatní cesty (`/*`) směruje na kontejner s Vue.js aplikací.
 
@@ -53,8 +53,9 @@ cp .env.example .env
 
 > **Poznámka k `.env`:** Docker Compose umí interpolovat proměnné, ale databázové připojovací řetězce se automaticky
 > nesynchronizují s `DB_PASSWORD`. Při změně hesla proto aktualizuj i `DOCKER_DB_CONNECTION_STRING` a
-> `ConnectionStrings__DefaultConnection`. Pro produkci nastav vlastní náhodný `JwtOptions__SecretKey` dlouhý alespoň 64
-> znaků; výchozí hodnoty v `.env.example` jsou pouze pro vývoj.
+> `ConnectionStrings__DefaultConnection`. V `.env` také nastav vlastní náhodný podpisový klíč
+> `JwtOptions__SecretKey` (minimálně 32 bajtů, v produkci doporučeno alespoň 64 znaků) — bez něj aplikace při startu
+> selže na validaci konfigurace.
 
 * **Vývoj v Dockeru:** Kestrel certifikát nepotřebuje; lokální HTTPS prohlížeče zajišťuje Caddy. Vývojové Compose
   konfigurace (`docker-compose.yaml` a `docker-compose.dev.frontend.yaml`) připojují složku `.secrets` do
@@ -65,13 +66,13 @@ cp .env.example .env
       spustí backend jako neprivilegovaný uživatel. XML klíče Data Protection se ukládají do pojmenovaného volume
       `dp_keys` na `/home/app/dp_keys` (ověření: `docker compose exec backend ls -la /home/app/dp_keys`).
 * **Vývoj přímo na hostiteli (mimo Docker):** Také lokální backend spuštěný přímo z IDE vyžaduje konfiguraci Data
-  Protection (adresář klíčů, PFX a soubor s heslem). Výchozí cesty míří do složky `.secrets` v kořeni repozitáře
-  (`./.secrets/dataprotectionkeys`, `./.secrets/data_protection_pfx`, `./.secrets/data_protection_password`). Pokud jsi
-  už alespoň jednou spustil vývojový backend v Dockeru (`docker-compose.yaml` nebo `docker-compose.dev.frontend.yaml`),
-  PFX certifikát a heslo ve `.secrets` už existují (případně je lze vygenerovat přes `openssl` podle produkčního
-  postupu). Frontend běží lokálně přes HTTP (`http://localhost:5173`), backend z IDE na `http://localhost:8080`.
-  Kořenový `.env` obsahuje proměnné pro Docker i lokální připojení backendu k databázi a Redis na `localhost`. Pro
-  frontend zadej:
+  Protection (adresář klíčů, PFX a soubor s heslem). Výchozí cesty v `.env.example` míří do složky `.secrets` v kořeni
+  repozitáře (`./.secrets/dataprotectionkeys`, `./.secrets/data_protection_pfx`,
+  `./.secrets/data_protection_password`). Pokud jsi už alespoň jednou spustil vývojový backend v Dockeru
+  (`docker-compose.yaml` nebo `docker-compose.dev.frontend.yaml`), PFX certifikát a heslo ve `.secrets` už existují
+  (případně je lze vygenerovat přes `openssl` podle produkčního postupu). Frontend běží lokálně přes HTTP
+  (`http://localhost:5173`), backend z IDE na `http://localhost:8080`. Kořenový `.env` obsahuje proměnné pro Docker i
+  lokální připojení backendu k databázi a Redis na `localhost`. Pro frontend zadej:
   ```bash
   cd frontend
   cp .env.example .env
@@ -218,8 +219,8 @@ flowchart LR
 ### D) Ostré produkční nasazení (`docker-compose.prod.yaml`)
 
 1. Vytvoř konfigurační soubor `.env` na serveru, v produkční sekci vyplň reálnou doménu (`DOMAIN`), e-mail pro Let's
-   Encrypt (`ACME_EMAIL`) a ve sdílené části silná hesla (včetně `DOCKER_DB_CONNECTION_STRING`) a podpisový JWT klíč
-   (CORS origin `https://${DOMAIN}` se propisuje automaticky):
+   Encrypt (`ACME_EMAIL`) a ve sdílené části silná hesla (včetně `DOCKER_DB_CONNECTION_STRING`) a podpisový klíč
+   `JwtOptions__SecretKey` (CORS origin `https://${DOMAIN}` se propisuje automaticky):
    ```bash
    cp .env.example .env
    ```
@@ -244,8 +245,8 @@ flowchart LR
    ```
    Uložení klíče `dataprotection-key.pem` si ponech bezpečně jako zálohu. V produkčním `.env` nastav:
    ```env
-   DATA_PROTECTION_CERT_HOSTPATH=/etc/nnpro/secrets/dataprotection.pfx
-   DATA_PROTECTION_CERT_PASSWORD_HOSTPATH=/etc/nnpro/secrets/dataprotectionpassword
+   DataProtection__CertificatePath=/etc/nnpro/secrets/dataprotection.pfx
+   DataProtection__CertificatePasswordFile=/etc/nnpro/secrets/dataprotectionpassword
    ```
    Tyto hostitelské cesty se liší od container paths `/run/secrets/data_protection_pfx` a
    `/run/secrets/data_protection_password`, na které Compose připojí read-only secrets. Startovací skript je přečte jako
@@ -324,11 +325,13 @@ flowchart LR
 (lokalizace `en` a `cs` podle hlavičky `Accept-Language`). Stránkované seznamy přijímají `Page` a `PageSize` společně
 (stránka začíná od 1, velikost je 1–100); podle endpointu lze přidat `SortBy`, `Descending` a `Filters`.
 
-API uplatňuje rate limiting v Redisu (při překročení vrací `429 Too Many Requests`, s normalizací IPv6 na `/64`):
+API uplatňuje rate limiting v Redisu (`RateLimitingOptions`, při překročení vrací `429 Too Many Requests`, s normalizací
+IPv6 na `/64`):
 
-* **Autentizační endpointy (`/api/auth/*`):** 10 požadavků za minutu na endpoint a IP adresu.
-* **Zápis do kurzu (`POST /api/enrollments`):** 5 požadavků za minutu na uživatele nebo IP adresu.
-* **Ostatní endpointy:** 100 požadavků za minutu pro čtení (`GET`, `HEAD`) a 30 požadavků za minutu pro zápis na
+* **Autentizační endpointy (`/api/auth/*`):** výchozích 10 požadavků za minutu na endpoint a IP adresu.
+* **Zápis do kurzu (`POST /api/enrollments`):** výchozích 5 požadavků za minutu na uživatele nebo IP adresu.
+* **Ostatní endpointy:** výchozích 100 požadavků za minutu pro čtení (`GET`, `HEAD`) a 30 požadavků za minutu pro zápis
+  na
   přihlášeného uživatele nebo IP adresu (u neidentifikovaných požadavků 20 čtení / 5 zápisů).
 
 ### Spuštění testů
@@ -351,11 +354,11 @@ API uplatňuje rate limiting v Redisu (při překročení vrací `429 Too Many R
 ## 5. Autentizace, role a kvízový engine
 
 Backend využívá krátkodobé JWT access tokeny (výchozí platnost 10 minut) držené frontendem pouze v paměti a dlouhodobé
-refresh tokeny (1 den) v `HttpOnly; Secure` cookie se `SameSite=Strict` (bez nakonfigurovaných
-`CorsSettings:AllowedOrigins`) nebo `SameSite=None` (při cross-origin vývoji). Při každém obnovení
-(`POST /api/auth/refresh`) se refresh token rotuje (s 5sekundovou ochrannou lhůtou pro souběžné požadavky; znovupoužití
-po této lhůtě zneplatní celou tokenovou rodinu) a při odhlášení, změně profilu nebo změně role se aktivní JWT okamžitě
-zneplatňují v Redis blacklistu.
+refresh tokeny (výchozí platnost 1 den) v `HttpOnly; Secure` cookie (s atributem `SameSite=None` při cross-origin
+konfiguraci `CorsSettings:AllowedOrigins`, jinak `SameSite=Strict`). Při každém obnovení (`POST /api/auth/refresh`) se
+refresh token rotuje (s výchozí 5sekundovou ochrannou lhůtou pro souběžné požadavky; znovupoužití po této lhůtě
+zneplatní celou tokenovou rodinu) a při odhlášení, změně profilu nebo změně role se aktivní JWT okamžitě zneplatňují
+v Redis blacklistu.
 
 * **Role v systému:** `Admin` (správa uživatelů, rolí, relací a všech kurzů), `Instructor` (tvorba a správa vlastních
   kurzů, sekcí, lekcí, kvízů, otázek, souborů a zapsaných studentů) a `Student` (procházení katalogu, zápis do veřejných

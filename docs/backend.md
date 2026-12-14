@@ -33,7 +33,7 @@ technologie a knihovny:
 
 ```text
 ├── Backend/                        # Hlavní ASP.NET Core Web API aplikace
-│   ├── Configuration/              # Silně typované konfigurační třídy (Options pattern)
+│   ├── Configuration/              # Silně typované konfigurační třídy v Config.cs (Options pattern)
 │   ├── Controllers/                # Tenká HTTP vrstva (routování, autorizace, HTTP kódy)
 │   ├── Data/                       # AppDbContext (EF Core) a DbInitializer (seeding)
 │   ├── Exceptions/                 # Doménové výjimky a IExceptionHandler implementace
@@ -167,43 +167,51 @@ databáze:
 
 ## 4. Autentizace, autorizace a bezpečnost
 
-### Životní cyklus tokenů a rotace relací
+### Hashování hesel a životní cyklus tokenů
 
+* **Hashování hesel (`Argon2Hasher`):** Hesla a přístupové klíče kurzů se hashují algoritmem **Argon2id** s parametry
+  konfigurovanými přes `PasswordHashingOptions` (výchozí OWASP minimum: `19 456 KiB` paměti, `2` iterace, paralelismus
+  `1`) a omezením souběžných výpočtů přes `SemaphoreSlim` (`MaxConcurrentHashes`, výchozí `4`).
 * **Access token (JWT):** Podepsaný algoritmem HMAC-SHA256 (`JwtOptions:SecretKey`, minimální délka 32 bajtů) s výchozí
-  platností **10 minut** a nulovou tolerancí časového posunu (`ClockSkew = TimeSpan.Zero`). Obsahuje mimo jiné claimy
-  `sub` (ID uživatele), `name`, `role` a unikátní identifikátor `jti`. Klient jej drží pouze v paměti a posílá v
-  hlavičce `Authorization: Bearer <token>`.
-* **Refresh token (Cookie):** Dlouhodobý náhodný token s výchozí platností **1 den**. V databázi je uložen pouze jeho
-  kryptografický hash (`IRefreshTokenHasher`) spolu s identifikátorem tokenové rodiny (`TokenFamilyId`). Klientovi je
-  předáván výhradně jako `HttpOnly; Secure` cookie s cestou `/api/auth`.
-    * Atribut `SameSite` se volí dynamicky: `Strict`, pokud je pole `CorsSettings:AllowedOrigins` prázdné (produkční
-      nasazení za Caddy na stejné doméně), nebo `None`, pokud jsou povoleny cross-origin domény (lokální vývoj s Vite).
+  platností **10 minut** (`JwtOptions:AccessTokenExpirationMinutes`) a nulovou tolerancí časového posunu
+  (`ClockSkew = TimeSpan.Zero`). Obsahuje mimo jiné claimy `sub` (ID uživatele), `name`, `role` a unikátní identifikátor
+  `jti`. Klient jej drží pouze v paměti a posílá v hlavičce `Authorization: Bearer <token>`.
+* **Refresh token (Cookie):** Dlouhodobý náhodný token s výchozí platností **1 den**
+  (`JwtOptions:RefreshTokenExpirationDays`).
+  Počet současně aktivních relací na jednoho uživatele je omezen limitem `JwtOptions:MaxActiveSessionsPerUser` (výchozí
+  **10**; při překročení se nejstarší relace automaticky odhlásí). V databázi je uložen pouze kryptografický hash
+  tokenu (`IRefreshTokenHasher`) spolu s identifikátorem tokenové rodiny (`TokenFamilyId`). Klientovi je předáván
+  výhradně jako `HttpOnly; Secure` cookie s cestou `/api/auth`.
+    * Atribut `SameSite` se volí dynamicky podle `CorsSettings:AllowedOrigins` (`None` při povolených cross-origin
+      doménách, jinak `Strict`).
     * Endpointy `/api/auth/login`, `/api/auth/register`, `/api/auth/refresh` a `/api/auth/logout` ověřují hlavičku
       `Origin` (`ValidateBrowserOrigin`) jako ochranu proti CSRF.
 * **Rotace a ochrana proti souběhu:** Při každém volání `POST /api/auth/refresh` se vydá nový refresh token a původní se
-  označí jako použitý. Pokud dorazí souběžný požadavek se starým tokenem v ochranné lhůtě **5 sekund**
-  (`RefreshTokenStatus.ConcurrentRotation`), backend vrátí `401 Unauthorized` bez smazání cookie a bez zrušení relace.
-  Pokus o znovupoužití tokenu po uplynutí 5 sekund je vyhodnocen jako kompromitace a okamžitě zneplatní celou tokenovou
-  rodinu.
+  označí jako použitý. Pokud dorazí souběžný požadavek se starým tokenem v ochranné lhůtě
+  `JwtOptions:ConcurrentRotationGraceSeconds` (výchozí **5 sekund**, `RefreshTokenStatus.ConcurrentRotation`), backend
+  vrátí `401 Unauthorized` bez smazání cookie a bez zrušení relace. Pokus o znovupoužití tokenu po uplynutí této lhůty
+  je vyhodnocen jako kompromitace a okamžitě zneplatní celou tokenovou rodinu.
 * **Okamžitá revokace JWT (`TokenBlacklistService`):** Při odhlášení, změně uživatelského profilu, změně role nebo
   administrátorském ukončení relace se `jti` platného access tokenu uloží do Redisu pod klíč
-  `Elearning_jwt:blacklist:{jti}` s TTL rovným zbývající platnosti tokenu.
+  `{RedisOptions:InstancePrefix}jwt:blacklist:{jti}` (výchozí `Elearning_jwt:blacklist:{jti}`) s TTL rovným zbývající
+  platnosti tokenu.
 
 ### Ochrana proti hrubé síle a Rate Limiting
 
 * **Atomický throttling přihlášení (`LoginThrottleService`):** Neúspěšné pokusy o přihlášení se zaznamenávají v Redisu
-  pomocí atomického Lua skriptu (`INCR` + `PEXPIRE` pod prefixem `Elearning_auth:fail:`) současně pro uživatelské jméno,
-  e-mail, ID uživatele i IP adresu. Úspěšné přihlášení čítače účtu vynuluje.
+  pomocí atomického Lua skriptu (`INCR` + `PEXPIRE` pod prefixem `{RedisOptions:InstancePrefix}auth:fail:`) současně pro
+  uživatelské jméno, e-mail, ID uživatele i IP adresu. Úspěšné přihlášení čítače účtu vynuluje.
 * **Distribuovaný Rate Limiting (`RedisFixedWindowRateLimiter`):** Vlastní implementace `RateLimiter` využívající
-  atomický Lua skript (`INCRBY` + `PTTL` + `PEXPIRE`) nad klíči `Elearning_rl:{partitionKey}` s automatickým nouzovým
-  přepnutím (fallback) na lokální `FixedWindowRateLimiter` při výpadku Redisu. IPv6 adresy klientů se normalizují na
-  podsíť `/64`, aby útočník nemohl limit obcházet rotací adres v rámci jednoho přiděleného bloku:
-    * `AuthPolicy` (`/api/auth/*`): **10 požadavků / minutu** na endpoint a IP adresu.
-    * `EnrollmentKeyPolicy` (`POST /api/enrollments`): **5 požadavků / minutu** na uživatele/IP (ochrana proti hádání
-      přístupových klíčů soukromých kurzů).
-    * `PublicGetPolicy` (výchozí politika na `ApiControllerBase`): **100 požadavků / minutu** pro čtení (`GET`, `HEAD`)
-      a **30 požadavků / minutu** pro zápis na uživatele (`sub`) nebo IP adresu (pro neidentifikované požadavky 20
-      čtení / 5 zápisů).
+  atomický Lua skript (`INCRBY` + `PTTL` + `PEXPIRE`) nad klíči `{RedisOptions:InstancePrefix}rl:{partitionKey}` s
+  automatickým nouzovým přepnutím (fallback) na lokální `FixedWindowRateLimiter` při výpadku Redisu. IPv6 adresy klientů
+  se normalizují na podsíť `/64`, aby útočník nemohl limit obcházet rotací adres v rámci jednoho přiděleného bloku
+  (limity jsou konfigurovatelné přes `RateLimitingOptions`):
+    * `AuthPolicy` (`/api/auth/*`): výchozích **10 požadavků / minutu** na endpoint a IP adresu.
+    * `EnrollmentKeyPolicy` (`POST /api/enrollments`): výchozích **5 požadavků / minutu** na uživatele/IP (ochrana
+      proti hádání přístupových klíčů soukromých kurzů).
+    * `PublicGetPolicy` (výchozí politika na `ApiControllerBase`): výchozích **100 požadavků / minutu** pro čtenín
+      (`GET`, `HEAD`) a **30 požadavků / minutu** pro zápis na uživatele (`sub`) nebo IP adresu (pro neidentifikované
+      požadavky 20 čtení / 5 zápisů).
 
 ### Šifrování Data Protection klíčů a spuštění kontejneru
 
@@ -235,8 +243,8 @@ Zpracování kvízů zajišťuje čtveřice specializovaných komponent:
   algoritmus Fisher-Yates. Pořadí je deterministicky určené parametrem `shuffleKey` (ID pokusu), takže zůstává stejné i
   při stránkování otázek nebo obsluze požadavku jinou replikou backendu.
 * **Časová politika (`QuizAttemptPolicy`):** Pokud má kvíz nastavený `TimeLimitSeconds`, vyhodnocuje se expirace pokusu
-  vůči `StartedAtUtc + TimeLimitSeconds + NetworkDelayToleranceSeconds` (výchozí tolerance síťového zpoždění je **5
-  sekund**).
+  vůči `StartedAtUtc + TimeLimitSeconds + BackgroundJobsOptions:NetworkDelayToleranceSeconds` (výchozí tolerance
+  síťového zpoždění je **5 sekund**).
 * **Vyhodnocení odpovědí (`QuizSubmissionEvaluator`):** Ověří validitu JSON struktury `AnswersJson`, zkontroluje, že
   otázky patří do daného kvízu, u typů `SingleChoice` a `TrueFalse` povolí maximálně 1 vybranou možnost a zabrání
   duplicitním či cizím ID odpovědí. Každá otázka je hodnocena **binárně** (plný počet bodů pouze při přesné shodě
@@ -262,16 +270,19 @@ kontrolou oprávnění:
 
 Další vlastnosti souborového modulu:
 
-* **Limity velikosti a kvóty:** Globální limit těla požadavku v Kestrelu je `2 MB`, pro upload souborů je navýšen
-  atributem `[FileUploadSizeLimit]` na `MaxFileSizeBytes + 1 MB` (výchozí limit souboru je **100 MB**). Dále se hlídá
-  kvóta na uživatele (`MaxUserStorageBytes`, v `.env.example` 256 MB) a celková kvóta systému (`MaxTotalStorageBytes`, 1
-  GB). Zápis metadat do DB je synchronizován globálním zámkem MariaDB `GET_LOCK("Elearning_file_storage_quota", 10)`.
+* **Limity velikosti a kvóty:** Globální limit těla požadavku v Kestrelu je řízen přes
+  `ApiLimitsOptions:MaxJsonRequestBodyBytes` (výchozí **2 MB**), pro upload souborů je navýšen atributem
+  `[FileUploadSizeLimit]` na `MaxFileSizeBytes + MultipartOverheadBytes` (výchozí limit souboru je **100 MB** + **1 MB**
+  rezerva). Dále se hlídá kvóta na uživatele (`FileStorageOptions:MaxUserStorageBytes`, výchozí **256 MB**) a celková
+  kvóta systému (`FileStorageOptions:MaxTotalStorageBytes`, výchozí **1 GB**). Zápis metadat do DB je synchronizován
+  globálním zámkem MariaDB `GET_LOCK("Elearning_file_storage_quota", 10)`.
 * **Autorizace a streamování:** K souboru má přístup jeho vlastník, `Admin`, lektor kurzu nebo zapsaný student kurzu, ve
   kterém je soubor použit jako video lekce, příloha lekce či obrázek v kvízu. Stahování podporuje HTTP Range požadavky
   (`enableRangeProcessing: true`) pro plynulé přehrávání videí.
 * **Dvoufázové mazání:** `DELETE /api/files/{fileId}` v transakci úrovně `Serializable` se zámkem `FOR UPDATE` ověří, že
   soubor není připojen k žádné lekci, otázce ani odpovědi, a nastaví příznak `DeletedAtUtc`. Fyzické smazání z disku
-  provede až služba na pozadí po uplynutí retenční doby (`DeletedFileRetentionSeconds`, výchozí 3600 s).
+  provede až služba na pozadí po uplynutí retenční doby (`FileStorageOptions:DeletedFileRetentionSeconds`, výchozí 3600
+  s).
 
 ### 5.3 Dynamické stránkování, filtrování a řazení (`QueryableExtensions`)
 
@@ -282,11 +293,12 @@ Kolekční endpointy podporují jednotné parametry dotazu `RequestQuery` (`Page
   `ToPagedResultAsync` / `ToShuffledPagedResultAsync`) vyžadují stránkování, jakmile počet záznamů překročí
   `DatabaseLimitsOptions:MaxItemsLoadedWithoutPagination` (výchozí **250** položek); jinak vyhodí
   `PaginationNeededException` (`400 Bad Request`).
-* **Whitelist vlastností:** Dynamické filtrování (`Filter<T>`) i řazení (`OrderByProperty<T>`) je povoleno výhradně nad
-  vlastnostmi označenými atributy `[Filterable]` a `[Sortable]` (cachováno v `QueryPolicyCache<T>`). Textové filtry
-  automaticky escapují zástupné znaky `\`, `%`, `_` a překládají se na SQL `LIKE '%hodnota%'`, zatímco hodnotové typy
-  (čísla, datumy, GUID, enumy) používají přesnou shodu. Každé řazení je doplněno sekundárním řazením podle `Id`
-  (`ThenBy`), aby bylo stránkování deterministické.
+* **Whitelist vlastností a limity filtrů:** Dynamické filtrování (`Filter<T>`) i řazení (`OrderByProperty<T>`) je
+  povoleno výhradně nad vlastnostmi označenými atributy `[Filterable]` a `[Sortable]` (cachováno v
+  `QueryPolicyCache<T>`). `JsonOrDictionaryModelBinder` vynucuje limity z `ApiLimitsOptions` (`MaxFilterCount` = 10,
+  `MaxFilterKeyLength` = 64, `MaxFilterValueLength` = 128). Textové filtry automaticky escapují zástupné znaky `\`, `%`,
+  `_` a překládají se na SQL `LIKE '%hodnota%'`, zatímco hodnotové typy (čísla, datumy, GUID, enumy) používají přesnou
+  shodu. Každé řazení je doplněno sekundárním řazením podle `Id` (`ThenBy`), aby bylo stránkování deterministické.
 
 ### 5.4 Jednotný formát odpovědí a lokalizace
 
@@ -325,26 +337,31 @@ Položka `executionTimeMs` se vrací pouze v režimu `Development`.
 
 ### Úlohy na pozadí (`BackgroundService`)
 
-Aplikace spouští tři periodické pracovní služby řízené pomocí `PeriodicTimer`:
+Aplikace spouští tři periodické pracovní služby řízené pomocí `PeriodicTimer` s intervaly konfigurovanými přes
+`BackgroundJobsOptions`:
 
-* **`ExpiredQuizAttemptCleanupService`:** Každých `30 s` (dávka 500 záznamů) vyhledá neodevzdané kvízové pokusy, kterým
-  vypršel časový limit včetně síťové tolerance, a hromadným příkazem `ExecuteUpdateAsync` je uzavře se skóre `0 %`
-  (`IsPassed = false`).
-* **`ExpiredRefreshTokenCleanupService`:** Jednou za `24 hodin` odstraní z databáze refresh tokeny, jejichž platnost
-  vypršela před více než 1 dnem (`ExecuteDeleteAsync`).
-* **`FileCleanupService`:** Každou `1 hodinu` (dávka 20 souborů) fyzicky smaže z disku i databáze soubory označené
-  příznakem `DeletedAtUtc`, u kterých již uplynula retenční doba `DeletedFileRetentionSeconds` (výchozí 3600 s).
+* **`ExpiredQuizAttemptCleanupService`:** Každých `30 s` (`QuizAttemptCleanupIntervalSeconds`, dávka
+  `QuizAttemptCleanupBatchSize` = 500 záznamů) vyhledá neodevzdané kvízové pokusy, kterým vypršel časový limit včetně
+  síťové tolerance, a hromadným příkazem `ExecuteUpdateAsync` je uzavře se skóre `0 %` (`IsPassed = false`).
+* **`ExpiredRefreshTokenCleanupService`:** Každých `86 400 s` (`RefreshTokenCleanupIntervalSeconds` = 24 hodin)
+  odstraní z databáze refresh tokeny, jejichž platnost vypršela před více než 1 dnem (`ExecuteDeleteAsync`).
+* **`FileCleanupService`:** Každých `3 600 s` (`FileCleanupIntervalSeconds` = 1 hodina, dávka
+  `FileStorageOptions:FileCleanupBatchSize` = 20 souborů) fyzicky smaže z disku i databáze soubory označené příznakem
+  `DeletedAtUtc`, u kterých již uplynula retenční doba `FileStorageOptions:DeletedFileRetentionSeconds` (výchozí 3600
+  s).
 
 ### Strukturované logování (`ELearningLoggerProvider`)
 
 Vlastní poskytovatel logování zapisuje zprávy neblokujícím způsobem přes ohraničený kanál (`Channel` s kapacitou 10 000
-zpráv a režimem `DropOldest`) současně na standardní výstup (`stdout`) a do souborů v adresáři `LOG_DIR` (`/app/logs`):
+zpráv a režimem `DropOldest`) současně na standardní výstup (`stdout`) a do souborů v adresáři
+`LoggingFileOptions:LogDirectory` (výchozí `logs`, v Dockeru `/app/logs`):
 
 * Soubory jsou pojmenovány podle data, identifikátoru repliky a pořadového segmentu:
-  `app-YYYY-MM-DD-{replicaId}[.N].log` (retence 14 dní).
-* Denní kvóta pro běžné provozní logy (`Information` a nižší) je **45 MB** na repliku; po jejím dosažení se nižší úrovně
-  potlačí, ale **auditní události** (ID `9000–9999` a `11000–11999`) a logy úrovně **`Warning` a vyšší** zapisují dál až
-  do stropu **50 MB** na segment (maximálně 10 segmentů denně).
+  `app-YYYY-MM-DD-{replicaId}[.N].log` (výchozí retence `LogRetentionDays` = 14 dní).
+* Denní kvóta pro běžné provozní logy (`Information` a nižší) je **45 MB** (`StandardDailyLimitBytes` = `47185920`) na
+  repliku; po jejím dosažení se nižší úrovně potlačí, ale **auditní události** (ID `9000–9999` a `11000–11999`) a logy
+  úrovně **`Warning` a vyšší** zapisují dál až do stropu **50 MB** na segment (`MaxDailyFileSizeBytes` = `52428800`,
+  maximálně `MaxDailySegments` = 10 segmentů denně).
 
 ---
 
@@ -404,29 +421,51 @@ koncové body (mimo veřejných akcí v `AuthController` a `/health`) vyžadují
 ### Konfigurační proměnné (`appsettings.json` a prostředí)
 
 Konfigurace se načítá ze souboru `appsettings.json` a přepisuje proměnnými prostředí (v režimu `Development` také ze
-souboru `.env` přes `DotNetEnv`). Všechny konfigurační sekce jsou při startu ověřovány pomocí
-`ValidateDataAnnotations().ValidateOnStart()`:
+souboru `.env` přes `DotNetEnv`). Všechny konfigurační sekce v `Backend/Configuration/Config.cs` jsou při startu
+ověřovány pomocí `ValidateDataAnnotations().ValidateOnStart()` — při chybějící nebo neplatné hodnotě aplikace okamžitě
+ukončí start:
 
-| Klíč / Proměnná prostředí                                | Výchozí hodnota (`appsettings.json`)  | Popis                                                                                        |
-|:---------------------------------------------------------|:--------------------------------------|:---------------------------------------------------------------------------------------------|
-| `ConnectionStrings__DefaultConnection`                   | *(povinné)*                           | Připojovací řetězec k databázi MariaDB 12.3.                                                 |
-| `ConnectionStrings__Redis`                               | *(povinné)*                           | Adresa a port instance Redis 7.                                                              |
-| `JwtOptions__SecretKey`                                  | *(povinné, min. 32 B)*                | Podpisový klíč JWT a kořenový klíč pro `QuizShuffler` (v produkci doporučeno min. 64 znaků). |
-| `JwtOptions__Issuer` / `Audience`                        | *(povinné)*                           | Vydavatel a cílové publikum JWT tokenů.                                                      |
-| `JwtOptions__AccessTokenExpirationMinutes`               | `10`                                  | Platnost JWT access tokenu v minutách.                                                       |
-| `JwtOptions__RefreshTokenExpirationDays`                 | `1`                                   | Platnost refresh tokenu ve dnech.                                                            |
-| `DataProtection__KeyDirectory`                           | *(povinné)*                           | Adresář pro XML klíče Data Protection (v Dockeru `/home/app/dp_keys`).                       |
-| `DataProtection__CertificatePath`                        | *(povinné)*                           | Cesta k PKCS#12 (`.pfx`) certifikátu s privátním klíčem pro šifrování klíčů.                 |
-| `DataProtection__CertificatePasswordFile`                | *(povinné)*                           | Cesta k souboru s heslem k PFX certifikátu.                                                  |
-| `FileStorageOptions__RootPath`                           | `uploads` (`/app/uploads`)            | Kořenový adresář souborového úložiště.                                                       |
-| `FileStorageOptions__MaxFileSizeBytes`                   | `104857600` (100 MB)                  | Maximální velikost jednoho nahraného souboru.                                                |
-| `FileStorageOptions__MaxUserStorageBytes`                | `268435456` (256 MB v `.env.example`) | Maximální celkový objem souborů na jednoho uživatele.                                        |
-| `FileStorageOptions__MaxTotalStorageBytes`               | `1073741824` (1 GB v `.env.example`)  | Globální kvóta úložiště pro celou aplikaci.                                                  |
-| `FileStorageOptions__DeletedFileRetentionSeconds`        | `3600`                                | Doba v sekundách od smazání souboru do jeho fyzického odstranění z disku.                    |
-| `DatabaseLimitsOptions__MaxItemsLoadedWithoutPagination` | `250`                                 | Maximální počet položek vrácených bez stránkování.                                           |
-| `Config__NetworkDelayToleranceSeconds`                   | `5`                                   | Časová rezerva přičítaná k časovému limitu kvízu při odevzdání.                              |
-| `ForwardedHeaders__KnownProxies__0`                      | `172.28.0.2` (v Dockeru)              | Důvěryhodná IP adresa reverzní proxy Caddy v síti `app_net`.                                 |
-| `CorsSettings__AllowedOrigins`                           | `[]`                                  | Povolené originy pro cross-origin požadavky (prázdné za Caddy na jedné doméně).              |
+| Klíč / Proměnná prostředí                                        | Výchozí hodnota (`appsettings.json`) | Popis                                                                                        |
+|:-----------------------------------------------------------------|:-------------------------------------|:---------------------------------------------------------------------------------------------|
+| `ConnectionStrings__DefaultConnection`                           | *(povinné)*                          | Připojovací řetězec k databázi MariaDB 12.3.                                                 |
+| `ConnectionStrings__Redis`                                       | *(povinné)*                          | Adresa a port instance Redis 7.                                                              |
+| `DataProtection__KeyDirectory`                                   | *(povinné)*                          | Adresář pro XML klíče Data Protection (v Dockeru `/home/app/dp_keys`).                       |
+| `DataProtection__CertificatePath`                                | *(povinné)*                          | Cesta k PKCS#12 (`.pfx`) certifikátu s privátním klíčem pro šifrování klíčů.                 |
+| `DataProtection__CertificatePasswordFile`                        | *(povinné)*                          | Cesta k souboru s heslem k PFX certifikátu.                                                  |
+| `JwtOptions__SecretKey`                                          | *(povinné, min. 32 B)*               | Podpisový klíč JWT a kořenový klíč pro `QuizShuffler` (v produkci doporučeno min. 64 znaků). |
+| `JwtOptions__Issuer` / `Audience`                                | `ELearningApi` / `ELearningClient`   | Vydavatel a cílové publikum JWT tokenů.                                                      |
+| `JwtOptions__AccessTokenExpirationMinutes`                       | `10`                                 | Platnost JWT access tokenu v minutách (`1–60`).                                              |
+| `JwtOptions__RefreshTokenExpirationDays`                         | `1`                                  | Platnost refresh tokenu ve dnech (`1–30`).                                                   |
+| `JwtOptions__MaxActiveSessionsPerUser`                           | `10`                                 | Maximální počet současně aktivních relací jednoho uživatele (`1–100`).                       |
+| `JwtOptions__ConcurrentRotationGraceSeconds`                     | `5`                                  | Ochranná lhůta v sekundách pro souběžnou rotaci refresh tokenu (`1–60`).                     |
+| `CorsSettings__AllowedOrigins`                                   | *(povinné, min. 1 položka)*          | Povolené originy pro cross-origin požadavky (např. `CorsSettings__AllowedOrigins__0`).       |
+| `PasswordHashingOptions__MemorySizeKiB`                          | `19456` (19 MiB)                     | Velikost paměti pro Argon2id hashování (`8192–262144` KiB).                                  |
+| `PasswordHashingOptions__Iterations`                             | `2`                                  | Počet iterací Argon2id (`1–10`).                                                             |
+| `PasswordHashingOptions__Parallelism`                            | `1`                                  | Stupeň paralelismu Argon2id (`1–8`).                                                         |
+| `PasswordHashingOptions__MaxConcurrentHashes`                    | `4`                                  | Maximální počet souběžných operací Argon2id v jedné replice (`1–64`).                        |
+| `FileStorageOptions__RootPath`                                   | `uploads` (`/app/uploads` v Dockeru) | Kořenový adresář souborového úložiště.                                                       |
+| `FileStorageOptions__MaxFileSizeBytes`                           | `104857600` (100 MB)                 | Maximální velikost jednoho nahraného souboru.                                                |
+| `FileStorageOptions__MultipartOverheadBytes`                     | `1048576` (1 MB)                     | Rezerva pro multipart hlavičky při nahrávání souborů.                                        |
+| `FileStorageOptions__DeletedFileRetentionSeconds`                | `3600`                               | Doba v sekundách od smazání souboru do jeho fyzického odstranění z disku.                    |
+| `FileStorageOptions__FileCleanupBatchSize`                       | `20`                                 | Maximální počet souborů odstraněných v jedné dávce cleanup služby.                           |
+| `FileStorageOptions__MaxUserStorageBytes`                        | `268435456` (256 MB)                 | Maximální celkový objem souborů na jednoho uživatele.                                        |
+| `FileStorageOptions__MaxTotalStorageBytes`                       | `1073741824` (1 GB)                  | Globální kvóta úložiště pro celou aplikaci.                                                  |
+| `DatabaseLimitsOptions__MaxItemsLoadedWithoutPagination`         | `250`                                | Maximální počet položek vrácených bez stránkování.                                           |
+| `ApiLimitsOptions__MaxJsonRequestBodyBytes`                      | `2097152` (2 MB)                     | Maximální velikost běžného JSON požadavku v Kestrelu.                                        |
+| `ApiLimitsOptions__MaxFilterCount` / `KeyLength` / `ValueLength` | `10` / `64` / `128`                  | Limity počtu filtrů a délky klíčů/hodnot v `RequestQuery.Filters`.                           |
+| `RateLimitingOptions__*`                                         | `20`/`5`, `100`/`30`, `10`, `5`      | Minutové limity požadavků (anonymní read/write, přihlášený read/write, auth, enrollments).   |
+| `BackgroundJobsOptions__NetworkDelayToleranceSeconds`            | `5`                                  | Časová rezerva v sekundách přičítaná k časovému limitu kvízu při odevzdání.                  |
+| `BackgroundJobsOptions__QuizAttemptCleanupIntervalSeconds`       | `30`                                 | Interval kontroly expirovaných kvízových pokusů v sekundách.                                 |
+| `BackgroundJobsOptions__QuizAttemptCleanupBatchSize`             | `500`                                | Maximální počet kvízových pokusů uzavřených v jedné dávce.                                   |
+| `BackgroundJobsOptions__FileCleanupIntervalSeconds`              | `3600`                               | Interval spouštění úklidu smazaných souborů v sekundách.                                     |
+| `BackgroundJobsOptions__RefreshTokenCleanupIntervalSeconds`      | `86400`                              | Interval mazání expirovaných refresh tokenů v sekundách.                                     |
+| `LoggingFileOptions__LogDirectory`                               | `logs` (`/app/logs` v Dockeru)       | Adresář pro zápis aplikačních a auditních logů.                                              |
+| `LoggingFileOptions__LogRetentionDays`                           | `14`                                 | Doba uchovávání souborů s logy ve dnech.                                                     |
+| `LoggingFileOptions__MaxDailySegments`                           | `10`                                 | Maximální počet denních souborových segmentů logu na repliku.                                |
+| `LoggingFileOptions__StandardDailyLimitBytes`                    | `47185920` (45 MB)                   | Denní kvóta pro běžné logy úrovně `Information` a nižší na repliku.                          |
+| `LoggingFileOptions__MaxDailyFileSizeBytes`                      | `52428800` (50 MB)                   | Maximální velikost jednoho segmentu logu včetně auditních a varovných záznamů.               |
+| `RedisOptions__InstancePrefix`                                   | `Elearning_`                         | Prefix všech klíčů ukládaných aplikací do Redisu.                                            |
+| `ForwardedHeaders__KnownProxies__0`                              | `172.28.0.2` (v Dockeru)             | Důvěryhodná IP adresa reverzní proxy Caddy v síti `app_net`.                                 |
 
 ### Profily nasazení (Docker Compose)
 

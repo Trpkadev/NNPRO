@@ -16,7 +16,7 @@ public sealed class RedisFixedWindowRateLimiter(IConnectionMultiplexer redis, st
                                   """;
 
     private readonly IDatabase _db = redis.GetDatabase();
-    private readonly RedisKey _redisKey = $"${keyPrefix}{partitionKey}";
+    private readonly RedisKey _redisKey = $"{keyPrefix}{partitionKey}";
     private readonly long _windowMs = (long)window.TotalMilliseconds;
     private FixedWindowRateLimiter? _fallbackLimiter;
     private long _lastActivityTimestamp = Stopwatch.GetTimestamp();
