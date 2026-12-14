@@ -88,7 +88,7 @@ export default defineConfig({
           screenshots: [
             {
               src: '/screenshot-desktop.png',
-              sizes: '1319x855',
+              sizes: '1320x851',
               type: 'image/png',
               form_factor: 'wide',
               label: 'Přehled kurzů na desktopu',
