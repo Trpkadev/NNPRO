@@ -359,16 +359,18 @@ public static class ServiceCollectionExtensions {
     }
 
     extension(IServiceProvider services) {
-        public async Task InitializeDevelopmentDatabaseAsync(IHostEnvironment environment, CancellationToken ct)
+        public async Task InitializeDatabaseAsync(IHostEnvironment environment, CancellationToken ct)
         {
             await using var scope = services.CreateAsyncScope();
             var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-            var hasher = scope.ServiceProvider.GetRequiredService<IHasher>();
-
             await using var context = await factory.CreateDbContextAsync(ct);
-            await context.Database.MigrateAsync(ct);
+await context.Database.MigrateAsync(ct);
 
-            await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, hasher, environment, ct);
+if (environment.IsDevelopment())
+{
+    var hasher = scope.ServiceProvider.GetRequiredService<IHasher>();
+    await DbInitializer.SeedDevelopmentDataIfEmptyAsync(factory, hasher, environment, ct);
+}
         }
     }
 
