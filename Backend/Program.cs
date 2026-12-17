@@ -52,9 +52,10 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
+await app.Services.InitializeDatabaseAsync(app.Environment, app.Lifetime.ApplicationStopping);
+
 if (app.Environment.IsDevelopment())
 {
-    await app.Services.InitializeDevelopmentDatabaseAsync(app.Environment, app.Lifetime.ApplicationStopping);
     app.MapOpenApi();
     app.MapScalarApiReference();
     app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
